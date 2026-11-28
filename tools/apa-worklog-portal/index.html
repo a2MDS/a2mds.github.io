@@ -49,9 +49,10 @@
       border: 1px solid var(--border-darker);
     }
 
-    /* Multiline Cell Enforcement for Log & Minutes */
+    /* Multiline Cell Enforcement for Log, Minutes & GreenCheck */
     #apaLogTable td,
-    #apaMinutesTable td {
+    #apaMinutesTable td,
+    #apaGreenCheckTable td {
       white-space: pre-wrap !important;
       word-break: break-word !important;
       overflow: visible !important;
@@ -82,7 +83,8 @@
 
     /* Prevent Dropdown Clipping & Stacking Overlap */
     #apaLogFilterRow th.filter-th,
-    #apaMinutesFilterRow th.filter-th {
+    #apaMinutesFilterRow th.filter-th,
+    #apaGreenCheckFilterRow th.filter-th {
       overflow: visible !important;
     }
     .multiselect-dropdown {
@@ -126,7 +128,9 @@
       font-weight: 700 !important;
       color: var(--text-main);
     }
-    #apaMinutesTable td.col-min-details-edit {
+    #apaMinutesTable td.col-min-details-edit,
+    #apaGreenCheckTable td.col-gc-findings-edit {
+      position: relative;
       white-space: normal !important;
       padding: 4px 6px !important;
     }
@@ -140,7 +144,7 @@
       font-size: 0.85rem;
       line-height: 1.48;
       color: var(--text-body);
-      padding: 4px 6px;
+      padding: 3px 6px;
       margin: 0 !important;
       resize: none;
       overflow: hidden;
@@ -159,10 +163,90 @@
       box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
     }
     .apa-inline-save-badge {
-      display: inline-block;
+      position: absolute;
+      right: 10px;
+      bottom: 4px;
       font-size: 0.70rem;
       color: var(--primary-green);
-      margin-top: 2px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 0 4px;
+      border-radius: 3px;
+      pointer-events: none;
+    }
+    .apa-inline-save-badge:empty {
+      display: none;
+    }
+
+    /* GreenCheck Findings Display & [APA Feedback] Highlight */
+    .apa-gc-findings-display {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.85rem;
+      line-height: 1.48;
+      color: var(--text-body);
+      padding: 3px 6px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      min-height: 24px;
+    }
+    body.role-admin .apa-gc-findings-display {
+      cursor: text;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    body.role-admin .apa-gc-findings-display:hover {
+      border-color: var(--border-darker);
+      background: #ffffff;
+    }
+    .apa-feedback-tag {
+      color: #0284c7;
+    }
+    #apaGreenCheckTable td.col-gc-compact {
+      white-space: nowrap !important;
+    }
+
+    /* GreenCheck Status Filter Cards Bar */
+    .apa-status-card-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      margin-bottom: 12px;
+    }
+    .apa-status-card-bar:empty {
+      display: none;
+    }
+    .apa-status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 500;
+      color: var(--text-body);
+      background: #ffffff;
+      border: 1px solid var(--border-darker);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .apa-status-chip:hover {
+      background: var(--bg-slate);
+    }
+    .apa-status-chip.active {
+      background: var(--primary-green-subtle);
+      border-color: var(--primary-green);
+      color: var(--primary-green-hover);
+      font-weight: 600;
+    }
+    .apa-status-chip-count {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+    .apa-status-chip.active .apa-status-chip-count {
+      color: var(--primary-green-hover);
     }
 
     /* Summary Editor Box (Expanded Height) */
@@ -277,6 +361,77 @@
     }
     .apa-progress-fill.over {
       background: #d97706;
+    }
+
+    /* Unified Table Pagination Bar */
+    .apa-pagination-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-color);
+      font-size: 0.80rem;
+      color: var(--text-muted);
+    }
+    .apa-pagination-left,
+    .apa-pagination-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .apa-page-size-select {
+      padding: 3px 8px;
+      border: 1px solid var(--border-darker);
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      color: var(--text-main);
+      background: #ffffff;
+      cursor: pointer;
+      outline: none;
+    }
+    .apa-page-size-select:focus {
+      border-color: var(--primary-green);
+    }
+    .apa-page-btn {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 8px;
+      border: 1px solid var(--border-darker);
+      border-radius: 5px;
+      background: #ffffff;
+      color: var(--text-body);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .apa-page-btn:hover:not(:disabled):not(.active) {
+      background: var(--bg-slate);
+      border-color: #94a3b8;
+    }
+    .apa-page-btn.active {
+      background: var(--primary-green);
+      border-color: var(--primary-green);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .apa-page-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .apa-page-ellipsis {
+      padding: 0 4px;
+      color: var(--text-muted);
+      user-select: none;
     }
   </style>
 </head>
@@ -393,6 +548,77 @@
   </div>
 </div>
 
+<!-- ==================== GREENCHECK CREATE / EDIT MODAL (ADMIN) ==================== -->
+<div id="apaGreenCheckModal" class="modal-overlay" onclick="if(event.target.id==='apaGreenCheckModal') closeApaGreenCheckModal()">
+  <div class="modal-card" style="max-width: 600px;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
+      <h3 class="modal-title-text" id="apaGcModalTitle">+ Add GreenCheck Item</h3>
+      <button type="button" class="drawer-close" onclick="closeApaGreenCheckModal()">&times;</button>
+    </div>
+
+    <input type="hidden" id="apaGcEditId" value="">
+
+    <div class="apa-form-grid mb-3">
+      <div class="modal-field" style="margin-bottom:0;">
+        <label class="text-sm font-semibold text-muted">Main menu *</label>
+        <input type="text" id="apaGcMainMenuInput" list="apaGcMainMenuList" placeholder="e.g. Campaign">
+        <datalist id="apaGcMainMenuList"></datalist>
+      </div>
+      <div class="modal-field" style="margin-bottom:0;">
+        <label class="text-sm font-semibold text-muted">Sub-menu</label>
+        <input type="text" id="apaGcSubMenuInput" list="apaGcSubMenuList" placeholder="e.g. Survey Hub">
+        <datalist id="apaGcSubMenuList"></datalist>
+      </div>
+    </div>
+
+    <div class="apa-form-grid">
+      <div class="modal-field" style="margin-bottom:0;">
+        <label class="text-sm font-semibold text-muted">Section</label>
+        <input type="text" id="apaGcSectionInput" list="apaGcSectionList" placeholder="e.g. Survey">
+        <datalist id="apaGcSectionList"></datalist>
+      </div>
+      <div class="modal-field" style="margin-bottom:0;">
+        <label class="text-sm font-semibold text-muted">Regulation</label>
+        <input type="text" id="apaGcRegulationInput" list="apaGcRegulationList" placeholder="e.g. Common">
+        <datalist id="apaGcRegulationList"></datalist>
+      </div>
+    </div>
+
+    <!-- Edit Mode Only Fields (Findings & Feedback is edited inline in table) -->
+    <div id="apaGcEditOnlyFields" style="display:none; margin-top: 12px;">
+      <div class="apa-form-grid mb-3">
+        <div class="modal-field" style="margin-bottom:0;">
+          <label class="text-sm font-semibold text-muted">Delivered</label>
+          <input type="date" id="apaGcDeliveredInput">
+        </div>
+        <div class="modal-field" style="margin-bottom:0;">
+          <label class="text-sm font-semibold text-muted">Status</label>
+          <select id="apaGcStatusInput" class="apa-select">
+            <option value="In progress">In progress</option>
+            <option value="Implemented">Implemented</option>
+            <option value="By Design">By Design</option>
+            <option value="Pending">Pending</option>
+            <option value="TBD">TBD</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-field" style="margin-bottom:0;">
+        <label class="text-sm font-semibold text-muted">Feedback date</label>
+        <input type="date" id="apaGcFeedbackDateInput">
+      </div>
+    </div>
+
+    <p id="apaGcModalErr" class="text-danger text-xs" style="display:none; margin-top:8px;"></p>
+
+    <div class="modal-footer-row">
+      <button type="button" class="btn-act" onclick="closeApaGreenCheckModal()">Cancel</button>
+      <button type="button" class="btn-act btn-save-all" id="btnSaveApaGc" onclick="submitApaGreenCheckForm()">Save</button>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== CUSTOM DELETE CONFIRM MODAL (ADMIN) ==================== -->
 <div id="apaDeleteConfirmModal" class="modal-overlay" onclick="if(event.target.id==='apaDeleteConfirmModal') closeApaDeleteModal()">
   <div class="modal-card" style="max-width: 440px;" onclick="event.stopPropagation()">
@@ -421,6 +647,7 @@
       <button type="button" class="gnb-tab-btn active" id="btnApaTabMonthly" onclick="switchApaSubTab('monthly', this)">Hours Overview</button>
       <button type="button" class="gnb-tab-btn" id="btnApaTabLog" onclick="switchApaSubTab('log', this)">Activity Log</button>
       <button type="button" class="gnb-tab-btn" id="btnApaTabMinutes" onclick="switchApaSubTab('minutes', this)">Action Items</button>
+      <button type="button" class="gnb-tab-btn" id="btnApaTabGreenCheck" onclick="switchApaSubTab('greencheck', this)">GreenCheck</button>
     </div>
     <div class="gnb-user-actions">
       <div id="apaUserBadge" class="gnb-user-badge"></div>
@@ -436,7 +663,7 @@
     <div class="header-top-row">
       <div class="header-text-group">
         <h2><span class="highlight-green">a2MDS x APA</span></h2>
-        <p class="header-desc">Technical Advisory · Worklog & Hours</p>
+        <p class="header-desc">Worklog · Hours · Technical Advisory</p>
       </div>      
     </div>
   </div>
@@ -607,6 +834,7 @@
           <tbody id="apaLogTableBody"></tbody>
         </table>
       </div>
+      <div id="apaLogPaginationBar" class="apa-pagination-bar"></div>
     </div>
   </section>
 
@@ -663,10 +891,109 @@
           <tbody id="apaMinutesTableBody"></tbody>
         </table>
       </div>
+      <div id="apaMinutesPaginationBar" class="apa-pagination-bar"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 4: GREENCHECK ==================== -->
+  <section id="apaPaneGreenCheck" class="tab-view-panel">
+    <div class="viewer-box">
+      <div class="viewer-header">
+        <div class="viewer-title">
+          <span>✅ GreenCheck</span>
+          <span class="viewer-badge" id="apaGreenCheckCountBadge">0 items</span>
+        </div>
+        <div class="viewer-actions">
+          <button type="button" class="btn-action-soft" onclick="resetApaGreenCheckFilters()">🧹 Clear</button>
+          <button type="button" class="btn-export-excel admin-only" id="btnCopyGreenCheck" onclick="copyGreenCheckForEmail()" title="Copy filtered records for email">📋 Copy</button>
+          <button type="button" class="btn-act btn-save-all admin-only" id="btnAddGreenCheck" onclick="openApaGreenCheckModal()">+ Add Item</button>
+        </div>
+      </div>
+
+      <div id="apaGcStatusCardsBar" class="apa-status-card-bar"></div>
+
+      <div class="table-wrapper" style="max-height: 660px;">
+        <table class="data-table" id="apaGreenCheckTable" style="table-layout: fixed; width: 100%;">
+          <colgroup>
+            <col style="width: 92px;">
+            <col style="width: 142px;">
+            <col style="width: 118px;">
+            <col style="width: 92px;">
+            <col style="width: auto;">
+            <col style="width: 94px;">
+            <col style="width: 98px;">
+            <col class="admin-only" style="width: 68px;">
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Main menu</th>
+              <th>Sub-menu</th>
+              <th>Section</th>
+              <th>Regulation</th>
+              <th>Findings &amp; Feedback</th>
+              <th>Delivered</th>
+              <th>Status</th>
+              <th class="admin-only">Actions</th>
+            </tr>
+            <tr id="apaGreenCheckFilterRow">
+              <th class="filter-th" style="padding: 4px 3px;">
+                <div class="multiselect-container">
+                  <button type="button" class="multiselect-btn" id="apaGcMainMenuMsBtn" onclick="toggleApaDropdown('gcMainMenu')">
+                    <span class="multiselect-btn-text" id="apaGcMainMenuMsText">All</span>
+                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
+                  </button>
+                  <div class="multiselect-dropdown" id="apaGcMainMenuMsDropdown"></div>
+                </div>
+              </th>
+              <th class="filter-th" style="padding: 4px 3px;">
+                <div class="multiselect-container">
+                  <button type="button" class="multiselect-btn" id="apaGcSubMenuMsBtn" onclick="toggleApaDropdown('gcSubMenu')">
+                    <span class="multiselect-btn-text" id="apaGcSubMenuMsText">All</span>
+                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
+                  </button>
+                  <div class="multiselect-dropdown" id="apaGcSubMenuMsDropdown"></div>
+                </div>
+              </th>
+              <th class="filter-th" style="padding: 4px 3px;">
+                <div class="multiselect-container">
+                  <button type="button" class="multiselect-btn" id="apaGcSectionMsBtn" onclick="toggleApaDropdown('gcSection')">
+                    <span class="multiselect-btn-text" id="apaGcSectionMsText">All</span>
+                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
+                  </button>
+                  <div class="multiselect-dropdown" id="apaGcSectionMsDropdown"></div>
+                </div>
+              </th>
+              <th class="filter-th" style="padding: 4px 3px;">
+                <div class="multiselect-container">
+                  <button type="button" class="multiselect-btn" id="apaGcRegulationMsBtn" onclick="toggleApaDropdown('gcRegulation')">
+                    <span class="multiselect-btn-text" id="apaGcRegulationMsText">All</span>
+                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
+                  </button>
+                  <div class="multiselect-dropdown" id="apaGcRegulationMsDropdown"></div>
+                </div>
+              </th>
+              <th class="filter-th"><input type="text" id="filterGcFindings" class="filter-input" placeholder="Search findings..." oninput="onApaGreenCheckFilterChange()"></th>
+              <th class="filter-th"><input type="text" id="filterGcDelivered" class="filter-input" placeholder="Date..." oninput="onApaGreenCheckFilterChange()"></th>
+              <th class="filter-th" style="padding: 4px 3px;">
+                <div class="multiselect-container">
+                  <button type="button" class="multiselect-btn" id="apaGcStatusMsBtn" onclick="toggleApaDropdown('gcStatus')">
+                    <span class="multiselect-btn-text" id="apaGcStatusMsText">All</span>
+                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
+                  </button>
+                  <div class="multiselect-dropdown" id="apaGcStatusMsDropdown"></div>
+                </div>
+              </th>
+              <th class="filter-th admin-only"></th>
+            </tr>
+          </thead>
+          <tbody id="apaGreenCheckTableBody"></tbody>
+        </table>
+      </div>
+      <div id="apaGreenCheckPaginationBar" class="apa-pagination-bar"></div>
     </div>
   </section>
 </div>
 
-<script src="worklog.js?v=1.9"></script>
+<script src="worklog.js?v=2.5"></script>
 </body>
 </html>
