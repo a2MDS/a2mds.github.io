@@ -22,6 +22,13 @@
     .apa-login-card {
       max-width: 440px;
     }
+    .header-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
     .apa-brand-logo-img {
       max-height: 120px;
       width: auto;
@@ -664,7 +671,11 @@
       <div class="header-text-group">
         <h2><span class="highlight-green">a2MDS x APA</span></h2>
         <p class="header-desc">Worklog · Hours · Technical Advisory</p>
-      </div>      
+      </div>
+      <div class="flex-start flex-wrap gap-2">
+        <span id="apaLastSyncedBadge" class="last-modified-badge">Last Synced: -</span>
+        <button type="button" class="btn-action-soft admin-only" id="btnViewSheetData" onclick="openApaSourceSheet()" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; font-weight: 600; padding: 6px 11px; border-radius: 5px; color: var(--text-main); background: #ffffff; border: 1px solid var(--border-darker);" title="Open Google Spreadsheet">📊 View Data ↗</button>
+      </div>
     </div>
   </div>
 
@@ -679,12 +690,8 @@
           <label for="apaMonthSelect" class="text-sm font-bold text-main" style="margin-left: 6px;">Target Month:</label>
           <select id="apaMonthSelect" class="page-select apa-month-select" onchange="onApaMonthChange(this.value)"></select>
         </div>
-        <div class="flex-start flex-wrap gap-2">
-          <span id="apaLastSyncedBadge" class="last-modified-badge">Last Synced: -</span>
-          <div class="flex-start gap-2 admin-only">
-            <button type="button" class="btn-export-excel" id="btnCopyAnnex" onclick="copyAnnexForInvoice()">📋 Copy for Invoice</button>
-            <button type="button" class="btn-action-soft" id="btnViewSheetData" onclick="openApaSourceSheet()" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; font-weight: 600; padding: 6px 11px; border-radius: 5px; color: var(--text-main); background: #ffffff; border: 1px solid var(--border-darker);" title="Open Google Spreadsheet">📊 View Data ↗</button>
-          </div>
+        <div class="flex-start flex-wrap gap-2 admin-only">
+          <button type="button" class="btn-export-excel" id="btnCopyAnnex" onclick="copyAnnexForInvoice()">📋 Copy for Invoice</button>
         </div>
       </div>
 
@@ -848,31 +855,36 @@
         </div>
         <div class="viewer-actions">
           <button type="button" class="btn-action-soft" onclick="resetApaMinutesFilters()">🧹 Clear</button>
-          <button type="button" class="btn-act btn-save-all admin-only" onclick="openApaMinuteModal()">+ Add Item</button>
+          <button type="button" class="btn-act btn-save-all admin-only" id="btnAddMinute" onclick="openApaMinuteModal()">+ Add Item</button>
         </div>
       </div>
+
+      <div id="apaMinStatusCardsBar" class="apa-status-card-bar"></div>
 
       <div class="table-wrapper" style="max-height: 660px;">
         <table class="data-table" id="apaMinutesTable" style="table-layout: fixed; width: 100%;">
           <colgroup>
             <col style="width: 15%;">
-            <col style="width: 10%;">
-            <col style="width: 8%;">
             <col style="width: 6%;">
             <col style="width: auto;">
+            <col style="width: 8%;">
+            <col style="width: 10%;">
             <col class="admin-only" style="width: 8%;">
           </colgroup>
           <thead>
             <tr>
               <th>Item</th>
-              <th>Status</th>
-              <th>Date</th>
               <th>Link</th>
               <th>Details</th>
+              <th>Date</th>
+              <th>Status</th>
               <th class="admin-only">Actions</th>
             </tr>
             <tr id="apaMinutesFilterRow">
               <th class="filter-th"><input type="text" id="filterMinItem" class="filter-input" placeholder="Search item..." oninput="onApaMinutesFilterChange()"></th>
+              <th class="filter-th"></th>
+              <th class="filter-th"><input type="text" id="filterMinDetails" class="filter-input" placeholder="Search details..." oninput="onApaMinutesFilterChange()"></th>
+              <th class="filter-th"><input type="text" id="filterMinDate" class="filter-input" placeholder="Date..." oninput="onApaMinutesFilterChange()"></th>
               <th class="filter-th" style="padding: 4px 3px;">
                 <div class="multiselect-container">
                   <button type="button" class="multiselect-btn" id="apaMinStatusMsBtn" onclick="toggleApaDropdown('minStatus')">
@@ -882,9 +894,6 @@
                   <div class="multiselect-dropdown" id="apaMinStatusMsDropdown"></div>
                 </div>
               </th>
-              <th class="filter-th"><input type="text" id="filterMinDate" class="filter-input" placeholder="Date..." oninput="onApaMinutesFilterChange()"></th>
-              <th class="filter-th"></th>
-              <th class="filter-th"><input type="text" id="filterMinDetails" class="filter-input" placeholder="Search details..." oninput="onApaMinutesFilterChange()"></th>
               <th class="filter-th admin-only"></th>
             </tr>
           </thead>
@@ -994,6 +1003,6 @@
   </section>
 </div>
 
-<script src="worklog.js?v=2.5"></script>
+<script src="worklog.js?v=2.6"></script>
 </body>
 </html>

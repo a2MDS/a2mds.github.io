@@ -78,6 +78,7 @@ function bindDelegatedEvents() {
 
   window.addEventListener('resize', () => {
     closeAllApaDropdowns();
+    alignMinutesStatusBar();
     alignGreenCheckStatusBar();
   });
 
@@ -228,7 +229,7 @@ function clearSensitiveApaData() {
 
   [
     'apaCalendarBody', 'apaCategoryBreakdownList', 'apaLogTableBody',
-    'apaMinutesTableBody', 'apaGreenCheckTableBody', 'apaGcStatusCardsBar',
+    'apaMinutesTableBody', 'apaGreenCheckTableBody', 'apaMinStatusCardsBar', 'apaGcStatusCardsBar',
     'apaLogPaginationBar', 'apaMinutesPaginationBar', 'apaGreenCheckPaginationBar'
   ].forEach(id => { if ($(id)) $(id).innerHTML = ''; });
 
@@ -344,8 +345,14 @@ function switchApaSubTab(tabKey, btnElem) {
   (btnElem || $(TAB_IDS[tabKey]?.btn))?.classList.add('active');
   $(TAB_IDS[tabKey]?.pane)?.classList.add('active');
 
-  if (tabKey === 'minutes') requestAnimationFrame(resizeAllInlineMinuteTextareas);
-  else if (tabKey === 'greencheck') requestAnimationFrame(alignGreenCheckStatusBar);
+  if (tabKey === 'minutes') {
+    requestAnimationFrame(() => {
+      resizeAllInlineMinuteTextareas();
+      alignMinutesStatusBar();
+    });
+  } else if (tabKey === 'greencheck') {
+    requestAnimationFrame(alignGreenCheckStatusBar);
+  }
 }
 
 // =========================================================================
@@ -879,9 +886,51 @@ function deleteApaLog(id) {
 // =========================================================================
 // 6. MEETING MINUTES (ACTION ITEMS) TABLE & ADMIN CRUD
 // =========================================================================
+function renderApaMinutesStatusCards() {
+  const bar = $('apaMinStatusCardsBar');
+  if (!bar) return;
+
+  const counts = {};
+  apaState.minutes.forEach(m => {
+    const st = (m.status || '').trim() || '(blank)';
+    counts[st] = (counts[st] || 0) + 1;
+  });
+
+  const order = ['In progress', 'Pending', 'TBD', 'Done', 'Cancelled'];
+  const keys = Object.keys(counts).sort((a, b) => {
+    const iA = order.indexOf(a), iB = order.indexOf(b);
+    if (iA !== -1 && iB !== -1) return iA - iB;
+    if (iA !== -1) return -1;
+    if (iB !== -1) return 1;
+    return a.localeCompare(b);
+  });
+
+  bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${apaState.minSelectedStatuses.has(st) ? 'active' : ''}" onclick="toggleApaMinStatusCard('${escapeHtmlAttr(st)}')"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
+  requestAnimationFrame(alignMinutesStatusBar);
+}
+
+function alignMinutesStatusBar() {
+  const bar = $('apaMinStatusCardsBar'), addBtn = $('btnAddMinute');
+  if (!bar || !addBtn || !bar.children.length) return;
+  bar.style.paddingRight = '0px';
+  const barRect = bar.getBoundingClientRect(), btnRect = addBtn.getBoundingClientRect();
+  if (!barRect.width || !btnRect.width) return;
+  const diff = Math.round(barRect.right - btnRect.right);
+  if (diff > 0) bar.style.paddingRight = `${diff}px`;
+}
+
+function toggleApaMinStatusCard(statusVal) {
+  if (apaState.minSelectedStatuses.has(statusVal)) apaState.minSelectedStatuses.delete(statusVal);
+  else apaState.minSelectedStatuses.add(statusVal);
+  apaState.pagination.minutes.page = 1;
+  updateApaDropdownButtonText('minStatus');
+  renderApaMinutesTable();
+}
+
 function renderApaMinutesTable() {
   const tbody = $('apaMinutesTableBody');
   if (!tbody) return;
+  renderApaMinutesStatusCards();
 
   const fItem = ($('filterMinItem')?.value || '').trim().toLowerCase();
   const fDate = ($('filterMinDate')?.value || '').trim().toLowerCase();
@@ -935,7 +984,7 @@ function renderApaMinutesTable() {
     const actionCell = isAdmin
       ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Item / Status" data-action="edit-minute" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-minute" data-idx="${rawIdx}">🗑️</button></td>`
       : '';
-    return `<tr><td class="text-left text-sm col-min-item">${escapeHtml(m.item)}</td><td class="text-center text-sm"><span class="${stClass}">${escapeHtml(st)}</span></td><td class="text-center text-sm">${escapeHtml(st === 'Done' ? (m.date || '') : '')}</td>${linkCell}${detailsCell}${actionCell}</tr>`;
+    return `<tr><td class="text-left text-sm col-min-item">${escapeHtml(m.item)}</td>${linkCell}${detailsCell}<td class="text-center text-sm">${escapeHtml(st === 'Done' ? (m.date || '') : '')}</td><td class="text-center text-sm"><span class="${stClass}">${escapeHtml(st)}</span></td>${actionCell}</tr>`;
   }).join('');
 
   if (isAdmin) requestAnimationFrame(resizeAllInlineMinuteTextareas);
