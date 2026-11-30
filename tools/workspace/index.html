@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=3.6">
+  <link rel="stylesheet" href="style.css?v=3.8">
 </head>
 <body>
 
@@ -162,6 +162,40 @@
     </div>
     <div class="drawer-footer">
       <button type="button" class="btn-action-soft" onclick="closeAppDrawer()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMDS Errors & Warnings: Release Log Modal -->
+<div id="ewChangesModal" class="modal-overlay" onclick="if(event.target.id==='ewChangesModal') closeEwChangesModal()">
+  <div class="modal-card" style="max-width: 860px; width: 94%; max-height: 86vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+    <div class="modal-header-row" style="flex-shrink: 0;">
+      <div class="modal-title-wrap">
+        <h3 class="modal-title-text">📋 IMDS Warnings &amp; Errors — Release Log</h3>
+        <span class="viewer-badge" id="ewChangesSourceBadge">-</span>
+      </div>
+      <button type="button" class="drawer-close" onclick="closeEwChangesModal()">&times;</button>
+    </div>
+    <div style="margin-bottom: 10px; flex-shrink: 0;">
+      <input type="text" id="ewChangesSearchInput" class="filter-input" style="width: 100%; height: 32px; padding: 4px 10px;" placeholder="Search modification log..." oninput="renderEwChangesModalBody(this.value)">
+    </div>
+    <div id="ewChangesModalBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 12px 14px; background: var(--bg-slate); font-size: 0.82rem; line-height: 1.6;"></div>
+    <div class="modal-footer-row" style="flex-shrink: 0;">
+      <button type="button" class="btn-act" onclick="closeEwChangesModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMDS Errors & Warnings: SC90 Guide Modal -->
+<div id="ewSc90GuideModal" class="modal-overlay" onclick="if(event.target.id==='ewSc90GuideModal') closeEwSc90GuideModal()">
+  <div class="modal-card" style="max-width: 760px; width: 92%; max-height: 82vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+    <div class="modal-header-row" style="flex-shrink: 0;">
+      <h3 class="modal-title-text">📖 Material Substance Check (SC90) Guide</h3>
+      <button type="button" class="drawer-close" onclick="closeEwSc90GuideModal()">&times;</button>
+    </div>
+    <div id="ewSc90GuideModalBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 16px 18px; background: var(--bg-slate); font-size: 0.83rem; line-height: 1.65; color: var(--text-body); word-break: break-word;"></div>
+    <div class="modal-footer-row" style="flex-shrink: 0;">
+      <button type="button" class="btn-act" onclick="closeEwSc90GuideModal()">Close</button>
     </div>
   </div>
 </div>
@@ -404,7 +438,7 @@
       <button type="button" class="gnb-tab-btn" id="btnTabCockpit" data-tab="cockpit" onclick="switchView('cockpit')">Cockpit</button>      
       <button type="button" class="gnb-tab-btn" id="btnTabRadar" data-tab="radar" onclick="switchView('radar')">Radar</button>
       <button type="button" class="gnb-tab-btn" id="btnTabChemhub" data-tab="chemhub" onclick="switchView('chemhub')">ChemHub</button>
-      <button type="button" class="gnb-tab-btn" id="btnTabApplication" data-tab="application" onclick="switchView('application')">Application</button>
+      <button type="button" class="gnb-tab-btn" id="btnTabApplication" data-tab="application" onclick="switchView('application')">IMDS</button>
       <button type="button" class="gnb-tab-btn" id="btnTabSmelter" data-tab="smelter" onclick="switchView('smelter')">Smelter</button>
       <button type="button" class="gnb-tab-btn" id="btnTabMinerals" data-tab="minerals" onclick="switchView('minerals')">Minerals</button>      
     </div>
@@ -844,93 +878,177 @@
 
   </section>
 
-  <!-- ==================== 3. APPLICATION LOG VIEW ==================== -->
+  <!-- ==================== 3. IMDS HUB VIEW ==================== -->
   <section id="viewApplication" class="tab-view-panel">
     <div class="header-container">
       <div class="header-top-row">
         <div class="header-text-group">
-          <h2><span class="highlight-green">Application Log</span></h2>
-          <p class="header-desc">Where IMDS Application Codes are Tracked and Assessed.</p>
+          <h2><span class="highlight-green">IMDS Hub</span></h2>
+          <p class="header-desc">Where IMDS Application Codes, Warnings &amp; Errors are Tracked and Verified.</p>
         </div>
         <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
 
-    <div class="summary-section">
-      <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleAppSummarySection()">
-        <h3 class="summary-title">
-          <span>🏷️ Application Intelligence</span>
-          <span id="appSummaryToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
-        </h3>
+    <!-- IMDS Sub-Tabs -->
+    <div class="smelter-sub-tabs-wrapper">
+      <div class="smelter-sub-tabs">
+        <button type="button" class="smelter-sub-tab-btn active" id="btnImdsTabApp" onclick="switchImdsSubTab('application', this)">📑 Application</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabEw" onclick="switchImdsSubTab('ew', this)">⚠️ Errors &amp; Warnings</button>
       </div>
-      <div class="dashboard-container" id="appSummaryBody" style="display: none; margin-top: 14px;">
-        <div class="insights-grid-3col" style="margin-bottom: 14px;">
-          <div class="insight-card">
-            <div class="insight-card-title"><span>⚡ Status</span><span class="insight-card-count" id="appStatusCountBadge">0 types</span></div>
-            <div class="insight-tags-wrap" id="appStatusTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+    </div>
+
+    <!-- SUB-PANE 1: Application -->
+    <div id="imdsSubPaneApplication" class="smelter-sub-pane active">
+      <div class="summary-section">
+        <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleAppSummarySection()">
+          <h3 class="summary-title">
+            <span>🏷️ Application Intelligence</span>
+            <span id="appSummaryToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
+          </h3>
+        </div>
+        <div class="dashboard-container" id="appSummaryBody" style="display: none; margin-top: 14px;">
+          <div class="insights-grid-3col" style="margin-bottom: 14px;">
+            <div class="insight-card">
+              <div class="insight-card-title"><span>⚡ Status</span><span class="insight-card-count" id="appStatusCountBadge">0 types</span></div>
+              <div class="insight-tags-wrap" id="appStatusTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+            </div>
+            <div class="insight-card">
+              <div class="insight-card-title"><span>📏 Limit</span><span class="insight-card-count" id="appLimitCountBadge">0 types</span></div>
+              <div class="insight-tags-wrap" id="appLimitTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+            </div>
+            <div class="insight-card">
+              <div class="insight-card-title"><span>⚖️ Risk Level</span><span class="insight-card-count" id="appRiskCountBadge">0 types</span></div>
+              <div class="insight-tags-wrap" id="appRiskTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+            </div>
           </div>
-          <div class="insight-card">
-            <div class="insight-card-title"><span>📏 Limit</span><span class="insight-card-count" id="appLimitCountBadge">0 types</span></div>
-            <div class="insight-tags-wrap" id="appLimitTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
-          </div>
-          <div class="insight-card">
-            <div class="insight-card-title"><span>⚖️ Risk Level</span><span class="insight-card-count" id="appRiskCountBadge">0 types</span></div>
-            <div class="insight-tags-wrap" id="appRiskTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+
+          <div id="appDynamicInsightsWrapper" class="insights-grid-3col" style="border-top: 1px dashed var(--border-darker); padding-top: 14px;">
+            <div class="insight-card app-insight-special-card">
+              <div class="insight-card-title"><span>⏳ Future Expiry Codes</span><span class="insight-card-count" id="appFutureCountBadge">0 codes</span></div>
+              <div class="insight-tags-wrap" id="appFutureTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+            </div>
+            <div class="insight-card app-insight-special-card">
+              <div class="insight-card-title"><span>⚖️ Codes of Concern</span><span class="insight-card-count" id="appShiftCountBadge">0 codes</span></div>
+              <div class="insight-tags-wrap" id="appShiftTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+            </div>
+            <div class="insight-card app-insight-special-card">
+              <div class="insight-card-title">
+                <span>K-ELV (vs EU ELVR)</span>
+                <div class="flex-start gap-1">
+                  <button type="button" class="btn-action-soft" id="btnKelvDiffAll" onclick="toggleKelvDiffAll()" style="padding: 2px 8px; font-size: 0.72rem; line-height: 1.2;" title="Filter all K-ELV differences">All</button>
+                  <span class="insight-card-count" id="appKelvDiffCountBadge">0 codes</span>
+                </div>
+              </div>
+              <div class="insight-tags-wrap" id="appKelvDiffTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div id="appDynamicInsightsWrapper" class="insights-grid-3col" style="border-top: 1px dashed var(--border-darker); padding-top: 14px;">
-          <div class="insight-card app-insight-special-card">
-            <div class="insight-card-title"><span>⏳ Future Expiry Codes</span><span class="insight-card-count" id="appFutureCountBadge">0 codes</span></div>
-            <div class="insight-tags-wrap" id="appFutureTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+      <div class="viewer-box">
+        <div class="viewer-header">
+          <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="appViewerBadgeCount">Syncing...</span></div>
+          <div class="viewer-actions flex-start gap-2">
+            <span id="appLastModifiedBadge" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Last Modified: Checking...</span>
+            <button type="button" class="btn-action-soft" onclick="resetAppFilters()" data-tooltip="Clear all keyword and dropdown filters">🧹 Clear</button>
           </div>
-          <div class="insight-card app-insight-special-card">
-            <div class="insight-card-title"><span>⚖️ Codes of Concern</span><span class="insight-card-count" id="appShiftCountBadge">0 codes</span></div>
-            <div class="insight-tags-wrap" id="appShiftTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="appDataTable">
+            <thead>
+              <tr id="appTableHeadRow"></tr>
+              <tr id="appTableFilterRow"></tr>
+            </thead>
+            <tbody id="appTableDataBody"></tbody>
+          </table>
+        </div>
+        <div class="pagination-bar">
+          <div class="flex-start" style="gap:10px;">
+            <span>Show</span>
+            <select id="appPageSizeSelect" class="page-select" onchange="changeAppPageSize(this.value)">
+              <option value="50">50</option><option value="100" selected>100</option><option value="200">200</option>
+            </select>
+            <span>per page</span>
           </div>
-          <div class="insight-card app-insight-special-card">
-            <div class="insight-card-title">
-              <span>K-ELV (vs EU ELVR)</span>
-              <div class="flex-start gap-1">
-                <button type="button" class="btn-action-soft" id="btnKelvDiffAll" onclick="toggleKelvDiffAll()" style="padding: 2px 8px; font-size: 0.72rem; line-height: 1.2;" title="Filter all K-ELV differences">All</button>
-                <span class="insight-card-count" id="appKelvDiffCountBadge">0 codes</span>
-              </div>
-            </div>
-            <div class="insight-tags-wrap" id="appKelvDiffTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+          <div class="pagination-controls">
+            <button type="button" class="pagination-btn" id="btnAppPrevPage" onclick="goToAppPage(appCurrentPage - 1)">◀ Prev</button>
+            <span id="appPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <button type="button" class="pagination-btn" id="btnAppNextPage" onclick="goToAppPage(appCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="viewer-box">
-      <div class="viewer-header">
-        <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="appViewerBadgeCount">Syncing...</span></div>
-        <div class="viewer-actions flex-start gap-2">
-          <span id="appLastModifiedBadge" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Last Modified: Checking...</span>
-          <button type="button" class="btn-action-soft" onclick="resetAppFilters()" data-tooltip="Clear all keyword and dropdown filters">🧹 Clear</button>
+    <!-- SUB-PANE 2: Errors & Warnings -->
+    <div id="imdsSubPaneEw" class="smelter-sub-pane">
+      <div class="viewer-box">
+        <div class="viewer-header">
+          <div class="gadsl-sub-tabs">
+            <button type="button" class="gadsl-sub-tab-btn active" id="btnEwTabGeneral" onclick="switchEwInnerTab('general', this)">📋 General <span class="viewer-badge" id="ewGeneralCountBadge">0</span></button>
+            <button type="button" class="gadsl-sub-tab-btn" id="btnEwTabSc90Sub" onclick="switchEwInnerTab('sc90_sub', this)">🧪 SC90_SUB <span class="viewer-badge" id="ewSc90SubstCountBadge">0</span></button>
+            <button type="button" class="gadsl-sub-tab-btn" id="btnEwTabSc90Cla" onclick="switchEwInnerTab('sc90_cla', this)">🏷️ SC90_CLA <span class="viewer-badge" id="ewSc90ClassifCountBadge">0</span></button>
+          </div>
+          <div class="viewer-actions flex-start gap-2">
+            <button type="button" class="btn-action-soft" onclick="openEwChangesModal()" data-tooltip="View IMDS Release Modification Log">📋 Release Log</button>
+            <button type="button" class="btn-action-soft" onclick="openEwSc90GuideModal()" data-tooltip="View Material Substance Check (SC90) Guide">📖 SC90 Guide</button>
+            <button type="button" class="btn-act btn-save-all" id="btnEwAdminUpload" style="display:none;" onclick="document.getElementById('ewExcelFileInput').click()" data-tooltip="Admin Only: Upload warnings_errors_in_imds_*.xlsx to update DB">📤 Update</button>
+            <input type="file" id="ewExcelFileInput" accept=".xlsx" style="display:none;" onchange="handleEwExcelUpload(event)">
+            <button type="button" class="btn-action-soft" onclick="resetEwFilters()" data-tooltip="Clear all filters in current view">🧹 Clear</button>
+          </div>
         </div>
-      </div>
-      <div class="table-wrapper">
-        <table class="data-table" id="appDataTable">
-          <thead>
-            <tr id="appTableHeadRow"></tr>
-            <tr id="appTableFilterRow"></tr>
-          </thead>
-          <tbody id="appTableDataBody"></tbody>
-        </table>
-      </div>
-      <div class="pagination-bar">
-        <div class="flex-start" style="gap:10px;">
-          <span>Show</span>
-          <select id="appPageSizeSelect" class="page-select" onchange="changeAppPageSize(this.value)">
-            <option value="50">50</option><option value="100" selected>100</option><option value="200">200</option>
-          </select>
-          <span>per page</span>
+
+        <!-- INNER TAB 1: General (Ingredients, Supplier Data, Recipient Data, Source of Material, PCF) -->
+        <div class="gadsl-tab-pane active" id="ewInnerPaneGeneral">
+          <div class="table-wrapper">
+            <table class="data-table ew-fulltext-table" id="ewGeneralTable">
+              <thead>
+                <tr id="ewGeneralHeadRow"></tr>
+                <tr id="ewGeneralFilterRow"></tr>
+              </thead>
+              <tbody id="ewGeneralTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination-bar">
+            <div class="flex-start" style="gap:10px;">
+              <span>Show</span>
+              <select id="ewPageSizeSelect" class="page-select" onchange="changeEwPageSize(this.value)">
+                <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
+              </select>
+              <span>per page</span>
+            </div>
+            <div class="pagination-controls">
+              <button type="button" class="pagination-btn" id="btnEwPrevPage" onclick="goToEwPage(ewCurrentPage - 1)">◀ Prev</button>
+              <span id="ewPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+              <button type="button" class="pagination-btn" id="btnEwNextPage" onclick="goToEwPage(ewCurrentPage + 1)">Next ▶</button>
+            </div>
+          </div>
         </div>
-        <div class="pagination-controls">
-          <button type="button" class="pagination-btn" id="btnAppPrevPage" onclick="goToAppPage(appCurrentPage - 1)">◀ Prev</button>
-          <span id="appPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
-          <button type="button" class="pagination-btn" id="btnAppNextPage" onclick="goToAppPage(appCurrentPage + 1)">Next ▶</button>
+
+        <!-- INNER TAB 2: SC90_SUB -->
+        <div class="gadsl-tab-pane" id="ewInnerPaneSc90Sub">
+          <div class="table-wrapper">
+            <table class="data-table ew-fulltext-table" id="ewSc90SubstTable">
+              <thead>
+                <tr id="ewSc90SubstHeadRow"></tr>
+                <tr id="ewSc90SubstFilterRow"></tr>
+              </thead>
+              <tbody id="ewSc90SubstTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- INNER TAB 3: SC90_CLA -->
+        <div class="gadsl-tab-pane" id="ewInnerPaneSc90Cla">
+          <div class="table-wrapper">
+            <table class="data-table ew-fulltext-table" id="ewSc90ClassifTable">
+              <thead>
+                <tr id="ewSc90ClassifHeadRow"></tr>
+                <tr id="ewSc90ClassifFilterRow"></tr>
+              </thead>
+              <tbody id="ewSc90ClassifTableBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -1674,7 +1792,8 @@
 <script src="js/assets.js?v=1.1"></script>
 <script src="js/radar.js?v=1.3"></script>
 <script src="js/chemhub.js?v=1.5"></script>
-<script src="js/application.js?v=2.9"></script>
+<script src="js/imds_application.js?v=3.0"></script>
+<script src="js/imds_ew.js?v=1.2"></script>
 <script src="js/smelter.js?v=3.4"></script>
 <script src="js/minerals_parser.js?v=2.0"></script>
 <script src="js/minerals_suite.js?v=3.2"></script>

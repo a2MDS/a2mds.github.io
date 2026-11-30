@@ -1881,3 +1881,100 @@ table.data-table thead th {
 #substTimelineWrapper a:hover {
   text-decoration: underline !important;
 }
+
+/* =========================================================================
+   23. IMDS ERRORS & WARNINGS FULL-TEXT TABLE & REVISION STYLES
+   ========================================================================= */
+table.ew-fulltext-table {
+  table-layout: fixed !important;
+  width: 100% !important;
+}
+
+table.ew-fulltext-table th {
+  height: 44px !important;
+  white-space: normal !important;
+  line-height: 1.25 !important;
+  padding: 4px 5px !important;
+}
+
+table.ew-fulltext-table th.filter-cell {
+  top: 44px !important;
+}
+
+table.ew-fulltext-table td {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  vertical-align: top !important;
+  line-height: 1.45 !important;
+  padding: 7px 8px !important;
+  font-size: 0.78rem !important;
+  font-weight: 400 !important;
+}
+
+/* Type Column uses plain text styling */
+
+/* Revision Status Row Highlighting (Option B) */
+table.ew-fulltext-table tbody tr.ew-row-deprecated td,
+table.ew-fulltext-table tbody tr.ew-row-deprecated td span {
+  color: #94a3b8 !important;
+  text-decoration: line-through !important;
+}
+
+table.ew-fulltext-table tbody tr.ew-row-revised td {
+  color: var(--danger-red) !important;
+}
+
+/* General Table Column Widths (10 Columns) */
+#ewGeneralTable .col-ew-section  { width: 8.0% !important; }
+#ewGeneralTable .col-ew-category { width: 8.0% !important; }
+#ewGeneralTable .col-ew-type     { width: 7.5% !important; }
+#ewGeneralTable .col-ew-message  { width: 19.5% !important; }
+#ewGeneralTable .col-ew-meaning  { width: 19.5% !important; }
+#ewGeneralTable .col-ew-fix      { width: 16.5% !important; }
+#ewGeneralTable .col-ew-ref      { width: 5.5% !important; }
+#ewGeneralTable .col-ew-company  { width: 5.5% !important; }
+#ewGeneralTable .col-ew-oem      { width: 5.0% !important; }
+#ewGeneralTable .col-ew-rev      { width: 5.0% !important; }
+
+/* SC90_SUBST Table Column Widths (7 Columns) */
+#ewSc90SubstTable .col-sc-num      { width: 7.0% !important; }
+#ewSc90SubstTable .col-sc-name     { width: 17.0% !important; }
+#ewSc90SubstTable .col-sc-must     { width: 19.0% !important; }
+#ewSc90SubstTable .col-sc-must-cas { width: 17.0% !important; }
+#ewSc90SubstTable .col-sc-not      { width: 18.0% !important; }
+#ewSc90SubstTable .col-sc-not-cas  { width: 16.0% !important; }
+#ewSc90SubstTable .col-sc-rev      { width: 6.0% !important; }
+
+/* SC90_CLASSIF Table Column Widths (5 Columns) */
+#ewSc90ClassifTable .col-scc-subst { width: 22.0% !important; }
+#ewSc90ClassifTable .col-scc-cas   { width: 30.0% !important; }
+#ewSc90ClassifTable .col-scc-conc  { width: 12.0% !important; }
+#ewSc90ClassifTable .col-scc-poss  { width: 30.0% !important; }
+#ewSc90ClassifTable .col-scc-rev   { width: 6.0% !important; }
+
+/* Release Log Modal Blocks & Date Highlight */
+.ew-log-block { padding: 2px 0; }
+.ew-log-block + .ew-log-block {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-darker);
+}
+.ew-log-date {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  color: var(--text-main);
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+.ew-log-date.is-revised {
+  background: #fee2e2;
+  color: var(--danger-red);
+}
+.ew-log-line { padding: 2px 0; color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
+.ew-log-line.is-revised { color: var(--danger-red); }
+.ew-log-line.is-empty { height: 8px; }

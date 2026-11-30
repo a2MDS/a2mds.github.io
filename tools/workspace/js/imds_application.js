@@ -147,6 +147,9 @@ async function clearAppIndexedDB() {
     const db = await openAppDB(); 
     if (db) db.transaction('applications', 'readwrite').objectStore('applications').clear(); 
   } catch(e) {}
+  if (typeof window.clearEwIndexedDB === 'function') {
+    try { await window.clearEwIndexedDB(); } catch(e) {}
+  }
 }
 
 // 3. Initialization & Sync
@@ -877,8 +880,28 @@ const closeAppDrawer = () => document.getElementById('appDrawerOverlay')?.style.
 window.closeAppDrawer = closeAppDrawer;
 
 // =========================================================================
-// 6. GLOBAL WINDOW EXPORTS
+// 6. IMDS SUB-TAB CONTROLLER & GLOBAL WINDOW EXPORTS
 // =========================================================================
+function switchImdsSubTab(tab, btnElem) {
+  document.querySelectorAll('#viewApplication .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#viewApplication .smelter-sub-pane').forEach(p => p.classList.remove('active'));
+
+  if (btnElem) {
+    btnElem.classList.add('active');
+  } else {
+    const defaultBtn = document.getElementById(tab === 'ew' ? 'btnImdsTabEw' : 'btnImdsTabApp');
+    defaultBtn?.classList.add('active');
+  }
+
+  const paneId = tab === 'ew' ? 'imdsSubPaneEw' : 'imdsSubPaneApplication';
+  document.getElementById(paneId)?.classList.add('active');
+
+  if (tab === 'ew' && typeof window.initImdsEwModule === 'function') {
+    window.initImdsEwModule();
+  }
+}
+
+window.switchImdsSubTab = switchImdsSubTab;
 window.initApplicationModule = initApplicationModule;
 window.fetchApplicationData = fetchApplicationData;
 window.clearAppIndexedDB = clearAppIndexedDB;
