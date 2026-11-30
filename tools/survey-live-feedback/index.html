@@ -13,6 +13,9 @@
       --brand-soft: #ecfdf3;
       --brand-border: #bbf7d0;
       --brand-track: #dcfce7;
+      --alert-soft: #fef2f2;
+      --alert-border: #fecaca;
+      --alert-text: #b91c1c;
       --slate: #0f172a;
       --slate-sub: #334155;
       --slate-body: #475569;
@@ -48,6 +51,7 @@
       border-bottom: 1px solid var(--border);
       margin-bottom: 16px;
       flex-wrap: wrap;
+      min-height: 88px;
     }
     .header-left {
       flex: 1;
@@ -88,6 +92,9 @@
       cursor: pointer;
       box-shadow: var(--shadow-sm);
       transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+    }
+    .header-right.hidden {
+      display: none;
     }
     .header-right:hover {
       border-color: var(--brand);
@@ -186,7 +193,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
       flex-wrap: wrap;
       gap: 12px;
     }
@@ -198,6 +205,12 @@
       padding: 5px;
       border-radius: 12px;
       flex-wrap: wrap;
+    }
+    .tab-divider {
+      width: 1px;
+      height: 20px;
+      background: #cbd5e1;
+      margin: 0 2px;
     }
     .tab-btn {
       background: transparent;
@@ -219,6 +232,23 @@
       background: var(--slate);
       color: #ffffff;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    }
+
+    /* Training Info Tab Button (Option A: Brand Green Accent) */
+    .tab-btn.tab-info {
+      background: var(--brand-soft);
+      border-color: var(--brand-border);
+      color: var(--brand-dark);
+    }
+    .tab-btn.tab-info:hover {
+      background: var(--brand-track);
+      color: var(--brand-dark);
+    }
+    .tab-btn.tab-info.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.24);
     }
 
     /* Buttons */
@@ -283,6 +313,104 @@
       margin-bottom: 18px;
     }
     .error-banner.show { display: block; }
+
+    /* Training Info 2-Column Layout */
+    .info-grid {
+      display: grid;
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .info-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+    }
+    .info-table {
+      width: 100%;
+      height: 100%;
+      border-collapse: collapse;
+    }
+    .info-table th {
+      background: #f1f5f9;
+      color: var(--slate);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 15px 20px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .info-table th:first-child,
+    .info-table td:first-child {
+      width: 1%;
+      white-space: nowrap;
+    }
+    .info-table th + th,
+    .info-table td + td {
+      border-left: 1px solid var(--border);
+    }
+    .info-table tr + tr td {
+      border-top: 1px solid var(--border);
+    }
+    .info-table td {
+      padding: 20px 22px;
+      font-size: 16px;
+      font-weight: 400;
+      color: var(--slate);
+      vertical-align: middle;
+      word-break: keep-all;
+      line-height: 1.6;
+    }
+    .info-table.schedule-table td {
+      text-align: center;
+      font-size: 17px;
+    }
+    .info-table.guide-table td.col-item {
+      text-align: center;
+      font-size: 16.5px;
+      color: var(--slate-sub);
+    }
+    .info-table.guide-table td.col-detail {
+      text-align: left;
+    }
+    .info-table tr.is-highlight td {
+      background: var(--brand-soft);
+      color: var(--brand-dark);
+    }
+    .info-table.guide-table tr.is-highlight td {
+      background: var(--alert-soft);
+      color: var(--alert-text);
+    }
+    .info-bullets {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .info-bullets li {
+      position: relative;
+      padding-left: 16px;
+    }
+    .info-bullets li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--brand);
+    }
+    .info-table.guide-table tr.is-highlight .info-bullets li::before {
+      color: var(--alert-text);
+    }
+
+    @media (max-width: 900px) {
+      .info-grid {
+        grid-template-columns: 1fr;
+      }
+    }
 
     /* 1-Question-Per-Row (2-Column Split: Question Left / Results Right) */
     .q-list {
@@ -633,9 +761,9 @@
     <header class="header">
       <div class="header-left">
         <span class="brand-tag">a2MDS Consulting · Live Feedback</span>
-        <h1 class="session-title" id="sessionTitle">IMDS 실무 현황 및 교육 기대사항 설문 (1회차)</h1>
+        <h1 class="session-title" id="sessionTitle">교육 안내 및 진행 일정</h1>
       </div>
-      <div class="header-right" onclick="openQrModal()" title="클릭하면 QR 코드를 크게 확대합니다">
+      <div class="header-right hidden" id="headerRight" onclick="openQrModal()" title="클릭하면 QR 코드를 크게 확대합니다">
         <div class="live-status-box">
           <div class="live-pill">
             <span class="live-dot"></span>
@@ -662,7 +790,7 @@
     </div>
 
     <div class="error-banner" id="errorBanner"></div>
-    <section class="q-list" id="qGrid"></section>
+    <main id="mainContent"></main>
 
     <footer class="footer">
       <span><strong>a2MDS Consulting</strong><br>IMDS | Responsible Minerals | Product Environment Compliance</span>
@@ -689,8 +817,15 @@
   <script>
     const SHEET_ID = '1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk';
 
-    const SURVEY_CONFIG = {
+    const TAB_CONFIG = {
+      'training-info': {
+        type: 'info',
+        label: '교육 안내',
+        subtitle: '교육 안내 및 진행 일정',
+        sheetName: 'Training Info'
+      },
       'imds-1st': {
+        type: 'survey',
         label: 'IMDS 1회차',
         badge: 'IMDS 1회차 설문',
         subtitle: 'IMDS 실무 현황 및 교육 기대사항 설문 (1회차)',
@@ -699,6 +834,7 @@
         formUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSf2BpEtZtqeyJ6b1stVp3X-00xIp-z3KUMkpkJqWVrPDJFWPg/viewform?usp=header'
       },
       'imds-2nd': {
+        type: 'survey',
         label: 'IMDS 2회차',
         badge: 'IMDS 2회차 설문',
         subtitle: 'IMDS 교육 만족도 및 후속 과정 수요 설문 (2회차)',
@@ -707,6 +843,7 @@
         formUrl: 'https://docs.google.com/forms/d/e/1FAIpQLScf3RzwQotPIrHs6tZt9FYG_iE0DvkXmq8obzSewFbHnKXteQ/viewform?usp=header'
       },
       'rmreg-1st': {
+        type: 'survey',
         label: '책임광물·규제 1회차',
         badge: '책임광물·제품환경규제 1회차 설문',
         subtitle: '책임광물·제품환경규제 실무 현황 및 교육 기대사항 설문 (1회차)',
@@ -715,6 +852,7 @@
         formUrl: 'https://docs.google.com/forms/d/e/1FAIpQLSczb4E9fgS4r_g6kDglWdJ0SAN_Kge_LabriU9ixiniIrdEFw/viewform'
       },
       'rmreg-2nd': {
+        type: 'survey',
         label: '책임광물·규제 2회차',
         badge: '책임광물·제품환경규제 2회차 설문',
         subtitle: '책임광물·제품환경규제 교육 만족도 및 후속 과정 수요 설문 (2회차)',
@@ -724,7 +862,7 @@
       }
     };
 
-    let currentSession = Object.keys(SURVEY_CONFIG)[0];
+    let currentSession = Object.keys(TAB_CONFIG)[0];
     let refreshFeedbackTimer = null;
 
     function escapeHTML(str) {
@@ -734,6 +872,20 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function formatMultiline(str) {
+      return escapeHTML(str).replace(/\r?\n/g, '<br>');
+    }
+
+    function formatBulletList(str) {
+      const lines = String(str)
+        .split(/\r?\n/)
+        .map(line => line.trim().replace(/^[-•·]\s*/, ''))
+        .filter(Boolean);
+
+      if (lines.length === 0) return '';
+      return `<ul class="info-bullets">${lines.map(line => `<li>${escapeHTML(line)}</li>`).join('')}</ul>`;
     }
 
     function parseCSV(text) {
@@ -779,28 +931,44 @@
 
     function renderSessionTabs() {
       const tabsContainer = document.getElementById('sessionTabs');
-      tabsContainer.innerHTML = Object.entries(SURVEY_CONFIG).map(([key, cfg]) => `
-        <button
-          class="tab-btn ${key === currentSession ? 'active' : ''}"
-          data-session="${escapeHTML(key)}"
-          onclick="switchSession('${escapeHTML(key)}')"
-        >${escapeHTML(cfg.label)}</button>
-      `).join('');
+      const entries = Object.entries(TAB_CONFIG);
+      tabsContainer.innerHTML = entries.map(([key, cfg], idx) => {
+        const divider = idx === 1 ? '<span class="tab-divider" aria-hidden="true"></span>' : '';
+        const infoClass = cfg.type === 'info' ? 'tab-info' : '';
+        return `
+          ${divider}
+          <button
+            class="tab-btn ${infoClass} ${key === currentSession ? 'active' : ''}"
+            data-session="${escapeHTML(key)}"
+            onclick="switchSession('${escapeHTML(key)}')"
+          >${escapeHTML(cfg.label)}</button>
+        `;
+      }).join('');
     }
 
     function updateHeaderUI() {
-      const cfg = SURVEY_CONFIG[currentSession];
+      const cfg = TAB_CONFIG[currentSession];
+      const headerRight = document.getElementById('headerRight');
+
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.session === currentSession);
       });
       document.getElementById('sessionTitle').textContent = cfg.subtitle;
-      document.getElementById('qrImage').src = cfg.qrImage;
-      document.getElementById('modalQrImage').src = cfg.qrImage;
-      document.getElementById('modalQrTitle').textContent = `${cfg.badge} 참여 QR 코드`;
-      document.getElementById('modalFormLink').href = cfg.formUrl;
+
+      if (cfg.type === 'info') {
+        headerRight.classList.add('hidden');
+        closeQrModal();
+      } else {
+        headerRight.classList.remove('hidden');
+        document.getElementById('qrImage').src = cfg.qrImage;
+        document.getElementById('modalQrImage').src = cfg.qrImage;
+        document.getElementById('modalQrTitle').textContent = `${cfg.badge} 참여 QR 코드`;
+        document.getElementById('modalFormLink').href = cfg.formUrl;
+      }
     }
 
     function openQrModal() {
+      if (TAB_CONFIG[currentSession].type === 'info') return;
       document.getElementById('qrModal').classList.add('open');
     }
 
@@ -813,7 +981,7 @@
     });
 
     function switchSession(sessionKey) {
-      if (currentSession === sessionKey || !SURVEY_CONFIG[sessionKey]) return;
+      if (currentSession === sessionKey || !TAB_CONFIG[sessionKey]) return;
       currentSession = sessionKey;
       setError('');
       updateHeaderUI();
@@ -846,7 +1014,7 @@
 
     async function loadData() {
       const requestedSession = currentSession;
-      const cfg = SURVEY_CONFIG[requestedSession];
+      const cfg = TAB_CONFIG[requestedSession];
       try {
         const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(cfg.sheetName)}&_=${Date.now()}`;
         const res = await fetch(url);
@@ -861,7 +1029,11 @@
         }
 
         setError('');
-        renderDashboard(rows[0], rows.slice(1));
+        if (cfg.type === 'info') {
+          renderTrainingInfo(rows[0], rows.slice(1));
+        } else {
+          renderDashboard(rows[0], rows.slice(1));
+        }
         return true;
       } catch (err) {
         if (requestedSession === currentSession) {
@@ -869,6 +1041,103 @@
         }
         return false;
       }
+    }
+
+    function renderTrainingInfo(headers, dataRows) {
+      const main = document.getElementById('mainContent');
+      const seqIndices = [];
+      headers.forEach((h, idx) => {
+        if (h.trim() === '순번') seqIndices.push(idx);
+      });
+
+      if (seqIndices.length < 2) {
+        setError('Training Info 시트 헤더에서 좌우 구분 기준인 "순번" 열 2개를 찾지 못했습니다.');
+        return;
+      }
+
+      const leftStart = seqIndices[0];
+      const rightStart = seqIndices[1];
+      const leftHeaders = headers.slice(leftStart, rightStart);
+      const rightHeaders = headers.slice(rightStart);
+
+      const getColIdx = (hdrs, targetName, fallbackIdx) => {
+        const found = hdrs.findIndex(h => h.trim() === targetName);
+        return found !== -1 ? found : fallbackIdx;
+      };
+
+      const lTimeIdx = getColIdx(leftHeaders, '시간', 1);
+      const lMethodIdx = getColIdx(leftHeaders, '출결방법', 2);
+      const lHighlightIdx = getColIdx(leftHeaders, '강조', 3);
+
+      const rItemIdx = getColIdx(rightHeaders, '항목', 1);
+      const rDetailIdx = getColIdx(rightHeaders, '상세', 2);
+      const rHighlightIdx = getColIdx(rightHeaders, '강조', 3);
+
+      const leftRowsHTML = dataRows.map(row => {
+        const slice = row.slice(leftStart, rightStart);
+        const time = (slice[lTimeIdx] || '').trim();
+        const method = (slice[lMethodIdx] || '').trim();
+        const isHighlight = (slice[lHighlightIdx] || '').trim().toUpperCase() === 'O';
+        if (!time && !method) return '';
+
+        return `
+          <tr class="${isHighlight ? 'is-highlight' : ''}">
+            <td>${formatMultiline(time)}</td>
+            <td>${formatMultiline(method)}</td>
+          </tr>
+        `;
+      }).filter(Boolean).join('');
+
+      const rightRowsHTML = dataRows.map(row => {
+        const slice = row.slice(rightStart);
+        const item = (slice[rItemIdx] || '').trim();
+        const detail = (slice[rDetailIdx] || '').trim();
+        const isHighlight = (slice[rHighlightIdx] || '').trim().toUpperCase() === 'O';
+        if (!item && !detail) return '';
+
+        return `
+          <tr class="${isHighlight ? 'is-highlight' : ''}">
+            <td class="col-item">${formatMultiline(item)}</td>
+            <td class="col-detail">${formatBulletList(detail)}</td>
+          </tr>
+        `;
+      }).filter(Boolean).join('');
+
+      const leftCol1Title = leftHeaders[lTimeIdx] || '시간';
+      const leftCol2Title = leftHeaders[lMethodIdx] || '출결방법';
+      const rightCol1Title = rightHeaders[rItemIdx] || '항목';
+      const rightCol2Title = rightHeaders[rDetailIdx] || '상세';
+
+      main.innerHTML = `
+        <section class="info-grid">
+          <div class="info-panel">
+            <table class="info-table schedule-table">
+              <thead>
+                <tr>
+                  <th>${escapeHTML(leftCol1Title)}</th>
+                  <th>${escapeHTML(leftCol2Title)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${leftRowsHTML || '<tr><td colspan="2" class="empty-note">등록된 일정 안내가 없습니다.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+          <div class="info-panel">
+            <table class="info-table guide-table">
+              <thead>
+                <tr>
+                  <th>${escapeHTML(rightCol1Title)}</th>
+                  <th>${escapeHTML(rightCol2Title)}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rightRowsHTML || '<tr><td colspan="2" class="empty-note">등록된 교육 안내가 없습니다.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
     }
 
     function renderBarItem(label, count, total, isTop, totalSelections = 0) {
@@ -1010,13 +1279,17 @@
         `;
       });
 
-      document.getElementById('qGrid').innerHTML = qHTML;
+      document.getElementById('mainContent').innerHTML = `<section class="q-list">${qHTML}</section>`;
     }
 
     renderSessionTabs();
     updateHeaderUI();
     loadData();
-    setInterval(() => loadData(), 10000);
+    setInterval(() => {
+      if (TAB_CONFIG[currentSession].type === 'survey') {
+        loadData();
+      }
+    }, 10000);
   </script>
 </body>
 </html>
