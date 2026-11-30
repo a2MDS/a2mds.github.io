@@ -74,7 +74,7 @@ let ewSc90ClassifTextFilters = Array(5).fill('');
 let ewSc90ClassifRevFilter = new Set();
 
 // Helpers
-const getEwApiUrl = () => (typeof URL_APPLICATION !== 'undefined' ? URL_APPLICATION : '');
+const getEwApiUrl = () => (typeof URL_IMDS !== 'undefined' ? URL_IMDS : '');
 const getEwAuthKey = () => (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : (localStorage.getItem('a2mds_auth_token') || ''));
 const ewTrim = v => (v === undefined || v === null ? '' : String(v).trim());
 const ewNormHeader = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1067,20 +1067,112 @@ async function parseImdsEwWorkbook(file) {
   };
 }
 
-async function handleEwExcelUpload(event) {
-  const input = event?.target;
-  const file = input?.files?.[0];
-  if (!file) return;
+let ewPendingParsedPayload = null;
+let ewIsUploading = false;
 
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) {
-    alert('Administrator privileges are required to update the database.');
-    input.value = '';
+function openEwUploadModal() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  resetEwUploadModalState();
+  const modal = document.getElementById('ewUploadModal');
+  if (modal) modal.style.display = 'flex';
+}
+
+function closeEwUploadModal() {
+  if (ewIsUploading) return;
+  const modal = document.getElementById('ewUploadModal');
+  if (modal) modal.style.display = 'none';
+  resetEwUploadModalState();
+}
+
+function resetEwUploadModalState() {
+  ewPendingParsedPayload = null;
+  const input = document.getElementById('ewExcelFileInput');
+  if (input) input.value = '';
+
+  const dz = document.getElementById('ewDropZone');
+  if (dz) dz.classList.remove('is-dragover', 'has-file');
+
+  const title = document.getElementById('ewDropZoneTitle');
+  if (title) title.innerHTML = 'Drag &amp; drop <code>warnings_errors_in_imds_*.xlsx</code> here';
+
+  const sub = document.getElementById('ewDropZoneSub');
+  if (sub) sub.textContent = 'or click to browse file from your computer';
+
+  const summaryBox = document.getElementById('ewUploadSummaryBox');
+  if (summaryBox) { summaryBox.style.display = 'none'; summaryBox.innerHTML = ''; }
+
+  const statusBox = document.getElementById('ewUploadStatusBox');
+  if (statusBox) { statusBox.style.display = 'none'; statusBox.textContent = ''; }
+
+  const submitBtn = document.getElementById('btnEwUploadSubmit');
+  if (submitBtn) {
+    submitBtn.style.display = 'none';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Upload to DB';
+  }
+}
+
+function setEwUploadStatus(type, msg) {
+  const box = document.getElementById('ewUploadStatusBox');
+  if (!box) return;
+  if (!msg) {
+    box.style.display = 'none';
+    box.textContent = '';
+    return;
+  }
+  box.className = `ew-upload-status is-${type}`;
+  box.textContent = msg;
+  box.style.display = 'block';
+}
+
+function handleEwDragOver(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (ewIsUploading) return;
+  document.getElementById('ewDropZone')?.classList.add('is-dragover');
+}
+
+function handleEwDragLeave(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  document.getElementById('ewDropZone')?.classList.remove('is-dragover');
+}
+
+function handleEwDrop(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  document.getElementById('ewDropZone')?.classList.remove('is-dragover');
+  if (ewIsUploading) return;
+
+  const file = event.dataTransfer?.files?.[0];
+  if (file) processEwSelectedFile(file);
+}
+
+function handleEwExcelFileInput(event) {
+  const file = event?.target?.files?.[0];
+  if (file) processEwSelectedFile(file);
+}
+
+async function processEwSelectedFile(file) {
+  if (!file.name.toLowerCase().endsWith('.xlsx')) {
+    setEwUploadStatus('error', 'Invalid file format. Please select an .xlsx Excel file.');
     return;
   }
 
-  const btn = document.getElementById('btnEwAdminUpload');
-  const origLabel = btn ? btn.textContent : '📤 Update DB (.xlsx)';
-  if (btn) { btn.textContent = '⏳ Parsing...'; btn.disabled = true; }
+  ewPendingParsedPayload = null;
+  const submitBtn = document.getElementById('btnEwUploadSubmit');
+  const summaryBox = document.getElementById('ewUploadSummaryBox');
+  if (submitBtn) submitBtn.style.display = 'none';
+  if (summaryBox) summaryBox.style.display = 'none';
+
+  const dz = document.getElementById('ewDropZone');
+  const title = document.getElementById('ewDropZoneTitle');
+  const sub = document.getElementById('ewDropZoneSub');
+  if (dz) dz.classList.add('has-file');
+  if (title) title.textContent = file.name;
+  if (sub) sub.textContent = 'Drop another .xlsx file or click to replace';
+
+  setEwUploadStatus('info', 'Parsing workbook structure and revision styles...');
 
   try {
     const parsed = await parseImdsEwWorkbook(file);
@@ -1089,19 +1181,67 @@ async function handleEwExcelUpload(event) {
     const revUpd = parsed.general.rows.filter(r => r[9] === 'Updated').length;
     const revDep = parsed.general.rows.filter(r => r[9] === 'Deprecated').length;
 
-    const proceed = confirm(
-      `[Confirm DB Update]\n` +
-      `File: ${parsed.sourceFileName}\n\n` +
-      `• General: ${totalGen} rows (New: ${revNew}, Updated: ${revUpd}, Deprecated: ${revDep})\n` +
-      `• SC90_SUBST: ${parsed.sc90Subst.rows.length} rows\n` +
-      `• SC90_CLASSIF: ${parsed.sc90Classif.rows.length} rows\n` +
-      `• Changes: ${parsed.changes.rows.length} lines\n\n` +
-      `Overwrite the IMDS Google Sheet with this data?`
-    );
+    if (!totalGen && !parsed.sc90Subst.rows.length && !parsed.sc90Classif.rows.length) {
+      setEwUploadStatus('error', 'No valid IMDS Warnings & Errors sheets found in this workbook.');
+      return;
+    }
 
-    if (!proceed) return;
+    ewPendingParsedPayload = parsed;
+    setEwUploadStatus('', '');
 
-    if (btn) btn.textContent = '⏳ Uploading...';
+    if (summaryBox) {
+      summaryBox.innerHTML = `
+        <table class="ew-upload-summary-table">
+          <thead>
+            <tr>
+              <th>General</th>
+              <th>New</th>
+              <th>Updated</th>
+              <th>Deprecated</th>
+              <th>SC90_SUB</th>
+              <th>SC90_CLA</th>
+              <th>Changes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>${totalGen.toLocaleString()}</td>
+              <td style="color:var(--danger-red);">${revNew}</td>
+              <td style="color:var(--danger-red);">${revUpd}</td>
+              <td style="color:#64748b;">${revDep}</td>
+              <td>${parsed.sc90Subst.rows.length}</td>
+              <td>${parsed.sc90Classif.rows.length}</td>
+              <td>${parsed.changes.rows.length}</td>
+            </tr>
+          </tbody>
+        </table>`;
+      summaryBox.style.display = 'block';
+    }
+
+    if (submitBtn) {
+      submitBtn.textContent = 'Upload to DB';
+      submitBtn.disabled = false;
+      submitBtn.style.display = 'inline-flex';
+    }
+  } catch (err) {
+    console.error('processEwSelectedFile Error:', err);
+    setEwUploadStatus('error', `Failed to parse Excel file: ${err.message}`);
+  }
+}
+
+async function submitEwParsedUpload() {
+  if (!ewPendingParsedPayload || ewIsUploading) return;
+
+  ewIsUploading = true;
+  const submitBtn = document.getElementById('btnEwUploadSubmit');
+  const cancelBtn = document.getElementById('btnEwUploadCancel');
+  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
+  if (cancelBtn) cancelBtn.disabled = true;
+
+  setEwUploadStatus('info', 'Writing parsed data and upload log to IMDS Google Sheet...');
+
+  try {
+    const parsed = ewPendingParsedPayload;
     const resp = await fetch(getEwApiUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1125,16 +1265,21 @@ async function handleEwExcelUpload(event) {
       };
       await saveEwToDB(statePayload);
       applyEwPayloadToState(statePayload);
-      alert(`DB updated successfully! (${res.lastUpdated} KST)`);
+
+      ewPendingParsedPayload = null;
+      if (submitBtn) submitBtn.style.display = 'none';
+      setEwUploadStatus('success', `DB updated and logged to EW_Upload_Log (${res.lastUpdated} KST).`);
     } else {
-      alert(`Upload failed: ${res?.message || 'Unknown error'}`);
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
+      setEwUploadStatus('error', `Upload failed: ${res?.message || 'Unknown server error'}`);
     }
   } catch (err) {
-    console.error('handleEwExcelUpload Error:', err);
-    alert(`Failed to process Excel file: ${err.message}`);
+    console.error('submitEwParsedUpload Error:', err);
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
+    setEwUploadStatus('error', `Network error during upload: ${err.message}`);
   } finally {
-    input.value = '';
-    if (btn) { btn.textContent = origLabel; btn.disabled = false; }
+    ewIsUploading = false;
+    if (cancelBtn) cancelBtn.disabled = false;
   }
 }
 
@@ -1161,4 +1306,10 @@ window.resetEwFilters = resetEwFilters;
 window.openEwChangesModal = openEwChangesModal;
 window.closeEwChangesModal = closeEwChangesModal;
 window.renderEwChangesModalBody = renderEwChangesModalBody;
-window.handleEwExcelUpload = handleEwExcelUpload;
+window.openEwUploadModal = openEwUploadModal;
+window.closeEwUploadModal = closeEwUploadModal;
+window.handleEwDragOver = handleEwDragOver;
+window.handleEwDragLeave = handleEwDragLeave;
+window.handleEwDrop = handleEwDrop;
+window.handleEwExcelFileInput = handleEwExcelFileInput;
+window.submitEwParsedUpload = submitEwParsedUpload;

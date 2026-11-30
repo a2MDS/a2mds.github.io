@@ -7,7 +7,7 @@
    - Styles: Active (#16a34a), High (#dc2626), Medium (#d97706), Low (#16a34a)
    - Drawer Table: 270px Label, Vertical Middle, Left-aligned, Dynamic Heights
    ========================================================================= */
-const URL_APPLICATION = 'https://script.google.com/macros/s/AKfycbx1taySthB4Wf1X-hdkC77szE05MTY86x9Kc2w-kcYGP7CynC1j3qgaGDvqZiIYDthS/exec';
+const URL_IMDS = 'https://script.google.com/macros/s/AKfycbx1taySthB4Wf1X-hdkC77szE05MTY86x9Kc2w-kcYGP7CynC1j3qgaGDvqZiIYDthS/exec';
 const APP_DB_NAME = 'a2MDS_ApplicationLog_DB';
 
 let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [];
@@ -177,7 +177,7 @@ async function fetchApplicationData(authOverride = '', forceReload = false) {
   if (btnSync) { btnSync.textContent = '⏳ Syncing...'; btnSync.disabled = true; }
 
   try {
-    const resp = await fetch(URL_APPLICATION, {
+    const resp = await fetch(URL_IMDS, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: forceReload ? '' : appCurrentLastUpdated })
@@ -813,7 +813,7 @@ async function openAppDetailsDrawer(realIdx) {
   // 온디맨드 서버 요청 (K열 이후 1건만 조회)
   if (!detailMap) {
     try {
-      const resp = await fetch(URL_APPLICATION, {
+      const resp = await fetch(URL_IMDS, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
@@ -883,8 +883,8 @@ window.closeAppDrawer = closeAppDrawer;
 // 6. IMDS SUB-TAB CONTROLLER & GLOBAL WINDOW EXPORTS
 // =========================================================================
 function switchImdsSubTab(tab, btnElem) {
-  document.querySelectorAll('#viewApplication .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('#viewApplication .smelter-sub-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('#viewImds .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#viewImds .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
   if (btnElem) {
     btnElem.classList.add('active');

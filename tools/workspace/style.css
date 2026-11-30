@@ -1978,3 +1978,73 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 .ew-log-line { padding: 2px 0; color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
 .ew-log-line.is-revised { color: var(--danger-red); }
 .ew-log-line.is-empty { height: 8px; }
+
+/* Admin Drag & Drop Upload Modal */
+.ew-dropzone {
+  border: 2px dashed var(--border-darker);
+  border-radius: 8px;
+  background: var(--bg-slate);
+  padding: 28px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.ew-dropzone:hover,
+.ew-dropzone.is-dragover {
+  border-color: var(--primary-green);
+  background: var(--primary-green-light);
+}
+.ew-dropzone.has-file {
+  border-style: solid;
+  border-color: var(--primary-green);
+  background: #f0fdf4;
+  padding: 18px 20px;
+}
+.ew-dropzone-icon { font-size: 1.75rem; margin-bottom: 6px; line-height: 1.2; }
+.ew-dropzone-title { font-size: 0.88rem; font-weight: 600; color: var(--text-main); }
+.ew-dropzone-title code {
+  background: #e2e8f0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.ew-dropzone-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
+
+.ew-upload-summary {
+  margin-top: 12px;
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  background: #ffffff;
+  overflow: hidden;
+}
+.ew-upload-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.ew-upload-summary-table th,
+.ew-upload-summary-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-gray);
+  text-align: center;
+  font-weight: 400;
+}
+.ew-upload-summary-table th {
+  background: var(--bg-slate);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.ew-upload-summary-table tr:last-child td { border-bottom: none; }
+
+.ew-upload-status {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.ew-upload-status.is-info { background: #f1f5f9; color: var(--text-main); border: 1px solid var(--border-gray); }
+.ew-upload-status.is-success { background: var(--primary-green-light); color: var(--primary-green-dark); border: 1px solid #bbf7d0; }
+.ew-upload-status.is-error { background: #fef2f2; color: var(--danger-red); border: 1px solid #fecaca; }

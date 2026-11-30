@@ -524,9 +524,8 @@ function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
     { key: 'radar', fn: 'fetchComplianceData', checkLoaded: () => Boolean(window.compDataset?.length) },
     { key: 'chemhub', fn: 'syncSubstanceData', checkLoaded: () => Boolean(window.substanceDataset?.length) },
     { key: 'chemhub', fn: 'fetchGadslData', checkLoaded: () => Boolean(window.gadslRevisionDetails?.length) },
-    { key: 'application', fn: 'fetchApplicationData', checkLoaded: () => Boolean(window.applicationDataset?.length) },
+    { key: 'imds', fn: 'fetchApplicationData', checkLoaded: () => Boolean(window.applicationDataset?.length) },
     { key: 'smelter', fn: 'fetchSmelterData', checkLoaded: () => Boolean(window.consolidatedDataStore?.length) },
-    { key: 'cockpit', fn: 'initCockpitModule', noToken: true, checkLoaded: () => Boolean(window.cockpitDataset?.length) }
   ];
 
   syncMap.forEach(m => {
@@ -598,7 +597,7 @@ function switchView(tabKey) {
       if (!window.substanceDataset?.length && typeof syncSubstanceData === 'function') {
         syncSubstanceData(token);
       }
-    } else if (normalizedKey === 'application') {
+    } else if (normalizedKey === 'imds') {
       if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') {
         fetchApplicationData(token);
       }
