@@ -43,6 +43,9 @@ let apaState = {
 
 const filterTimers = {};
 let pendingApaDeleteCallback = null;
+let isSyncingApaData = false;
+let lastApaSyncAtMs = 0;
+const AUTO_SYNC_COOLDOWN_MS = 15000;
 
 const $ = (id) => document.getElementById(id);
 
@@ -66,7 +69,21 @@ function closeAllApaDropdowns() {
   document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
 }
 
+function isApaEditingActive() {
+  const modalOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(m => m.style.display === 'flex');
+  if (modalOpen) return true;
+  const active = document.activeElement;
+  return Boolean(active && (active.classList.contains('apa-inline-details') || active.id === 'apaSummaryEditor'));
+}
+
 function bindDelegatedEvents() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!apaState.token || isSyncingApaData || isApaEditingActive()) return;
+    if (Date.now() - lastApaSyncAtMs < AUTO_SYNC_COOLDOWN_MS) return;
+    syncApaData(false);
+  });
+
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.multiselect-container') && !e.target.closest('.multiselect-dropdown')) closeAllApaDropdowns();
   });
@@ -297,12 +314,16 @@ function handleUnauthorizedSession() {
 }
 
 async function syncApaData(showAlertOnErr = false) {
+  if (isSyncingApaData) return;
+  isSyncingApaData = true;
+
   const syncBadge = $('apaLastSyncedBadge');
   if (syncBadge) syncBadge.textContent = 'Syncing...';
 
   try {
     const res = await callApaApi({ action: 'fetch_data' }, true);
     if (res?.status === 'success') {
+      lastApaSyncAtMs = Date.now();
       apaState.logs = Array.isArray(res.logs) ? res.logs : [];
       apaState.minutes = Array.isArray(res.minutes) ? res.minutes : [];
       apaState.greencheck = Array.isArray(res.greencheck) ? res.greencheck : [];
@@ -330,6 +351,8 @@ async function syncApaData(showAlertOnErr = false) {
   } catch (err) {
     if (syncBadge) syncBadge.textContent = 'Sync Failed';
     if (showAlertOnErr) alert(err.message || 'Network error during sync.');
+  } finally {
+    isSyncingApaData = false;
   }
 }
 
