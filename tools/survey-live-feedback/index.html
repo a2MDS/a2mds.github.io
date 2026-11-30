@@ -13,9 +13,9 @@
       --brand-soft: #ecfdf3;
       --brand-border: #bbf7d0;
       --brand-track: #dcfce7;
-      --alert-soft: #fef2f2;
-      --alert-border: #fecaca;
-      --alert-text: #b91c1c;
+      --alert-soft: #eff6ff;
+      --alert-border: #bfdbfe;
+      --alert-text: #1d4ed8;
       --slate: #0f172a;
       --slate-sub: #334155;
       --slate-body: #475569;
@@ -51,7 +51,7 @@
       border-bottom: 1px solid var(--border);
       margin-bottom: 16px;
       flex-wrap: wrap;
-      min-height: 88px;
+      min-height: 107px;
     }
     .header-left {
       flex: 1;
@@ -436,6 +436,14 @@
       border-color: var(--brand);
       box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
     }
+    .info-table.schedule-table.is-editing th:first-child,
+    .info-table.schedule-table.is-editing td:first-child {
+      width: 130px;
+    }
+    .info-table.guide-table.is-editing th:first-child,
+    .info-table.guide-table.is-editing td:first-child {
+      width: 145px;
+    }
     .edit-ctrl-cell {
       width: 1%;
       white-space: nowrap;
@@ -443,8 +451,13 @@
     }
     .edit-ctrl-group {
       display: inline-flex;
+      flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
+    }
+    .edit-ctrl-group .mini-btn {
+      width: 62px;
+      padding: 5px 0;
     }
     .mini-btn {
       font-family: inherit;
@@ -884,7 +897,7 @@
     <main id="mainContent"></main>
 
     <footer class="footer">
-      <span><strong>a2MDS Consulting</strong><br>IMDS | Responsible Minerals | Product Environment Compliance</span>
+      <span><a href="https://a2mds.com" target="_blank" rel="noopener"><strong>a2MDS Consulting ↗</strong></a><br>IMDS | Responsible Minerals | Product Environment Compliance</span>
       <div class="footer-links hidden" id="footerLinks">
         <a href="https://docs.google.com/forms/u/0/" target="_blank" rel="noopener">Forms ↗</a>
         <a href="https://docs.google.com/spreadsheets/d/1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk/edit" target="_blank" rel="noopener">Sheet ↗</a>
