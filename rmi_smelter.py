@@ -274,8 +274,21 @@ def handle_rmi_public_export(page, url):
         except Exception:
             pass
 
+        # 외부 서버(RMI/Caspio) 연동 오류 메시지 즉시 감지
+        body_text = (page.locator("body").inner_text(timeout=5000) or "").strip()
+        if "an error occurred while loading caspio data" in body_text.lower():
+            raise RuntimeError(
+                "[External Server Outage] RMI Public List returned: 'An error occurred while loading Caspio data.'"
+            )
+
         print("[PUBLIC] Waiting for dataTable rendering...")
-        page.locator("#dataTable").wait_for(state="attached", timeout=30000)
+        try:
+            page.locator("#dataTable").wait_for(state="attached", timeout=30000)
+        except Exception as wait_err:
+            snippet = (page.locator("body").inner_text(timeout=3000) or "").strip()[:200]
+            raise RuntimeError(
+                f"[PUBLIC] '#dataTable' not found (Title: '{page.title()}', Body snippet: '{snippet}')"
+            ) from wait_err
         time.sleep(2)
 
         page.evaluate("window.scrollTo(0, document.body.scrollHeight);")
