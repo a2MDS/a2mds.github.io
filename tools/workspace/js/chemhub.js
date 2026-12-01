@@ -13,19 +13,19 @@ let substCurrentLastUpdated = '', substFilterDebounceTimer = null;
 // On-demand Cache (Proprietary Remarks & Notes)
 const substDetailCache = new Map();     // nodeId -> detail object
 
-// Pre-indexed Master Lookups (O(1) Instant Checker Cache)
+// [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 0-based 고정 인덱스 (A~G: 0~6, N: 7, O: 8)
 let substMasterCasMap = new Map();
 let substMasterNameMap = new Map();
 let substIndicesConfig = {
-  nodeIdIdx: 0,
-  casIdx: 1,
-  nameImdsIdx: 2,
-  nameShortIdx: 3,
-  gadslIdx: 4,
-  gadslDetailIdx: 5,
-  imdsGroupsIdx: 6,
-  emergingIdx: 7,
-  tagsIdx: 8
+  nodeIdIdx: 0,      // A (0): Node ID
+  casIdx: 1,         // B (1): CAS
+  nameImdsIdx: 2,    // C (2): Name (IMDS)
+  nameShortIdx: 3,   // D (3): Name (Alt)
+  gadslIdx: 4,       // E (4): GADSL/SVHC
+  gadslDetailIdx: 5, // F (5): GADSL Details (웹 테이블 6열 헤더: Additional Info)
+  imdsGroupsIdx: 6,  // G (6): IMDS Substance Group
+  emergingIdx: 7,    // N (7): Emerging
+  tagsIdx: 8         // O (8): Tags
 };
 
 // Substance Checker States
@@ -184,7 +184,7 @@ window.openEchaChemSearch = openEchaChemSearch;
 // =========================================================================
 const openSubstDB = () => new Promise((res, rej) => {
   try {
-    const req = indexedDB.open(SUBST_DB_NAME, 6);
+    const req = indexedDB.open(SUBST_DB_NAME, 7);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (db.objectStoreNames.contains('substances')) db.deleteObjectStore('substances');
@@ -224,19 +224,10 @@ function buildSubstanceIndexMaps() {
   substMasterCasMap.clear();
   substMasterNameMap.clear();
 
-  let eIdx = -1, tIdx = -1, gIdx = 6;
-  if (Array.isArray(substRawHeaders)) {
-    substRawHeaders.forEach((h, idx) => {
-      const clean = cleanSubstStr(h);
-      if (clean === 'emerging') eIdx = idx;
-      else if (clean === 'tags' || clean === 'tag') tIdx = idx;
-      else if (clean.includes('imdsgroup') || clean.includes('imdsgroups')) gIdx = idx;
-    });
-  }
-
-  substIndicesConfig.emergingIdx = eIdx >= 0 ? eIdx : 7;
-  substIndicesConfig.tagsIdx = tIdx >= 0 ? tIdx : 8;
-  substIndicesConfig.imdsGroupsIdx = gIdx >= 0 ? gIdx : 6;
+  // [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 위치 고정 (헤더명 변경과 무관하게 동작)
+  substIndicesConfig.imdsGroupsIdx = 6;
+  substIndicesConfig.emergingIdx = 7;
+  substIndicesConfig.tagsIdx = 8;
 
   substanceDataset.forEach(r => {
     const casRaw = String(r[1] || '').trim().toUpperCase();
@@ -347,19 +338,14 @@ function setupSubstHeadersAndBuildTable() {
   headRow.innerHTML = ''; 
   filterRow.innerHTML = '';
 
-  const SUBST_DISPLAY_TITLES = [
-    'Node ID',
-    'CAS',
-    'Name (IMDS)',
-    'Name (Alt)',
-    'GADSL/SVHC',
-    'More Details',
-    'IMDS Groups'
-  ];
+  // [COL_MAP:SUBSTANCE_LOG] 시트 1행 헤더명 그대로 표시 (단, 6열 View 버튼 컬럼만 고정)
+  const SUBST_HEADER_OVERRIDES = {
+    5: 'Additional Info'
+  };
 
   substDisplayHeaders.forEach((colName, idx) => {
     const colClass = SUBST_COL_CLASSES[idx] || '';
-    const displayTitleHtml = SUBST_DISPLAY_TITLES[idx] || window.escapeHtml(colName);
+    const displayTitleHtml = SUBST_HEADER_OVERRIDES[idx] || window.escapeHtml(colName);
     const plainTitle = displayTitleHtml.replace(/<br\s*\/?>/gi, ' ');
 
     headRow.innerHTML += `
@@ -1315,14 +1301,14 @@ async function openSubstRemarksModal(filteredIdx) {
 
   const titleEl = document.getElementById('substRemarksModalTitle');
   if (titleEl) {
-    titleEl.textContent = `📝 GADSL Details & Remarks (CAS: ${row.cas})`;
+    titleEl.textContent = `📝 Additional Info (CAS: ${row.cas})`;
   }
 
   const bodyContainer = modal?.querySelector('div[style*="overflow-y: auto"]') || modal?.querySelector('.modal-card > div');
   if (bodyContainer) {
     bodyContainer.innerHTML = `
       <div class="empty-state-row text-sm bg-slate" style="border-radius:8px; border:1px solid #e2e8f0;">
-        <span>Loading GADSL details & remarks on-demand...</span>
+        <span>Loading Additional Info on-demand...</span>
       </div>`;
   }
 
@@ -1416,16 +1402,16 @@ window.copySubstCheckerTable = copySubstCheckerTable;
 let substRegNewsRows = [];
 let substRegNewsFilteredRows = [];
 let substRegNewsFilters = {};
-let substRegNewsMultiFilters = { domain: new Set(), category: new Set(), subcategory: new Set() };
+let substRegNewsMultiFilters = { jurisdiction: new Set(), domain: new Set(), category: new Set(), subcategory: new Set() };
 let substRegNewsCurrentPage = 1;
 let substRegNewsPageSize = 50;
 
 function getSubstRegNewsSummaryText(row) {
-  const rawSummary = String(row[11] || '').trim();
+  const rawSummary = String(row[12] || '').trim();
   if (rawSummary && rawSummary !== '-') {
     return { text: rawSummary, isPlaceholder: false };
   }
-  const stClean = String(row[7] || '').trim().toLowerCase().replace(/\s+/g, '-');
+  const stClean = String(row[8] || '').trim().toLowerCase().replace(/\s+/g, '-');
   if (stClean === 'in-progress') {
     return { text: 'Under Review - To Be Updated Soon', isPlaceholder: true };
   }
@@ -1463,27 +1449,28 @@ async function renderSubstRegNewsTable() {
   }
 
   substRegNewsRows = rawRows.filter(row => {
-    const stRaw = String(row[7] || '').trim();
+    const stRaw = String(row[8] || '').trim();
     if (!stRaw || stRaw === '-') return false;
     const stClean = stRaw.toLowerCase().replace(/\s+/g, '-');
     return stClean === 'completed' || stClean === 'in-progress';
   });
 
   const columns = [
-    { label: 'No.', width: '3.5%', filterType: 'none' },
-    { label: 'Monitored', width: '7%', filterType: 'text', dataIdx: 0 },
+    { label: 'No.', width: '3%', filterType: 'none' },
+    { label: 'Monitored', width: '6.5%', filterType: 'text', dataIdx: 0 },
     { label: 'Source / Endpoint', width: '11%', filterType: 'text', dataIdx: 2 },
-    { label: 'Title', width: '16%', filterType: 'text', dataIdx: 5 },
-    { label: 'Domain', width: '8%', filterType: 'dropdown', key: 'domain' },
-    { label: 'Category', width: '8%', filterType: 'dropdown', key: 'category' },
-    { label: 'Regulation', width: '10%', filterType: 'dropdown', key: 'subcategory' },
-    { label: 'Summary (* Click the link if available to view more details)', width: 'auto', filterType: 'text', dataIdx: 11 }
+    { label: 'Title', width: '15%', filterType: 'text', dataIdx: 5 },
+    { label: 'Jurisdiction', width: '7%', filterType: 'dropdown', key: 'jurisdiction' },
+    { label: 'Domain', width: '7%', filterType: 'dropdown', key: 'domain' },
+    { label: 'Category', width: '7%', filterType: 'dropdown', key: 'category' },
+    { label: 'Regulation', width: '8%', filterType: 'dropdown', key: 'subcategory' },
+    { label: 'Summary (* Click the link if available to view more details)', width: 'auto', filterType: 'text', dataIdx: 12 }
   ];
 
   if (!substRegNewsRows.length) {
     headRow.innerHTML = columns.map(c => `<th class="data-table-th" style="width:${c.width};">${window.escapeHtml(c.label)}</th>`).join('');
     filterRow.innerHTML = columns.map(c => `<th class="filter-th" style="width:${c.width};"></th>`).join('');
-    tbody.innerHTML = '<tr><td colspan="8" class="empty-state-row text-sm">No In-Scope Regulatory News Found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No In-Scope Regulatory News Found.</td></tr>';
     if (badge) badge.textContent = '0 items';
     return;
   }
@@ -1523,22 +1510,26 @@ window.renderSubstRegNewsTable = renderSubstRegNewsTable;
 
 function getSubstRegNewsAvailableRows(excludeKey = '') {
   return substRegNewsRows.filter(row => {
+    if (excludeKey !== 'jurisdiction' && substRegNewsMultiFilters.jurisdiction?.size > 0) {
+      const jur = String(row[7] || '').trim();
+      if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
+    }
     if (excludeKey !== 'domain' && substRegNewsMultiFilters.domain?.size > 0) {
-      const dom = String(row[8] || '').trim();
+      const dom = String(row[9] || '').trim();
       if (!substRegNewsMultiFilters.domain.has(dom || '(blank)')) return false;
     }
     if (excludeKey !== 'category' && substRegNewsMultiFilters.category?.size > 0) {
-      const cat = String(row[9] || '').trim();
+      const cat = String(row[10] || '').trim();
       if (!substRegNewsMultiFilters.category.has(cat || '(blank)')) return false;
     }
     if (excludeKey !== 'subcategory' && substRegNewsMultiFilters.subcategory?.size > 0) {
-      const sub = String(row[10] || '').trim();
+      const sub = String(row[11] || '').trim();
       if (!substRegNewsMultiFilters.subcategory.has(sub || '(blank)')) return false;
     }
     for (const [colIdxStr, kw] of Object.entries(substRegNewsFilters)) {
       if (!kw) continue;
       const c = parseInt(colIdxStr, 10);
-      const cellVal = (c === 11 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
+      const cellVal = (c === 12 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
       if (!cellVal.includes(kw)) return false;
     }
     return true;
@@ -1549,7 +1540,8 @@ function populateSingleSubstRegNewsDropdown(key) {
   const dd = document.getElementById(`substNewsMsDropdown_${key}`);
   if (!dd) return;
 
-  const colIdx = (key === 'domain') ? 8 : (key === 'category' ? 9 : 10);
+  const colIdxMap = { jurisdiction: 7, domain: 9, category: 10, subcategory: 11 };
+  const colIdx = colIdxMap[key];
   const availableRows = getSubstRegNewsAvailableRows(key);
   const currentSet = substRegNewsMultiFilters[key] || new Set();
   const uniqueSet = new Set();
@@ -1649,9 +1641,9 @@ window.onSubstRegNewsFilterChange = onSubstRegNewsFilterChange;
 
 function resetSubstRegNewsFilters() {
   substRegNewsFilters = {};
-  substRegNewsMultiFilters = { domain: new Set(), category: new Set(), subcategory: new Set() };
+  substRegNewsMultiFilters = { jurisdiction: new Set(), domain: new Set(), category: new Set(), subcategory: new Set() };
   document.querySelectorAll('#substRegNewsFilterRow .filter-input').forEach(i => i.value = '');
-  ['domain', 'category', 'subcategory'].forEach(key => {
+  ['jurisdiction', 'domain', 'category', 'subcategory'].forEach(key => {
     const textEl = document.getElementById(`substNewsMsText_${key}`);
     if (textEl) textEl.textContent = 'All';
     const chkAll = document.getElementById(`substNewsChkAll_${key}`);
@@ -1667,22 +1659,26 @@ window.resetSubstRegNewsFilters = resetSubstRegNewsFilters;
 
 function filterSubstRegNewsRows() {
   substRegNewsFilteredRows = substRegNewsRows.filter(row => {
+    if (substRegNewsMultiFilters.jurisdiction?.size > 0) {
+      const jur = String(row[7] || '').trim();
+      if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
+    }
     if (substRegNewsMultiFilters.domain?.size > 0) {
-      const dom = String(row[8] || '').trim();
+      const dom = String(row[9] || '').trim();
       if (!substRegNewsMultiFilters.domain.has(dom || '(blank)')) return false;
     }
     if (substRegNewsMultiFilters.category?.size > 0) {
-      const cat = String(row[9] || '').trim();
+      const cat = String(row[10] || '').trim();
       if (!substRegNewsMultiFilters.category.has(cat || '(blank)')) return false;
     }
     if (substRegNewsMultiFilters.subcategory?.size > 0) {
-      const sub = String(row[10] || '').trim();
+      const sub = String(row[11] || '').trim();
       if (!substRegNewsMultiFilters.subcategory.has(sub || '(blank)')) return false;
     }
     for (const [colIdxStr, kw] of Object.entries(substRegNewsFilters)) {
       if (!kw) continue;
       const c = parseInt(colIdxStr, 10);
-      const cellVal = (c === 11 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
+      const cellVal = (c === 12 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
       if (!cellVal.includes(kw)) return false;
     }
     return true;
@@ -1712,7 +1708,7 @@ function renderSubstRegNewsCurrentPage() {
   if (next) next.disabled = substRegNewsCurrentPage >= totalPages;
 
   if (!totalMatches) {
-    tbody.innerHTML = '<tr><td colspan="8" class="empty-state-row text-sm">No matching regulatory news found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching regulatory news found.</td></tr>';
     return;
   }
 
@@ -1730,11 +1726,12 @@ function renderSubstRegNewsCurrentPage() {
     const sourceUrl = row[3] || (typeof getChannelSourceUrl === 'function' ? getChannelSourceUrl(sourceEndpoint) : '#');
     const title = String(row[5] || '').trim();
     const link = String(row[6] || '').trim();
-    const domain = String(row[8] || '').trim();
-    const category = String(row[9] || '').trim();
-    const subcategory = String(row[10] || '').trim();
+    const jurisdiction = String(row[7] || '').trim();
+    const domain = String(row[9] || '').trim();
+    const category = String(row[10] || '').trim();
+    const subcategory = String(row[11] || '').trim();
     const { text: summaryText, isPlaceholder: isSummaryPlaceholder } = getSubstRegNewsSummaryText(row);
-    const moreDetails = String(row[12] || '').trim();
+    const moreDetails = String(row[13] || '').trim();
 
     const isSourceLink = /^https?:\/\//i.test(sourceUrl);
     const sourceHtml = isSourceLink
@@ -1764,6 +1761,7 @@ function renderSubstRegNewsCurrentPage() {
         <td class="data-cell text-center font-mono text-xs text-muted font-normal" style="white-space:nowrap;" title="${window.escapeHtmlAttr(rawExecTime)}">${window.escapeHtml(execTime)}</td>
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${sourceHtml}</td>
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${titleHtml}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(jurisdiction)}">${window.escapeHtml(jurisdiction || '')}</td>
         <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(domain)}">${window.escapeHtml(domain || '')}</td>
         <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(category)}">${window.escapeHtml(category || '')}</td>
         <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(subcategory)}">${window.escapeHtml(subcategory || '')}</td>
