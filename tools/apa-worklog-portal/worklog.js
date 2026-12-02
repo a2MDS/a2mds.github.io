@@ -25,6 +25,11 @@ let apaState = {
   logs: [],
   minutes: [],
   greencheck: [],
+  dropdowns: {
+    logCategories: [],
+    minuteStatuses: [],
+    gcStatuses: []
+  },
   lastUpdated: '',
   selectedMonth: '',
   logSelectedCategories: new Set(),
@@ -228,7 +233,9 @@ function clearSensitiveApaData() {
   Object.values(STORAGE_KEYS).forEach(k => sessionStorage.removeItem(k));
   Object.assign(apaState, {
     token: '', role: 'viewer', userId: '', sheetUrl: '',
-    logs: [], minutes: [], greencheck: [], lastUpdated: '', selectedMonth: ''
+    logs: [], minutes: [], greencheck: [],
+    dropdowns: { logCategories: [], minuteStatuses: [], gcStatuses: [] },
+    lastUpdated: '', selectedMonth: ''
   });
   [
     apaState.logSelectedCategories, apaState.minSelectedStatuses,
@@ -327,6 +334,11 @@ async function syncApaData(showAlertOnErr = false) {
       apaState.logs = Array.isArray(res.logs) ? res.logs : [];
       apaState.minutes = Array.isArray(res.minutes) ? res.minutes : [];
       apaState.greencheck = Array.isArray(res.greencheck) ? res.greencheck : [];
+      apaState.dropdowns = {
+        logCategories: Array.isArray(res.dropdowns?.logCategories) ? res.dropdowns.logCategories : [],
+        minuteStatuses: Array.isArray(res.dropdowns?.minuteStatuses) ? res.dropdowns.minuteStatuses : [],
+        gcStatuses: Array.isArray(res.dropdowns?.gcStatuses) ? res.dropdowns.gcStatuses : []
+      };
       apaState.lastUpdated = res.lastUpdated || '';
       apaState.sheetUrl = res.sheetUrl || '';
 
@@ -763,14 +775,28 @@ async function copyAnnexForInvoice() {
 // =========================================================================
 // 5. ACTIVITY LOG TABLE, FILTER & ADMIN CRUD
 // =========================================================================
+function buildOrderedOptions(sheetList, records, fieldKey, selectedValue = '') {
+  const ordered = [];
+  const seen = new Set();
+  const pushUnique = (val) => {
+    const clean = String(val || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      ordered.push(clean);
+    }
+  };
+  (sheetList || []).forEach(pushUnique);
+  (records || []).forEach(r => pushUnique(r[fieldKey]));
+  pushUnique(selectedValue);
+  return ordered;
+}
+
 function populateCategorySelectOptions(selectedValue = '') {
   const sel = $('apaLogCategorySelect');
   if (!sel) return;
-  const set = new Set(apaState.logs.map(l => (l.category || '').trim()).filter(Boolean));
-  if (selectedValue?.trim()) set.add(selectedValue.trim());
+  const options = buildOrderedOptions(apaState.dropdowns.logCategories, apaState.logs, 'category', selectedValue);
   sel.innerHTML = '<option value="">-- Select Category --</option>' +
-    Array.from(set).sort((a, b) => a.localeCompare(b))
-      .map(c => `<option value="${escapeHtmlAttr(c)}" ${c === selectedValue ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+    options.map(c => `<option value="${escapeHtmlAttr(c)}" ${c === selectedValue ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
 }
 
 function renderApaLogTable() {
@@ -919,7 +945,7 @@ function renderApaMinutesStatusCards() {
     counts[st] = (counts[st] || 0) + 1;
   });
 
-  const order = ['In progress', 'Pending', 'TBD', 'Done', 'Cancelled'];
+  const order = apaState.dropdowns.minuteStatuses || [];
   const keys = Object.keys(counts).sort((a, b) => {
     const iA = order.indexOf(a), iB = order.indexOf(b);
     if (iA !== -1 && iB !== -1) return iA - iB;
@@ -1093,16 +1119,26 @@ function onApaMinuteStatusChange(statusVal) {
   }
 }
 
+function populateMinuteStatusOptions(selectedValue = '') {
+  const sel = $('apaMinuteStatusInput');
+  if (!sel) return '';
+  const options = buildOrderedOptions(apaState.dropdowns.minuteStatuses, apaState.minutes, 'status', selectedValue);
+  const target = selectedValue || options[0] || '';
+  sel.innerHTML = options
+    .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
+    .join('');
+  return target;
+}
+
 function openApaMinuteModal(editId = '', recObj = null) {
   if (apaState.role !== 'admin') return;
   $('apaMinuteModalErr').style.display = 'none';
   const rec = recObj || (editId ? apaState.minutes.find(m => String(m.id).trim() === String(editId).trim()) : null);
   $('apaMinuteEditId').value = rec ? rec.id : '';
 
-  const st = rec ? (rec.status || 'In progress') : 'In progress';
+  const st = populateMinuteStatusOptions(rec ? (rec.status || '') : '');
   $('apaMinuteModalTitle').textContent = rec ? '✏️ Edit Meeting Item' : '+ Add Meeting Item';
   $('apaMinuteItemInput').value = rec ? (rec.item || '') : '';
-  $('apaMinuteStatusInput').value = st;
   $('apaMinuteDateInput').value = rec && st === 'Done' ? (rec.date || '') : '';
   $('apaMinuteLinkInput').value = rec ? (rec.link || '') : '';
   onApaMinuteStatusChange(st);
@@ -1225,7 +1261,7 @@ function renderApaGreenCheckStatusCards() {
     counts[st] = (counts[st] || 0) + 1;
   });
 
-  const order = ['In progress', 'Implemented', 'By Design', 'Pending', 'TBD', 'Cancelled'];
+  const order = apaState.dropdowns.gcStatuses || [];
   const keys = Object.keys(counts).sort((a, b) => {
     const iA = order.indexOf(a), iB = order.indexOf(b);
     if (iA !== -1 && iB !== -1) return iA - iB;
@@ -1454,11 +1490,11 @@ function openApaGreenCheckModal(editId = '', recObj = null) {
     $('apaGcDeliveredInput').value = rec.delivered || '';
     $('apaGcFeedbackDateInput').value = rec.feedbackDate || '';
     const sel = $('apaGcStatusInput');
-    const st = (rec.status || 'In progress').trim();
-    if (st && !Array.from(sel.options).some(o => o.value === st)) {
-      sel.add(new Option(st, st));
-    }
-    sel.value = st;
+    const options = buildOrderedOptions(apaState.dropdowns.gcStatuses, apaState.greencheck, 'status', rec.status || '');
+    const target = (rec.status || '').trim() || options[0] || '';
+    sel.innerHTML = options
+      .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
+      .join('');
   }
   $('apaGcEditOnlyFields').style.display = rec ? 'block' : 'none';
   $('apaGreenCheckModal').style.display = 'flex';
