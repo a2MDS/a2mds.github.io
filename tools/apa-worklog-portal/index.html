@@ -207,8 +207,14 @@
     .apa-feedback-tag {
       color: #0284c7;
     }
+    #apaGreenCheckTable td {
+      padding: 8px 6px !important;
+      overflow-wrap: anywhere !important;
+    }
     #apaGreenCheckTable td.col-gc-compact {
-      white-space: nowrap !important;
+      white-space: pre-wrap !important;
+      word-break: break-word !important;
+      overflow-wrap: anywhere !important;
     }
 
     /* GreenCheck Status Filter Cards Bar */
@@ -859,12 +865,12 @@
       <div class="table-wrapper" style="max-height: 660px;">
         <table class="data-table" id="apaMinutesTable" style="table-layout: fixed; width: 100%;">
           <colgroup>
-            <col style="width: 15%;">
-            <col style="width: 6%;">
+            <col style="width: 12%;">
+            <col style="width: 4%;">
             <col style="width: auto;">
-            <col style="width: 8%;">
             <col style="width: 10%;">
-            <col class="admin-only" style="width: 8%;">
+            <col style="width: 10%;">
+            <col class="admin-only" style="width: 6%;">
           </colgroup>
           <thead>
             <tr>
@@ -919,24 +925,26 @@
       <div class="table-wrapper" style="max-height: 660px;">
         <table class="data-table" id="apaGreenCheckTable" style="table-layout: fixed; width: 100%;">
           <colgroup>
-            <col style="width: 92px;">
-            <col style="width: 142px;">
-            <col style="width: 118px;">
-            <col style="width: 92px;">
+            <col style="width: 8%;">
+            <col style="width: 10%;">
+            <col style="width: 10%;">
+            <col style="width: 8%;">
             <col style="width: auto;">
-            <col style="width: 94px;">
-            <col style="width: 98px;">
-            <col class="admin-only" style="width: 68px;">
+            <col style="width: 7%;">
+            <col style="width: 7%;">
+            <col style="width: 7%;">
+            <col class="admin-only" style="width: 6%;">
           </colgroup>
           <thead>
             <tr>
-              <th>Main menu</th>
+              <th>Main-menu</th>
               <th>Sub-menu</th>
               <th>Section</th>
               <th>Regulation</th>
-              <th>Findings &amp; Feedback</th>
+              <th>Findings & Feedback</th>
               <th>Delivered</th>
               <th>Status</th>
+              <th>Feedback</th>
               <th class="admin-only">Actions</th>
             </tr>
             <tr id="apaGreenCheckFilterRow">
@@ -987,6 +995,7 @@
                   <div class="multiselect-dropdown" id="apaGcStatusMsDropdown"></div>
                 </div>
               </th>
+              <th class="filter-th"><input type="text" id="filterGcFeedbackDate" class="filter-input" placeholder="Date..." oninput="onApaGreenCheckFilterChange()"></th>
               <th class="filter-th admin-only"></th>
             </tr>
           </thead>
@@ -998,6 +1007,6 @@
   </section>
 </div>
 
-<script src="worklog.js?v=3.0"></script>
+<script src="worklog.js?v=3.1"></script>
 </body>
 </html>

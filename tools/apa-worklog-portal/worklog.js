@@ -101,8 +101,8 @@ function bindDelegatedEvents() {
 
   window.addEventListener('resize', () => {
     closeAllApaDropdowns();
-    alignMinutesStatusBar();
-    alignGreenCheckStatusBar();
+    alignStatusCardsBar('apaMinStatusCardsBar');
+    alignStatusCardsBar('apaGcStatusCardsBar');
   });
 
   window.addEventListener('message', (e) => {
@@ -393,10 +393,10 @@ function switchApaSubTab(tabKey, btnElem) {
   if (tabKey === 'minutes') {
     requestAnimationFrame(() => {
       resizeAllInlineMinuteTextareas();
-      alignMinutesStatusBar();
+      alignStatusCardsBar('apaMinStatusCardsBar');
     });
   } else if (tabKey === 'greencheck') {
-    requestAnimationFrame(alignGreenCheckStatusBar);
+    requestAnimationFrame(() => alignStatusCardsBar('apaGcStatusCardsBar'));
   }
 }
 
@@ -1073,16 +1073,18 @@ function renderApaMinutesStatusCards() {
   });
 
   bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${apaState.minSelectedStatuses.has(st) ? 'active' : ''}" onclick="toggleApaMinStatusCard('${escapeHtmlAttr(st)}')"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
-  requestAnimationFrame(alignMinutesStatusBar);
+  requestAnimationFrame(() => alignStatusCardsBar('apaMinStatusCardsBar'));
 }
 
-function alignMinutesStatusBar() {
-  const bar = $('apaMinStatusCardsBar'), addBtn = $('btnAddMinute');
-  if (!bar || !addBtn || !bar.children.length) return;
+function alignStatusCardsBar(barId) {
+  const bar = $(barId);
+  const actionsEl = bar?.closest('.viewer-box')?.querySelector('.viewer-actions');
+  if (!bar || !actionsEl || !bar.children.length) return;
   bar.style.paddingRight = '0px';
-  const barRect = bar.getBoundingClientRect(), btnRect = addBtn.getBoundingClientRect();
-  if (!barRect.width || !btnRect.width) return;
-  const diff = Math.round(barRect.right - btnRect.right);
+  const barRect = bar.getBoundingClientRect();
+  const actionsRect = actionsEl.getBoundingClientRect();
+  if (!barRect.width || !actionsRect.width) return;
+  const diff = Math.round(barRect.right - actionsRect.right);
   if (diff > 0) bar.style.paddingRight = `${diff}px`;
 }
 
@@ -1389,17 +1391,7 @@ function renderApaGreenCheckStatusCards() {
   });
 
   bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${apaState.gcSelectedStatuses.has(st) ? 'active' : ''}" onclick="toggleApaGcStatusCard('${escapeHtmlAttr(st)}')"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
-  requestAnimationFrame(alignGreenCheckStatusBar);
-}
-
-function alignGreenCheckStatusBar() {
-  const bar = $('apaGcStatusCardsBar'), addBtn = $('btnAddGreenCheck');
-  if (!bar || !addBtn || !bar.children.length) return;
-  bar.style.paddingRight = '0px';
-  const barRect = bar.getBoundingClientRect(), btnRect = addBtn.getBoundingClientRect();
-  if (!barRect.width || !btnRect.width) return;
-  const diff = Math.round(barRect.right - btnRect.right);
-  if (diff > 0) bar.style.paddingRight = `${diff}px`;
+  requestAnimationFrame(() => alignStatusCardsBar('apaGcStatusCardsBar'));
 }
 
 function toggleApaGcStatusCard(statusVal) {
@@ -1413,6 +1405,7 @@ function toggleApaGcStatusCard(statusVal) {
 function getFilteredSortedGreenCheck(indexMap = null) {
   const fFindings = ($('filterGcFindings')?.value || '').trim().toLowerCase();
   const fDelivered = ($('filterGcDelivered')?.value || '').trim().toLowerCase();
+  const fFeedbackDate = ($('filterGcFeedbackDate')?.value || '').trim().toLowerCase();
 
   return apaState.greencheck.filter(g =>
     matchesMultiSelectFilter(apaState.gcSelectedMainMenus, g.mainMenu) &&
@@ -1421,7 +1414,8 @@ function getFilteredSortedGreenCheck(indexMap = null) {
     matchesMultiSelectFilter(apaState.gcSelectedRegulations, g.regulation) &&
     matchesMultiSelectFilter(apaState.gcSelectedStatuses, g.status) &&
     (!fFindings || (g.findings || '').toLowerCase().includes(fFindings)) &&
-    (!fDelivered || (g.delivered || '').toLowerCase().includes(fDelivered))
+    (!fDelivered || (g.delivered || '').toLowerCase().includes(fDelivered)) &&
+    (!fFeedbackDate || (g.feedbackDate || '').toLowerCase().includes(fFeedbackDate))
   ).sort((a, b) =>
     (b.delivered || '').localeCompare(a.delivered || '') ||
     (b.feedbackDate || '').localeCompare(a.feedbackDate || '') ||
@@ -1438,7 +1432,7 @@ async function copyGreenCheckForEmail() {
   const baseFont = 'font-family:Pretendard,Calibri,Arial,sans-serif;';
   const thStyle = `border:1px solid #94a3b8; background-color:#f1f5f9; padding:7px 8px; ${baseFont} font-size:10pt; font-weight:bold; text-align:center; vertical-align:middle; color:#0f172a; white-space:nowrap;`;
   const tdBase = `border:1px solid #cbd5e1; padding:6px 8px; ${baseFont} font-size:10pt; font-weight:normal; vertical-align:top; color:#1e293b;`;
-  const headers = ['Main menu', 'Sub-menu', 'Section', 'Regulation', 'Findings & Feedback', 'Delivered', 'Status'];
+  const headers = ['Main menu', 'Sub-menu', 'Section', 'Regulation', 'Findings & Feedback', 'Delivered', 'Status', 'Feedback'];
 
   const headerHtml = `<tr>${headers.map(h => `<th style="${thStyle}">${escapeHtml(h)}</th>`).join('')}</tr>`;
   const rowsHtml = items.map(g => {
@@ -1447,13 +1441,13 @@ async function copyGreenCheckForEmail() {
     const findingsHtml = escapeHtml((g.findings || '').trim())
       .replace(/\[APA Feedback\]/gi, '<span style="color:#0284c7;">[APA Feedback]</span>')
       .replace(/\r?\n/g, '<br>');
-    return `<tr><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.mainMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.subMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.section)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.regulation)}</td><td style="${tdBase} line-height:1.48;">${findingsHtml}</td><td style="${tdBase} text-align:center; white-space:nowrap;">${escapeHtml(g.delivered)}</td><td style="${tdBase} text-align:center; white-space:nowrap; color:${stColor};">${escapeHtml(st)}</td></tr>`;
+    return `<tr><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.mainMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.subMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.section)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.regulation)}</td><td style="${tdBase} line-height:1.48;">${findingsHtml}</td><td style="${tdBase} text-align:center; white-space:nowrap;">${escapeHtml(g.delivered)}</td><td style="${tdBase} text-align:center; white-space:nowrap; color:${stColor};">${escapeHtml(st)}</td><td style="${tdBase} text-align:center; white-space:nowrap;">${escapeHtml(g.feedbackDate)}</td></tr>`;
   }).join('');
 
   const htmlPayload = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="${baseFont} font-size:10pt; color:#1e293b;"><table border="1" cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%;">${headerHtml}${rowsHtml}</table></body></html>`;
   const plainPayload = [
     headers.join('\t'),
-    ...items.map(g => [g.mainMenu, g.subMenu, g.section, g.regulation, (g.findings || '').trim().replace(/\r?\n/g, ' / '), g.delivered, g.status].map(v => v || '').join('\t'))
+    ...items.map(g => [g.mainMenu, g.subMenu, g.section, g.regulation, (g.findings || '').trim().replace(/\r?\n/g, ' / '), g.delivered, g.status, g.feedbackDate].map(v => v || '').join('\t'))
   ].join('\n');
 
   await copyRichClipboard(htmlPayload, plainPayload, 'btnCopyGreenCheck', '✓ Copied!');
@@ -1473,7 +1467,7 @@ function renderApaGreenCheckTable() {
 
   const isAdmin = apaState.role === 'admin';
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="empty-state-row text-sm">No matching GreenCheck records found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 9 : 8}" class="empty-state-row text-sm">No matching GreenCheck records found.</td></tr>`;
     return;
   }
 
@@ -1486,10 +1480,11 @@ function renderApaGreenCheckTable() {
       ? `<td class="text-left text-sm col-gc-findings-edit"><div class="apa-gc-findings-display" data-idx="${rawIdx}" data-id="${escapeHtmlAttr(g.id)}" title="Click to edit">${formatted}</div><span class="apa-inline-save-badge" id="gcSaveBadge_${rawIdx}"></span></td>`
       : `<td class="text-left text-sm"><div class="apa-gc-findings-display">${formatted}</div></td>`;
     const actionCell = isAdmin
-      ? `<td class="text-center admin-only col-gc-compact"><button type="button" class="btn-row-action btn-edit" title="Edit Metadata" data-action="edit-gc" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-gc" data-idx="${rawIdx}">🗑️</button></td>`
+      ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Metadata" data-action="edit-gc" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-gc" data-idx="${rawIdx}">🗑️</button></td>`
       : '';
-    return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td><td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td>${actionCell}</tr>`;
+    return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td><td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td><td class="text-center text-sm col-gc-compact">${escapeHtml(g.feedbackDate)}</td>${actionCell}</tr>`;
   }).join('');
+  
 }
 
 function formatGreenCheckFindingsHtml(rawText) {
@@ -1572,7 +1567,7 @@ function onApaGreenCheckFilterChange() { debounceTabFilter('greencheck', renderA
 
 function resetApaGreenCheckFilters() {
   clearTimeout(filterTimers.greencheck);
-  ['filterGcFindings', 'filterGcDelivered'].forEach(id => { if ($(id)) $(id).value = ''; });
+  ['filterGcFindings', 'filterGcDelivered', 'filterGcFeedbackDate'].forEach(id => { if ($(id)) $(id).value = ''; });
   [apaState.gcSelectedMainMenus, apaState.gcSelectedSubMenus, apaState.gcSelectedSections, apaState.gcSelectedRegulations, apaState.gcSelectedStatuses].forEach(s => s.clear());
   apaState.pagination.greencheck.page = 1;
   ['apaGcMainMenuMsText', 'apaGcSubMenuMsText', 'apaGcSectionMsText', 'apaGcRegulationMsText', 'apaGcStatusMsText'].forEach(id => { if ($(id)) $(id).textContent = 'All'; });
