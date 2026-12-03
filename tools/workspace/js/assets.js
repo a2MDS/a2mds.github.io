@@ -10,6 +10,7 @@ const ASSETS_API_URL = window.APP_CONFIG?.ASSETS_API_URL || 'https://script.goog
 
 let assetsState = {
   currentSubTab: 'fixed', // 'fixed' | 'monthly' | 'officetel' | 'car'
+  selectedMonthlyYear: null,
   isLoaded: false,
   data: {
     fixed: { headers: [], rows: [] },
@@ -65,17 +66,14 @@ const ASSETS_TABLE_CONFIGS = {
   monthly: {
     domPrefix: 'assetsMonthly',
     colConfigs: [
-      { col: '년-월', width: '82px', align: 'center' },
-      { col: '현금 추가', width: '58px', align: 'right', isFloat: true },
-      { col: '인출', width: '52px', align: 'right', isFloat: true },
-      { col: '투자원금', width: '60px', align: 'right', isFloat: true },
-      { col: '투자금액', width: '60px', align: 'right', isFloat: true },
-      { col: '평가금액', width: '60px', align: 'right', isFloat: true },
-      { col: '평가손익', width: '60px', align: 'right', isFloat: true },
-      { col: '실현손익', width: '60px', align: 'right', isFloat: true },
-      { col: '누적손익', width: '60px', align: 'right', isFloat: true },
-      { col: '잔고(계좌)', width: '68px', align: 'right', isFloat: true },
-      { col: '잔고(누계)', width: '68px', align: 'right', isFloat: true },
+      { col: '년-월', width: '88px', align: 'center' },
+      { col: '현금추가', width: '72px', align: 'right', isFloat: true },
+      { col: '현금인출', width: '72px', align: 'right', isFloat: true },
+      { col: '투자원금', width: '76px', align: 'right', isFloat: true },
+      { col: '잔고(계좌)', width: '80px', align: 'right', isFloat: true },
+      { col: '평가손익', width: '76px', align: 'right', isFloat: true },
+      { col: '실현손익', width: '76px', align: 'right', isFloat: true },
+      { col: '누적손익', width: '76px', align: 'right', isFloat: true },
       { col: '투자 노트', width: 'auto', align: 'left', isMultiline: true }
     ],
     excludeCols: [],
@@ -365,6 +363,21 @@ function formatKmOrNumber(val) {
   return n.toLocaleString('ko-KR');
 }
 
+function formatCheonmanToKorean(val) {
+  const num = parseNum(val);
+  const totalMan = Math.round(num * 1000); // 시트 단위: 천만 원 (= 1,000만 원)
+  if (totalMan === 0) return '0원';
+
+  const sign = totalMan < 0 ? '-' : '';
+  const absMan = Math.abs(totalMan);
+  const eok = Math.floor(absMan / 10000);
+  const man = absMan % 10000;
+
+  if (eok > 0 && man > 0) return `${sign}${eok.toLocaleString('ko-KR')}억 ${man.toLocaleString('ko-KR')}만`;
+  if (eok > 0) return `${sign}${eok.toLocaleString('ko-KR')}억`;
+  return `${sign}${man.toLocaleString('ko-KR')}만`;
+}
+
 // -------------------------------------------------------------
 // 5. 상단 요약 카드 & 인터랙티브 그래프 엔진 (.kpi-card & 볼드 라벨 적용)
 // -------------------------------------------------------------
@@ -457,7 +470,12 @@ function renderFixedSummary() {
   `;
 }
 
-// (2) 월별자산현황 상단: 차트 압축(약 58%) + 우측 투자원칙 2열 구조(약 42%)
+function onMonthlyYearChange(year) {
+  assetsState.selectedMonthlyYear = String(year);
+  renderMonthlySummary();
+}
+
+// (2) 월별자산현황 상단: 연도별 핵심 지표 + 손익현황 월별 추이 그래프 (좌) & 투자원칙 (우)
 function renderMonthlySummary() {
   const container = document.getElementById('assetsMonthlySummaryCard');
   if (!container) return;
@@ -468,77 +486,164 @@ function renderMonthlySummary() {
     return;
   }
 
-  // --- [A. 좌측 차트: 가로폭 압축(540px)으로 변동성 높낮이 극대화] ---
-  const rows12 = allRows.slice(-12);
-  const labels = rows12.map(r => String(r['년-월'] || '').replace('20', '').trim());
+  // --- [A. 연도 추출 및 기본 연도 결정 (올해 기준, 부재 시 최신 연도 자동 폴백)] ---
+  const yearSet = new Set();
+  allRows.forEach(r => {
+    const match = String(r['년-월'] || '').match(/(\d{4})/);
+    if (match) yearSet.add(match[1]);
+  });
+
+  const availableYears = Array.from(yearSet).sort((a, b) => Number(b) - Number(a));
+  if (availableYears.length === 0) {
+    container.innerHTML = `<div class="p-2 text-muted text-sm">연도 정보를 파싱할 수 있는 데이터가 없습니다.</div>`;
+    return;
+  }
+
+  const currentYear = String(new Date().getFullYear());
+  if (!assetsState.selectedMonthlyYear || !availableYears.includes(assetsState.selectedMonthlyYear)) {
+    assetsState.selectedMonthlyYear = availableYears.includes(currentYear) ? currentYear : availableYears[0];
+  }
+  const selectedYear = assetsState.selectedMonthlyYear;
+
+  const yearRows = allRows
+    .filter(r => {
+      const match = String(r['년-월'] || '').match(/(\d{4})/);
+      return match && match[1] === selectedYear;
+    })
+    .sort((a, b) => {
+      const mA = parseInt((String(a['년-월'] || '').match(/(\d{1,2})\s*월/) || [])[1] || '0', 10);
+      const mB = parseInt((String(b['년-월'] || '').match(/(\d{1,2})\s*월/) || [])[1] || '0', 10);
+      return mA - mB;
+    });
+
+  // --- [B. 핵심 지표 집계] ---
+  const cashAddSum = yearRows.reduce((acc, r) => acc + parseNum(r['현금추가']), 0);
+  const cashWithdrawSum = yearRows.reduce((acc, r) => acc + parseNum(r['현금인출']), 0);
+
+  const getLatestNonEmpty = (colName) => {
+    for (let i = yearRows.length - 1; i >= 0; i--) {
+      const raw = yearRows[i][colName];
+      if (raw !== undefined && raw !== null && String(raw).trim() !== '' && String(raw).trim() !== '-') {
+        return { val: parseNum(raw), month: String(yearRows[i]['년-월'] || '').replace(/^\d{4}년\s*/, '').trim() };
+      }
+    }
+    return { val: 0, month: '-' };
+  };
+
+  const latestPrincipal = getLatestNonEmpty('투자원금');
+  const latestBalance = getLatestNonEmpty('잔고(계좌)');
+
+  // --- [C. 손익현황 월별 추이 그래프 (누적손익, 평가손익, 순손익 = 누적손익 + 평가손익)] ---
+  const parseNullableNum = (val) => {
+    if (val === null || val === undefined) return null;
+    const str = String(val).trim();
+    if (str === '' || str === '-') return null;
+    const clean = str.replace(/[^\d.-]/g, '');
+    const n = parseFloat(clean);
+    return isNaN(n) ? null : n;
+  };
+
+  const labels = yearRows.map(r => String(r['년-월'] || '').replace(/^\d{4}년\s*/, '').trim());
+  const cumVals = yearRows.map(r => parseNullableNum(r['누적손익']));
+  const evalVals = yearRows.map(r => parseNullableNum(r['평가손익']));
+  const netVals = yearRows.map((_, i) =>
+    (cumVals[i] !== null && evalVals[i] !== null)
+      ? parseFloat((cumVals[i] + evalVals[i]).toFixed(2))
+      : null
+  );
 
   const series = [
-    { key: '실현손익', label: '실현손익', color: '#10b981', isDashed: true, width: 1.2, vals: rows12.map(r => parseNum(r['실현손익'])) },
-    { key: '누적손익', label: '누적손익', color: '#f59e0b', isDashed: false, width: 1.5, vals: rows12.map(r => parseNum(r['누적손익'])) },
-    { key: '잔고(계좌)', label: '잔고(계좌)', color: '#06b6d4', isDashed: false, width: 1.6, vals: rows12.map(r => parseNum(r['잔고(계좌)'])) },
-    { key: '잔고(누계)', label: '잔고(누적)', color: '#3b82f6', isDashed: true, width: 1.2, vals: rows12.map(r => parseNum(r['잔고(누계)'])) }
+    { key: '순손익', label: '순손익(누적+평가)', color: '#16a34a', isDashed: false, width: 2.0, vals: netVals },
+    { key: '누적손익', label: '누적손익', color: '#f59e0b', isDashed: false, width: 1.4, vals: cumVals },
+    { key: '평가손익', label: '평가손익', color: '#6366f1', isDashed: true, width: 1.3, vals: evalVals }
   ];
 
   let minVal = 0;
-  let maxVal = 1;
+  let maxVal = 0;
   series.forEach(s => {
     s.vals.forEach(v => {
+      if (v === null) return;
       if (v < minVal) minVal = v;
       if (v > maxVal) maxVal = v;
     });
   });
-  maxVal = Math.ceil(maxVal * 1.15);
-  if (minVal < 0) minVal = Math.floor(minVal * 1.15);
 
-  const w = 540, h = 230;
-  const padLeft = 45, padRight = 18, padTop = 15, padBottom = 28;
+  if (maxVal === minVal) {
+    maxVal = minVal + 1;
+  } else {
+    const padRange = (maxVal - minVal) * 0.15;
+    maxVal = Math.ceil((maxVal + padRange) * 10) / 10;
+    minVal = minVal < 0 ? Math.floor((minVal - padRange) * 10) / 10 : 0;
+  }
+
+  const w = 540, h = 165;
+  const padLeft = 62, padRight = 16, padTop = 12, padBottom = 24;
   const chartW = w - padLeft - padRight;
   const chartH = h - padTop - padBottom;
 
-  const getX = (idx) => padLeft + (chartW / (labels.length - 1 || 1)) * idx;
+  const getX = (idx) => labels.length <= 1 ? padLeft + chartW / 2 : padLeft + (chartW / (labels.length - 1)) * idx;
   const getY = (val) => padTop + chartH - ((val - minVal) / ((maxVal - minVal) || 1)) * chartH;
 
   let gridLines = '';
   for (let i = 0; i <= 4; i++) {
     const val = minVal + ((maxVal - minVal) / 4) * i;
     const y = getY(val);
-    const valInEok = (val / 10).toFixed(1);
     gridLines += `
       <line x1="${padLeft}" y1="${y}" x2="${w - padRight}" y2="${y}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
-      <text x="${padLeft - 6}" y="${y + 3}" text-anchor="end" font-size="9.5" fill="#94a3b8">${valInEok}억</text>
+      <text x="${padLeft - 6}" y="${y + 3}" text-anchor="end" font-size="8.5" fill="#94a3b8">${formatCheonmanToKorean(val)}</text>
     `;
   }
 
+  if (minVal < 0 && maxVal > 0) {
+    const zeroY = getY(0);
+    gridLines += `<line x1="${padLeft}" y1="${zeroY}" x2="${w - padRight}" y2="${zeroY}" stroke="#94a3b8" stroke-width="1" />`;
+  }
+
   const xLabels = labels.map((lbl, idx) => `
-    <text x="${getX(idx)}" y="${h - 8}" text-anchor="middle" font-size="9" font-weight="500" fill="#64748b">${lbl}</text>
+    <text x="${getX(idx)}" y="${h - 6}" text-anchor="middle" font-size="8.8" font-weight="500" fill="#64748b">${lbl}</text>
   `).join('');
 
   let paths = '';
   let points = '';
   series.forEach(s => {
-    const coords = s.vals.map((v, idx) => ({ x: getX(idx), y: getY(v), val: v, month: labels[idx] }));
-    const d = coords.map((c, i) => (i === 0 ? `M ${c.x} ${c.y}` : `L ${c.x} ${c.y}`)).join(' ');
     const strokeDash = s.isDashed ? 'stroke-dasharray="3,3"' : '';
+    const dParts = [];
+    let isDrawing = false;
 
-    paths += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width}" ${strokeDash} stroke-linecap="round" stroke-linejoin="round" />`;
+    s.vals.forEach((v, idx) => {
+      if (v === null) {
+        isDrawing = false;
+        return;
+      }
+      const x = getX(idx);
+      const y = getY(v);
+      dParts.push(isDrawing ? `L ${x} ${y}` : `M ${x} ${y}`);
+      isDrawing = true;
 
-    coords.forEach(c => {
       points += `
-        <circle cx="${c.x}" cy="${c.y}" r="2.8" fill="#ffffff" stroke="${s.color}" stroke-width="${s.width}" class="chart-point">
-          <title>${c.month} [${s.label}]: ${(c.val / 10).toFixed(2)}억</title>
+        <circle cx="${x}" cy="${y}" r="2.8" fill="#ffffff" stroke="${s.color}" stroke-width="${s.width}" class="chart-point">
+          <title>${selectedYear}년 ${labels[idx]} [${s.label}]: ${formatCheonmanToKorean(v)}</title>
         </circle>
       `;
     });
+
+    if (dParts.length > 0) {
+      paths += `<path d="${dParts.join(' ')}" fill="none" stroke="${s.color}" stroke-width="${s.width}" ${strokeDash} stroke-linecap="round" stroke-linejoin="round" />`;
+    }
   });
 
   const legendHtml = series.map(s => `
-    <div class="flex-start gap-1 font-semibold text-body" style="font-size: 0.70rem;">
-      <span style="display: inline-block; width: 12px; height: ${s.isDashed ? '2px' : '3px'}; border-radius: 2px; background: ${s.color}; ${s.isDashed ? 'border-top: 2px dashed ' + s.color : ''}"></span>
-      ${s.label}
+    <div class="flex-start gap-1 font-semibold text-body" style="font-size: 0.72rem; white-space: nowrap;">
+      <span style="display: inline-block; width: 14px; height: ${s.isDashed ? '0px' : '3px'}; border-radius: 2px; background: ${s.isDashed ? 'transparent' : s.color}; ${s.isDashed ? 'border-top: 2px dashed ' + s.color : ''}; flex-shrink: 0;"></span>
+      <span>${s.label}</span>
     </div>
   `).join('');
 
-  // --- [B. 우측 투자원칙: [타이틀 좌측 : 세부사항 우측] 2열 슬림 그리드] ---
+  const yearOptionsHtml = availableYears.map(y =>
+    `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`
+  ).join('');
+
+  // --- [D. 우측 투자원칙: [타이틀 좌측 : 세부사항 우측] 2열 슬림 그리드] ---
   const principleRows = assetsState.data.principles.rows || [];
   const groupedPrinciples = {};
 
@@ -568,23 +673,54 @@ function renderMonthlySummary() {
     `).join('');
   }
 
-  // --- [C. 1.4fr : 1fr 비율 분할 배치] ---
+  // --- [E. 1.4fr : 1fr 비율 분할 배치] ---
   container.innerHTML = `
     <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; align-items: stretch;">
-      <div style="background: #ffffff; border: 1px solid var(--border-gray); border-radius: 8px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); display: flex; flex-direction: column; justify-content: space-between;">
-        <div class="flex-between mb-1" style="flex-wrap: wrap; gap: 8px;">
-          <h3 class="summary-title" style="margin: 0; font-size: 0.86rem;"><span>📈 최근 12개월 손익 및 자산 추이 (단위: 억)</span></h3>
-          <div class="flex-start gap-2" style="flex-wrap: wrap;">
-            ${legendHtml}
+      <div style="background: #ffffff; border: 1px solid var(--border-gray); border-radius: 8px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+        <div class="flex-between" style="flex-wrap: wrap; gap: 8px;">
+          <div class="flex-start gap-2">
+            <h3 class="summary-title" style="margin: 0; font-size: 0.88rem;"><span>📊 연도별 투자 현황</span></h3>
+            <select id="assetsMonthlyYearSelect" class="page-select" onchange="onMonthlyYearChange(this.value)" style="height: 26px; padding: 2px 8px; font-size: 0.78rem; font-weight: 600;">
+              ${yearOptionsHtml}
+            </select>
           </div>
         </div>
-        <div style="width: 100%; overflow-x: auto;">
-          <svg viewBox="0 0 ${w} ${h}" style="width: 100%; height: auto; min-width: 440px; max-height: 220px; display: block;">
-            ${gridLines}
-            ${paths}
-            ${points}
-            ${xLabels}
-          </svg>
+
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;">
+          <div class="kpi-card" style="padding: 8px 10px;">
+            <div class="kpi-card-title" style="font-size: 0.72rem;">현금 추가 합계</div>
+            <div class="kpi-card-value kpi-val-blue" style="font-size: 0.96rem;">${formatCheonmanToKorean(cashAddSum)}</div>
+            <div class="kpi-card-sub" style="font-size: 0.68rem;">${selectedYear}년 누계</div>
+          </div>
+          <div class="kpi-card" style="padding: 8px 10px;">
+            <div class="kpi-card-title" style="font-size: 0.72rem;">현금 인출 합계</div>
+            <div class="kpi-card-value kpi-val-red" style="font-size: 0.96rem;">${formatCheonmanToKorean(cashWithdrawSum)}</div>
+            <div class="kpi-card-sub" style="font-size: 0.68rem;">${selectedYear}년 누계</div>
+          </div>
+          <div class="kpi-card" style="padding: 8px 10px;">
+            <div class="kpi-card-title" style="font-size: 0.72rem;">투자 원금</div>
+            <div class="kpi-card-value kpi-val-main" style="font-size: 0.96rem;">${formatCheonmanToKorean(latestPrincipal.val)}</div>
+            <div class="kpi-card-sub" style="font-size: 0.68rem;">최신 (${latestPrincipal.month})</div>
+          </div>
+          <div class="kpi-card" style="padding: 8px 10px;">
+            <div class="kpi-card-title" style="font-size: 0.72rem;">평가 금액</div>
+            <div class="kpi-card-value kpi-val-green" style="font-size: 0.96rem;">${formatCheonmanToKorean(latestBalance.val)}</div>
+            <div class="kpi-card-sub" style="font-size: 0.68rem;">잔고(계좌) (${latestBalance.month})</div>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
+          <div style="flex: 1; min-width: 0; overflow-x: auto;">
+            <svg viewBox="0 0 ${w} ${h}" style="width: 100%; height: auto; min-width: 340px; max-height: 170px; display: block;">
+              ${gridLines}
+              ${paths}
+              ${points}
+              ${xLabels}
+            </svg>
+          </div>
+          <div class="flex-col gap-2" style="flex-shrink: 0; padding: 8px 10px; background: var(--bg-slate); border: 1px solid var(--border-gray); border-radius: 6px;">
+            ${legendHtml}
+          </div>
         </div>
       </div>
 
@@ -1065,3 +1201,4 @@ window.changeAssetsPageSize = changeAssetsPageSize;
 window.toggleAssetsDropdown = toggleAssetsDropdown;
 window.selectAllAssetsDropdown = selectAllAssetsDropdown;
 window.toggleAssetsDropdownItem = toggleAssetsDropdownItem;
+window.onMonthlyYearChange = onMonthlyYearChange;
