@@ -32,6 +32,7 @@ let apaState = {
   },
   lastUpdated: '',
   selectedMonth: '',
+  invoiceConfigCache: null,
   logSelectedCategories: new Set(),
   minSelectedStatuses: new Set(),
   gcSelectedMainMenus: new Set(),
@@ -102,6 +103,15 @@ function bindDelegatedEvents() {
     closeAllApaDropdowns();
     alignMinutesStatusBar();
     alignGreenCheckStatusBar();
+  });
+
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    if (e.data?.type === 'INVOICE_FRAME_READY') {
+      sendDataToInvoiceFrame();
+    } else if (e.data?.type === 'CLOSE_INVOICE_MODAL') {
+      closeApaInvoiceModal();
+    }
   });
 
   document.addEventListener('change', (e) => {
@@ -235,7 +245,7 @@ function clearSensitiveApaData() {
     token: '', role: 'viewer', userId: '', sheetUrl: '',
     logs: [], minutes: [], greencheck: [],
     dropdowns: { logCategories: [], minuteStatuses: [], gcStatuses: [] },
-    lastUpdated: '', selectedMonth: ''
+    lastUpdated: '', selectedMonth: '', invoiceConfigCache: null
   });
   [
     apaState.logSelectedCategories, apaState.minSelectedStatuses,
@@ -457,6 +467,7 @@ function renderMonthlyStatusView() {
 
   [
     ['btnCopyAnnex', 'Select a specific month to copy Invoice Annex I', 'Copy monthly summary for Invoice'],
+    ['btnGenerateInvoice', 'Select a specific month to generate Invoice PDF', 'Open Invoice preview and PDF generator'],
     ['btnAiSummarize', 'Select a specific month to run AI Summarize', 'Generate monthly AI summary']
   ].forEach(([id, disTitle, actTitle]) => {
     const b = $(id);
@@ -770,6 +781,113 @@ async function copyAnnexForInvoice() {
   ].join('\n');
 
   await copyRichClipboard(htmlPayload, plainPayload, 'btnCopyAnnex', '✓ Copied for Word!');
+}
+
+// =========================================================================
+// 4-B. INVOICE GENERATION MODAL & DATA PAYLOAD
+// =========================================================================
+let pendingInvoicePayload = null;
+
+function formatEnglishDateTodayKst() {
+  const todayIso = getTodayKst(); // YYYY-MM-DD
+  const [y, m, d] = todayIso.split('-').map(v => parseInt(v, 10));
+  return `${MONTH_NAMES_SHORT[m - 1]} ${d}, ${y}`;
+}
+
+function buildMonthlyInvoicePayload(configData) {
+  const ym = apaState.selectedMonth || getTodayKst().slice(0, 7);
+  const [yearStr, monthStr] = ym.split('-');
+  const year = parseInt(yearStr, 10);
+  const monthIdx = parseInt(monthStr, 10) - 1;
+
+  const dailyMap = {}, catMap = {};
+  let totalHours = 0;
+  apaState.logs.filter(l => l.date?.startsWith(ym)).forEach(l => {
+    const h = Number(l.hours) || 0;
+    totalHours += h;
+    dailyMap[l.date] = (dailyMap[l.date] || 0) + h;
+    const cat = (l.category || 'Others').trim();
+    catMap[cat] = (catMap[cat] || 0) + h;
+  });
+  totalHours = Math.round(totalHours * 100) / 100;
+
+  const weeks = buildWeeklyCalendarMatrix(year, monthIdx, dailyMap);
+  const summaryText = ($('apaSummaryEditor')?.value || '').trim();
+  const summaryLines = summaryText ? summaryText.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : [];
+  const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+
+  return {
+    config: configData.config || {},
+    signatureDataUrl: configData.signatureDataUrl || '',
+    defaultInvoiceNo: `${yearStr.slice(2)}${monthStr}-01`,
+    defaultInvoiceDate: formatEnglishDateTodayKst(),
+    monthFull: MONTH_NAMES_FULL[monthIdx],
+    year: yearStr,
+    totalHours,
+    weeks,
+    summaryLines,
+    sortedCats,
+    portalUrl: 'https://a2mds.com/tools/apa-worklog-portal/'
+  };
+}
+
+async function openApaInvoiceModal() {
+  if (apaState.role !== 'admin') return;
+  const ym = apaState.selectedMonth || getTodayKst().slice(0, 7);
+  if (ym.endsWith('-ALL')) return;
+
+  const btn = $('btnGenerateInvoice');
+  const origHtml = btn?.innerHTML || '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Loading...';
+  }
+
+  try {
+    if (!apaState.invoiceConfigCache) {
+      const res = await callApaApi({ action: 'get_invoice_config' }, true);
+      if (res?.status !== 'success') {
+        alert(res?.message || 'Failed to load invoice configuration.');
+        return;
+      }
+      apaState.invoiceConfigCache = {
+        config: res.config,
+        signatureDataUrl: res.signatureDataUrl || ''
+      };
+    }
+
+    pendingInvoicePayload = buildMonthlyInvoicePayload(apaState.invoiceConfigCache);
+    const modal = $('apaInvoiceModal');
+    const frame = $('apaInvoiceFrame');
+    if (modal && frame) {
+      modal.style.display = 'flex';
+      frame.src = `invoice.html?v=${Date.now()}`;
+    }
+  } catch (err) {
+    alert(err.message || 'Error preparing invoice.');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+function sendDataToInvoiceFrame() {
+  const frame = $('apaInvoiceFrame');
+  if (!frame?.contentWindow || !pendingInvoicePayload) return;
+  frame.contentWindow.postMessage(
+    { type: 'INIT_INVOICE', payload: pendingInvoicePayload },
+    window.location.origin
+  );
+}
+
+function closeApaInvoiceModal() {
+  const modal = $('apaInvoiceModal');
+  const frame = $('apaInvoiceFrame');
+  if (modal) modal.style.display = 'none';
+  if (frame) frame.src = 'about:blank';
+  pendingInvoicePayload = null;
 }
 
 // =========================================================================

@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+  <title>Invoice Preview - a2MDS Consulting</title>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root {
+      --primary-green: #16a34a;
+      --primary-green-dark: #15803d;
+      --text-main: #0f172a;
+      --text-body: #1e293b;
+      --text-muted: #64748b;
+      --border-line: #cbd5e1;
+      --border-strong: #94a3b8;
+      --bg-subtle: #f8fafc;
+      --bg-header: #f1f5f9;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Pretendard', Calibri, Arial, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.48;
+      color: var(--text-body);
+      background: #e2e8f0;
+    }
+
+    /* Top Control Toolbar (Screen Only) */
+    .inv-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 24px;
+      background: #0f172a;
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+    .inv-toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .inv-toolbar-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .inv-toolbar-hint {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .inv-overflow-warn {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .inv-toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-tool {
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn-print {
+      background: var(--primary-green);
+      border-color: var(--primary-green);
+      color: #ffffff;
+    }
+    .btn-print:hover {
+      background: var(--primary-green-dark);
+    }
+    .btn-close {
+      background: #1e293b;
+      color: #e2e8f0;
+    }
+    .btn-close:hover {
+      background: #334155;
+    }
+
+    /* A4 Sheet Container */
+    .inv-sheets-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 24px 16px 48px 16px;
+    }
+
+    .a4-page {
+      width: 210mm;
+      min-height: 297mm;
+      height: 297mm;
+      background: #ffffff;
+      padding: 14mm 16mm 12mm 16mm;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .page-badge-screen {
+      position: absolute;
+      top: 5mm;
+      right: 16mm;
+      font-size: 7.5pt;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    /* Common Header across Pages 1, 2, 3 */
+    .common-header {
+      width: 100%;
+      min-height: 46px;
+      padding-bottom: 9px;
+      margin-bottom: 14px;
+      border-bottom: 1.5px solid #e2e8f0;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+    .common-header.with-title {
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .header-doc-title {
+      font-size: 21pt;
+      font-weight: 700;
+      color: #7f7f7f;
+      letter-spacing: -0.01em;
+      line-height: 1;
+    }
+    .common-header img {
+      max-height: 43px;
+      width: auto;
+      object-fit: contain;
+    }
+
+    /* Typography & Section Headings */
+    .annex-title {
+      font-size: 11.8pt;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0 0 2px 0;
+      text-align: center;
+    }
+    .annex-subtitle {
+      font-size: 8.9pt;
+      color: var(--text-muted);
+      margin: 0 0 12px 0;
+      text-align: center;
+    }
+    .sec-label {
+      border-left: 3.5px solid var(--primary-green);
+      padding-left: 9px;
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 14px 0 7px 0;
+    }
+
+    /* General Meta Strip (Page 1) */
+    .meta-box {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.45fr;
+      gap: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-line);
+      border-radius: 5px;
+      padding: 9px 13px;
+      margin-bottom: 14px;
+    }
+    .meta-item label {
+      display: block;
+      font-size: 7.5pt;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    .meta-static-val {
+      font-size: 9pt;
+      font-weight: 600;
+      color: var(--text-main);
+      padding: 3px 0;
+    }
+
+    /* Editable Fields on Page 1 */
+    .edit-input {
+      width: 100%;
+      font-family: inherit;
+      font-size: 9pt;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #f0fdf4;
+      border: 1px dashed #22c55e;
+      border-radius: 3px;
+      padding: 3px 6px;
+      outline: none;
+      transition: all 0.15s ease;
+    }
+    .edit-input:focus {
+      background: #ffffff;
+      border: 1px solid var(--primary-green);
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
+    }
+    .edit-input.num {
+      text-align: right;
+    }
+    .edit-textarea {
+      width: 100%;
+      min-height: 40px;
+      font-family: inherit;
+      font-size: 8.8pt;
+      line-height: 1.45;
+      color: var(--text-body);
+      background: #f0fdf4;
+      border: 1px dashed #22c55e;
+      border-radius: 3px;
+      padding: 4px 6px;
+      resize: none;
+      overflow: hidden;
+      outline: none;
+      display: block;
+    }
+    .edit-textarea:focus {
+      background: #ffffff;
+      border: 1px solid var(--primary-green);
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.15);
+    }
+
+    /* Vendor & Bill To 2-Column Grid */
+    .party-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 13px;
+      margin-bottom: 14px;
+    }
+    .party-card {
+      border: 1px solid var(--border-line);
+      border-radius: 5px;
+      padding: 10px 13px;
+      background: #ffffff;
+    }
+    .party-card-title {
+      font-size: 8pt;
+      font-weight: 700;
+      color: var(--primary-green-dark);
+      text-transform: uppercase;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+    }
+    .party-name {
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+    .party-line {
+      font-size: 8.3pt;
+      line-height: 1.48;
+      color: var(--text-body);
+      margin-bottom: 3px;
+    }
+    .party-line:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Tables */
+    table.inv-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    table.inv-table th {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-header);
+      color: var(--text-main);
+      font-size: 8.5pt;
+      font-weight: 700;
+      padding: 6.5px 6px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    table.inv-table td {
+      border: 1px solid var(--border-strong);
+      color: var(--text-body);
+      font-size: 8.7pt;
+      padding: 6.5px 7px;
+      vertical-align: middle;
+      word-break: break-word;
+    }
+    #serviceDetailsTable th {
+      padding: 7.5px 6px;
+    }
+    #serviceDetailsTable td {
+      padding: 8px 8px;
+    }
+    .tc { text-align: center !important; }
+    .tl { text-align: left !important; }
+    .tr { text-align: right !important; }
+    .fw-bold { font-weight: 700 !important; color: var(--text-main); }
+    .bg-sub { background: var(--bg-subtle); }
+    .bg-hdr { background: var(--bg-header); }
+
+    .btn-add-row {
+      margin-top: 6px;
+      margin-bottom: 2px;
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      color: var(--primary-green-dark);
+      border-radius: 4px;
+      padding: 3.5px 10px;
+      font-family: inherit;
+      font-size: 8pt;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-add-row:hover {
+      background: #dcfce7;
+    }
+    .btn-del-row {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #dc2626;
+      border-radius: 3px;
+      padding: 2px 6px;
+      font-size: 8pt;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-del-row:hover {
+      background: #fee2e2;
+    }
+
+    /* Bank Instructions & Signature (Page 1) */
+    .bank-box {
+      border: 1px solid var(--border-line);
+      background: var(--bg-subtle);
+      border-radius: 5px;
+      padding: 10px 13px;
+      font-size: 8.4pt;
+      line-height: 1.54;
+    }
+    .bank-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 16px;
+      row-gap: 3px;
+    }
+    .annex-ref-note {
+      font-size: 8.3pt;
+      font-style: italic;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    .sig-section {
+      margin-top: 20px;
+      padding-bottom: 10px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .sig-box {
+      width: 225px;
+      text-align: center;
+    }
+    .sig-label-top {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 3px;
+    }
+    .sig-img-wrap {
+      height: 55px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--text-main);
+      margin-bottom: 5px;
+    }
+    .sig-img-wrap img {
+      max-height: 50px;
+      max-width: 190px;
+      object-fit: contain;
+    }
+    .sig-caption {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.36;
+    }
+
+    /* Page 2: Annex I Elements */
+    #a4Page2 .sec-label {
+      margin: 20px 0 9px 0;
+    }
+    #annexCalendarTable th,
+    #annexCalendarTable td {
+      padding: 6px 5px;
+    }
+    .key-act-box {
+      border: 1px solid #e2e8f0;
+      background: var(--bg-subtle);
+      padding: 9px 13px;
+      font-size: 8.7pt;
+      line-height: 1.48;
+      color: var(--text-body);
+    }
+    .key-act-list {
+      margin: 0;
+      padding-left: 16px;
+    }
+    .key-act-list li {
+      margin-bottom: 3px;
+    }
+    .key-act-list li:last-child {
+      margin-bottom: 0;
+    }
+    .cat-row {
+      display: grid;
+      grid-template-columns: 28% 48% 24%;
+      align-items: center;
+      padding: 4.5px 0;
+      font-size: 8.7pt;
+    }
+    .cat-track {
+      width: 100%;
+      height: 8.5px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .cat-fill {
+      height: 100%;
+    }
+    .annex-portal-note {
+      margin-top: 38px;
+      padding-bottom: 8px;
+      text-align: right;
+      font-size: 8.5pt;
+      font-style: italic;
+      color: var(--text-muted);
+    }
+    .annex-portal-note a {
+      color: var(--primary-green);
+      text-decoration: underline;
+    }
+
+    /* Page 3: Annex II Remittance Table */
+    table.remit-table th {
+      text-align: left;
+      padding: 9px 12px;
+      background: var(--bg-header);
+    }
+    table.remit-table td {
+      padding: 9px 12px;
+      font-size: 9.1pt;
+    }
+    .remit-ko {
+      display: block;
+      font-size: 8pt;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    /* Common Footer across Pages 1, 2, 3 */
+    .common-footer {
+      width: 100%;
+      margin-top: auto;
+      border-top: 1px dashed #94a3b8;
+      padding-top: 7px;
+      text-align: center;
+      font-size: 7.8pt;
+      line-height: 1.45;
+      color: #64748b;
+    }
+    .common-footer strong {
+      font-weight: 700;
+      color: #475569;
+    }
+    .common-footer a {
+      color: #0284c7;
+      text-decoration: underline;
+    }
+
+    /* Loading / Error State */
+    .inv-status-banner {
+      margin: 40px auto;
+      padding: 20px 28px;
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+      font-size: 13px;
+      color: var(--text-main);
+      text-align: center;
+    }
+
+    /* Print Media Overrides (Clean Vector PDF Output) */
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    @media print {
+      html, body {
+        background: #ffffff !important;
+      }
+      .no-print,
+      .inv-toolbar,
+      .page-badge-screen,
+      .btn-add-row,
+      .col-action-print-hide {
+        display: none !important;
+      }
+      .inv-sheets-container {
+        display: block;
+        padding: 0;
+        margin: 0;
+      }
+      .a4-page {
+        width: 210mm;
+        height: 297mm;
+        min-height: 297mm;
+        margin: 0;
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+      }
+      .a4-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .edit-input,
+      .edit-textarea {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        min-height: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Toolbar (Hidden when printing) -->
+  <div class="inv-toolbar no-print">
+    <div class="inv-toolbar-left">
+      <span class="inv-toolbar-title">🧾 Invoice Preview &amp; PDF Export</span>
+      <span class="inv-toolbar-hint">Page 1: Green dashed fields are editable · Pages 2 &amp; 3: Read-only</span>
+      <span class="inv-overflow-warn" id="page2OverflowWarn">⚠️ Page 2 content exceeds A4 height. Shorten Key Activities slightly.</span>
+    </div>
+    <div class="inv-toolbar-actions">
+      <button type="button" class="btn-tool btn-print" onclick="printInvoicePdf()">🖨️ Print / Save as PDF</button>
+      <button type="button" class="btn-tool btn-close" onclick="requestCloseModal()">✕ Close</button>
+    </div>
+  </div>
+
+  <!-- Loading Placeholder -->
+  <div id="invLoadingState" class="inv-status-banner no-print">⏳ Loading invoice data and configuration...</div>
+
+  <!-- 3-Page A4 Container -->
+  <div id="invSheetsRoot" class="inv-sheets-container" style="display:none;">
+
+    <!-- ==================== PAGE 1: INVOICE ==================== -->
+    <section class="a4-page" id="a4Page1">
+      <span class="page-badge-screen">Page 1 / 3</span>
+      <div class="common-header with-title">
+        <span class="header-doc-title">Invoice</span>
+        <img src="partnership.png" alt="a2MDS Consulting & APA Engineering Partnership">
+      </div>
+
+      <!-- General Meta (Invoice No & Date Editable) -->
+      <div class="meta-box">
+        <div class="meta-item">
+          <label for="inpInvoiceNo">Invoice No.</label>
+          <input type="text" id="inpInvoiceNo" class="edit-input" value="">
+        </div>
+        <div class="meta-item">
+          <label for="inpInvoiceDate">Invoice Date</label>
+          <input type="text" id="inpInvoiceDate" class="edit-input" value="">
+        </div>
+        <div class="meta-item">
+          <label>Payment Due</label>
+          <div class="meta-static-val" id="txtPaymentDue">-</div>
+        </div>
+      </div>
+
+      <!-- Service Provider & Bill To (Read-only) -->
+      <div class="party-grid">
+        <div class="party-card">
+          <div class="party-card-title">Service Provider (Vendor)</div>
+          <div class="party-name" id="txtVendorName">-</div>
+          <div class="party-line"><strong>Address:</strong> <span id="txtVendorAddr">-</span></div>
+          <div class="party-line"><strong>Business Reg. No. (Korea):</strong> <span id="txtVendorBizNo">-</span></div>
+          <div class="party-line"><strong>Email:</strong> <span id="txtVendorEmail">-</span> | <strong>Mobile:</strong> <span id="txtVendorMobile">-</span></div>
+        </div>
+
+        <div class="party-card">
+          <div class="party-card-title">Bill To (Consignee)</div>
+          <div class="party-name" id="txtBillName">-</div>
+          <div class="party-line"><strong>Address:</strong> <span id="txtBillAddr">-</span></div>
+          <div class="party-line"><strong>Kind Attn:</strong> <span id="txtBillAttn">-</span></div>
+        </div>
+      </div>
+
+      <!-- Service Details (Editable Rows + Add/Delete) -->
+      <div class="sec-label">Service Details</div>
+      <table class="inv-table" id="serviceDetailsTable">
+        <colgroup>
+          <col style="width: 6%;">
+          <col style="width: auto;">
+          <col style="width: 15%;">
+          <col style="width: 15%;">
+          <col style="width: 16%;">
+          <col class="col-action-print-hide" style="width: 6%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>No.</th>
+            <th>Description</th>
+            <th>Hourly Rate<br>(USD)</th>
+            <th>Total Time<br>(Hours)</th>
+            <th>Amount<br>(USD)</th>
+            <th class="col-action-print-hide">Del</th>
+          </tr>
+        </thead>
+        <tbody id="serviceRowsBody"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="4" class="tr fw-bold bg-hdr" style="padding-right: 12px;">Total (USD)</td>
+            <td class="tr fw-bold bg-hdr" id="txtGrandTotal">0.00</td>
+            <td class="col-action-print-hide bg-hdr"></td>
+          </tr>
+        </tfoot>
+      </table>
+      <div>
+        <button type="button" class="btn-add-row no-print" onclick="addServiceRow()">+ Add Row</button>
+      </div>
+
+      <!-- Payment Instructions (Read-only) -->
+      <div class="sec-label">Payment Instructions (* Bank Details)</div>
+      <div class="bank-box">
+        <div class="bank-grid">
+          <div><strong>Bank Name:</strong> <span id="txtBankName">-</span></div>
+          <div><strong>SWIFT Code:</strong> <span id="txtBankSwift">-</span></div>
+          <div><strong>Account Name:</strong> <span id="txtBankAccName">-</span></div>
+          <div><strong>Account No.:</strong> <span id="txtBankAccNo">-</span></div>
+          <div><strong>Branch:</strong> <span id="txtBankBranch">-</span></div>
+          <div><strong>Bank Address:</strong> <span id="txtBankAddr">-</span></div>
+        </div>
+      </div>
+      <div class="annex-ref-note">* Please refer to Annex I &amp; II for further details.</div>
+
+      <!-- Authorized Signature (Read-only) -->
+      <div class="sig-section">
+        <div class="sig-box">
+          <div class="sig-label-top">Authorized Signature</div>
+          <div class="sig-img-wrap" id="sigImageContainer"></div>
+          <div class="sig-caption" id="txtSigCeo">-</div>
+          <div class="sig-caption" id="txtSigCompany">-</div>
+        </div>
+      </div>
+
+      <!-- Common Footer -->
+      <footer class="common-footer">
+        <div><strong>a2MDS Consulting</strong>, powered by <strong>APA Engineering</strong> | jpahn@a2mds.com | <a href="https://www.a2mds.com" target="_blank" rel="noopener noreferrer">www.a2mds.com</a></div>
+        <div>Copyright &#9426; a2MDS Consulting. All Rights Reserved.</div>
+      </footer>
+    </section>
+
+    <!-- ==================== PAGE 2: ANNEX I (READ-ONLY) ==================== -->
+    <section class="a4-page" id="a4Page2">
+      <span class="page-badge-screen">Page 2 / 3 (Read-Only)</span>
+      <div class="common-header">
+        <img src="partnership.png" alt="a2MDS Consulting & APA Engineering Partnership">
+      </div>
+
+      <h2 class="annex-title">Annex I: Activity log for ‘Technical Advisory Service’</h2>
+      <p class="annex-subtitle" id="txtAnnex1Sub">부록 I: ‘기술 자문 서비스’ 활동 기록</p>
+
+      <!-- Weekly Calendar Table -->
+      <table class="inv-table" id="annexCalendarTable">
+        <colgroup>
+          <col style="width: 13%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 10.75%;">
+          <col style="width: 11.75%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Week</th>
+            <th>Sun</th>
+            <th>Mon</th>
+            <th>Tue</th>
+            <th>Wed</th>
+            <th>Thu</th>
+            <th>Fri</th>
+            <th>Sat</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody id="annexCalBody"></tbody>
+      </table>
+
+      <!-- Key Activities -->
+      <div class="sec-label">▪ Key Activities</div>
+      <div class="key-act-box" id="annexKeyActivitiesBox"></div>
+
+      <!-- Category Breakdown -->
+      <div id="annexCategoryWrapper">
+        <div class="sec-label">▪ Category Breakdown</div>
+        <div id="annexCategoryRows"></div>
+      </div>
+
+      <!-- Portal Reference Note -->
+      <div class="annex-portal-note">
+        For more detailed records, please visit the <a href="https://a2mds.com/tools/apa-worklog-portal/" target="_blank" rel="noopener noreferrer">a2MDS x APA Portal</a>.
+      </div>
+
+      <!-- Common Footer -->
+      <footer class="common-footer">
+        <div><strong>a2MDS Consulting</strong>, powered by <strong>APA Engineering</strong> | jpahn@a2mds.com | <a href="https://www.a2mds.com" target="_blank" rel="noopener noreferrer">www.a2mds.com</a></div>
+        <div>Copyright &#9426; a2MDS Consulting. All Rights Reserved.</div>
+      </footer>
+    </section>
+
+    <!-- ==================== PAGE 3: ANNEX II (READ-ONLY) ==================== -->
+    <section class="a4-page" id="a4Page3">
+      <span class="page-badge-screen">Page 3 / 3 (Read-Only)</span>
+      <div class="common-header">
+        <img src="partnership.png" alt="a2MDS Consulting & APA Engineering Partnership">
+      </div>
+
+      <h2 class="annex-title">Annex II: Information required for remittance to Korea</h2>
+      <p class="annex-subtitle">부록 2: 한국으로 송금 시 필요정보 안내</p>
+
+      <table class="inv-table remit-table">
+        <colgroup>
+          <col style="width: 36%;">
+          <col style="width: 64%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Field (항목)</th>
+            <th>Details (내용)</th>
+          </tr>
+        </thead>
+        <tbody id="annexRemitBody"></tbody>
+      </table>
+
+      <!-- Common Footer -->
+      <footer class="common-footer">
+        <div><strong>a2MDS Consulting</strong>, powered by <strong>APA Engineering</strong> | jpahn@a2mds.com | <a href="https://www.a2mds.com" target="_blank" rel="noopener noreferrer">www.a2mds.com</a></div>
+        <div>Copyright &#9426; a2MDS Consulting. All Rights Reserved.</div>
+      </footer>
+    </section>
+
+  </div>
+
+  <script>
+    let invoicePayload = null;
+    let serviceRows = [];
+
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      const msg = event.data;
+      if (!msg || msg.type !== 'INIT_INVOICE') return;
+      invoicePayload = msg.payload;
+      renderInvoiceDocument(invoicePayload);
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'INVOICE_FRAME_READY' }, window.location.origin);
+      }
+    });
+
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatMoney(num) {
+      const val = Number(num) || 0;
+      return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function autoGrow(el) {
+      if (!el) return;
+      el.style.height = '0px';
+      el.style.height = el.scrollHeight + 'px';
+    }
+
+    function renderInvoiceDocument(data) {
+      const { config, signatureDataUrl, defaultInvoiceNo, defaultInvoiceDate, monthFull, year, totalHours, weeks, summaryLines, sortedCats, portalUrl } = data;
+
+      document.getElementById('invLoadingState').style.display = 'none';
+      document.getElementById('invSheetsRoot').style.display = 'flex';
+
+      // Page 1: Meta
+      document.getElementById('inpInvoiceNo').value = defaultInvoiceNo || '';
+      document.getElementById('inpInvoiceDate').value = defaultInvoiceDate || '';
+      document.getElementById('txtPaymentDue').textContent = config.paymentDue || '';
+
+      // Page 1: Vendor & Bill To
+      const v = config.vendor || {};
+      document.getElementById('txtVendorName').textContent = v.name || '';
+      document.getElementById('txtVendorAddr').textContent = v.address || '';
+      document.getElementById('txtVendorBizNo').textContent = v.bizRegNo || '';
+      document.getElementById('txtVendorEmail').textContent = v.email || '';
+      document.getElementById('txtVendorMobile').textContent = v.mobile || '';
+
+      const b = config.billTo || {};
+      document.getElementById('txtBillName').textContent = b.name || '';
+      document.getElementById('txtBillAddr').textContent = b.address || '';
+      document.getElementById('txtBillAttn').textContent = b.attn || '';
+
+      // Page 1: Service Details Initial Row
+      const defaultRate = Number(config.defaultRate) || 40.00;
+      const defaultHours = Number(totalHours) || 0;
+      const sacNote = config.sacCode ? ` (*SAC Code: ${config.sacCode})` : '';
+      const defaultDesc = `Technical advisory service for ${monthFull} ${year} based on the strategic partnership agreement dated ${config.contractDate || 'Mar 24, 2026'}.${sacNote}`;
+
+      serviceRows = [
+        { desc: defaultDesc, rate: defaultRate, hours: defaultHours }
+      ];
+      renderServiceRows();
+
+      // Page 1: Bank Instructions & Signature
+      const bk = config.bankInstructions || {};
+      document.getElementById('txtBankName').textContent = bk.bankName || '';
+      document.getElementById('txtBankAccName').textContent = bk.accountName || '';
+      document.getElementById('txtBankBranch').textContent = bk.branch || '';
+      document.getElementById('txtBankAddr').textContent = bk.bankAddress || '';
+      document.getElementById('txtBankSwift').textContent = bk.swiftCode || '';
+      document.getElementById('txtBankAccNo').textContent = bk.accountNo || '';
+
+      const sigWrap = document.getElementById('sigImageContainer');
+      sigWrap.innerHTML = signatureDataUrl
+        ? `<img src="${signatureDataUrl}" alt="Authorized Signature">`
+        : '<span style="font-size:8pt; color:#94a3b8;">(Signature)</span>';
+      document.getElementById('txtSigCeo').textContent = v.ceoName || '';
+      document.getElementById('txtSigCompany').textContent = v.name || '';
+
+      // Page 2: Annex I Calendar
+      document.getElementById('txtAnnex1Sub').textContent = `부록 I: ‘기술 자문 서비스’ 활동 기록 (${monthFull} ${year})`;
+      const calBody = document.getElementById('annexCalBody');
+      let calHtml = '';
+      (weeks || []).forEach(w => {
+        const dayCells = w.days.map((d, idx) => {
+          if (idx === 0 || idx === 6) {
+            const hrsLine = (d.isCurrentMonth && d.hours > 0) ? `<br>${d.hours.toFixed(1)}` : '';
+            return `<td class="tc"><span style="color:#64748b;">${esc(d.label)}</span>${hrsLine}</td>`;
+          }
+          const val = (d.isCurrentMonth && d.hours > 0) ? d.hours.toFixed(1) : '&nbsp;';
+          return `<td class="tc">${val}</td>`;
+        }).join('');
+        const sub = w.subtotal > 0 ? w.subtotal.toFixed(1) : '&nbsp;';
+        calHtml += `<tr><td class="tc bg-sub">${esc(w.weekLabel)}</td>${dayCells}<td class="tc bg-sub">${sub}</td></tr>`;
+      });
+      calHtml += `<tr><td colspan="8" class="tc fw-bold bg-hdr">Total</td><td class="tc fw-bold bg-hdr">${Number(totalHours || 0).toFixed(1)}</td></tr>`;
+      calBody.innerHTML = calHtml;
+
+      // Page 2: Key Activities
+      const keyBox = document.getElementById('annexKeyActivitiesBox');
+      if (summaryLines && summaryLines.length > 0) {
+        keyBox.innerHTML = '<ul class="key-act-list">' + summaryLines.map(line => {
+          const clean = line.replace(/^[-*•]\s*/, '');
+          return `<li>${esc(clean)}</li>`;
+        }).join('') + '</ul>';
+      } else {
+        keyBox.innerHTML = '<span style="color:#94a3b8;">No summary entered.</span>';
+      }
+
+      // Page 2: Category Breakdown
+      const catWrap = document.getElementById('annexCategoryWrapper');
+      const catRowsEl = document.getElementById('annexCategoryRows');
+      const barColors = ['#16a34a', '#0284c7', '#d97706', '#7c3aed', '#475569'];
+      if (sortedCats && sortedCats.length > 0 && totalHours > 0) {
+        catWrap.style.display = 'block';
+        catRowsEl.innerHTML = sortedCats.map(([cat, hrs], i) => {
+          const pct = Math.round((hrs / totalHours) * 100);
+          const color = barColors[i % barColors.length];
+          return `<div class="cat-row"><div class="tl">${esc(cat)}</div><div style="padding:0 10px;"><div class="cat-track"><div class="cat-fill" style="width:${Math.max(2, pct)}%; background:${color};"></div></div></div><div class="tr">${Number(hrs).toFixed(1)} hrs (${pct}%)</div></div>`;
+        }).join('');
+      } else {
+        catWrap.style.display = 'none';
+      }
+
+      if (portalUrl) {
+        const linkEl = document.querySelector('#a4Page2 .annex-portal-note a');
+        if (linkEl) linkEl.href = portalUrl;
+      }
+
+      // Page 3: Annex II Remittance Table
+      const remitBody = document.getElementById('annexRemitBody');
+      remitBody.innerHTML = (config.remittance || []).map(item => `
+        <tr>
+          <th class="tl">
+            ${esc(item.en)}
+            <span class="remit-ko">${esc(item.ko)}</span>
+          </th>
+          <td class="tl">${esc(item.val)}</td>
+        </tr>
+      `).join('');
+
+      // Check Page 2 Overflow after DOM paint
+      requestAnimationFrame(checkPage2Overflow);
+    }
+
+    function renderServiceRows() {
+      const tbody = document.getElementById('serviceRowsBody');
+      tbody.innerHTML = serviceRows.map((row, idx) => {
+        const amount = (Number(row.rate) || 0) * (Number(row.hours) || 0);
+        const delBtn = serviceRows.length > 1
+          ? `<button type="button" class="btn-del-row" title="Remove row" onclick="removeServiceRow(${idx})">✕</button>`
+          : '';
+        return `
+          <tr>
+            <td class="tc">${idx + 1}</td>
+            <td class="tl">
+              <textarea class="edit-textarea" rows="2" oninput="updateServiceField(${idx}, 'desc', this.value); autoGrow(this);">${esc(row.desc)}</textarea>
+            </td>
+            <td class="tr">
+              <input type="number" step="0.01" min="0" class="edit-input num" value="${Number(row.rate).toFixed(2)}" oninput="updateServiceField(${idx}, 'rate', this.value)">
+            </td>
+            <td class="tr">
+              <input type="number" step="0.1" min="0" class="edit-input num" value="${Number(row.hours).toFixed(2)}" oninput="updateServiceField(${idx}, 'hours', this.value)">
+            </td>
+            <td class="tr fw-bold" id="rowAmt_${idx}">${formatMoney(amount)}</td>
+            <td class="tc col-action-print-hide">${delBtn}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.querySelectorAll('#serviceRowsBody .edit-textarea').forEach(autoGrow);
+      recalcGrandTotal();
+    }
+
+    function updateServiceField(idx, field, rawVal) {
+      if (!serviceRows[idx]) return;
+      if (field === 'desc') {
+        serviceRows[idx].desc = rawVal;
+        return;
+      }
+      serviceRows[idx][field] = parseFloat(rawVal) || 0;
+      const amt = serviceRows[idx].rate * serviceRows[idx].hours;
+      const amtEl = document.getElementById(`rowAmt_${idx}`);
+      if (amtEl) amtEl.textContent = formatMoney(amt);
+      recalcGrandTotal();
+    }
+
+    function recalcGrandTotal() {
+      const total = serviceRows.reduce((sum, r) => sum + ((Number(r.rate) || 0) * (Number(r.hours) || 0)), 0);
+      document.getElementById('txtGrandTotal').textContent = formatMoney(total);
+    }
+
+    function addServiceRow() {
+      const defaultRate = Number(invoicePayload?.config?.defaultRate) || 40.00;
+      serviceRows.push({ desc: '', rate: defaultRate, hours: 0 });
+      renderServiceRows();
+    }
+
+    function removeServiceRow(idx) {
+      if (serviceRows.length <= 1) return;
+      serviceRows.splice(idx, 1);
+      renderServiceRows();
+    }
+
+    function checkPage2Overflow() {
+      const p2 = document.getElementById('a4Page2');
+      const warn = document.getElementById('page2OverflowWarn');
+      if (!p2 || !warn) return;
+      warn.style.display = p2.scrollHeight > (p2.clientHeight + 2) ? 'inline-flex' : 'none';
+    }
+
+    function printInvoicePdf() {
+      const invNo = (document.getElementById('inpInvoiceNo')?.value || 'Invoice').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      const pdfFileName = `Invoice_${invNo}_a2MDS`;
+      const origTitle = document.title;
+      let parentOrigTitle = '';
+
+      document.title = pdfFileName;
+      try {
+        if (window.parent && window.parent !== window) {
+          parentOrigTitle = window.parent.document.title;
+          window.parent.document.title = pdfFileName;
+        }
+      } catch (e) {}
+
+      const restoreTitle = () => {
+        document.title = origTitle;
+        try {
+          if (parentOrigTitle && window.parent && window.parent !== window) {
+            window.parent.document.title = parentOrigTitle;
+          }
+        } catch (e) {}
+      };
+
+      window.addEventListener('afterprint', restoreTitle, { once: true });
+      window.print();
+    }
+
+    function requestCloseModal() {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'CLOSE_INVOICE_MODAL' }, window.location.origin);
+      }
+    }
+  </script>
+</body>
+</html>
