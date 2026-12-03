@@ -843,7 +843,10 @@
       // Page 1: Meta
       document.getElementById('inpInvoiceNo').value = defaultInvoiceNo || '';
       document.getElementById('inpInvoiceDate').value = defaultInvoiceDate || '';
-      document.getElementById('txtPaymentDue').textContent = config.paymentDue || '';
+      const dueMatch = String(config.paymentDue || '').match(/^([^(]+)\(([^)]+)\)/);
+      document.getElementById('txtPaymentDue').innerHTML = dueMatch
+        ? `${esc(dueMatch[1].trim())}<div style="font-weight:400; font-size:8pt; color:#64748b; margin-top:2px;">${esc(dueMatch[2].trim())}</div>`
+        : esc(config.paymentDue || '');
 
       // Page 1: Vendor & Bill To
       const v = config.vendor || {};
@@ -886,7 +889,7 @@
       document.getElementById('txtSigCompany').textContent = v.name || '';
 
       // Page 2: Annex I Calendar
-      document.getElementById('txtAnnex1Sub').textContent = `부록 I: ‘기술 자문 서비스’ 활동 기록 (${monthFull} ${year})`;
+      document.getElementById('txtAnnex1Sub').textContent = '부록 I: ‘기술 자문 서비스’ 활동 기록';
       const calBody = document.getElementById('annexCalBody');
       let calHtml = '';
       (weeks || []).forEach(w => {
