@@ -23,7 +23,7 @@ let substIndicesConfig = {
   nameShortIdx: 3,   // D (3): Name (Alt)
   gadslIdx: 4,       // E (4): GADSL/SVHC
   gadslDetailIdx: 5, // F (5): GADSL Details (웹 테이블 6열 헤더: Additional Info)
-  imdsGroupsIdx: 6,  // G (6): IMDS Substance Group
+  imdsGroupsIdx: 6,  // G (6): Substance Group
   emergingIdx: 7,    // N (7): Emerging
   tagsIdx: 8         // O (8): Tags
 };

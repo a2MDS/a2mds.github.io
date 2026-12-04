@@ -147,6 +147,9 @@ async function clearAppIndexedDB() {
     const db = await openAppDB(); 
     if (db) db.transaction('applications', 'readwrite').objectStore('applications').clear(); 
   } catch(e) {}
+  if (typeof window.clearAppGuideIndexedDB === 'function') {
+    try { await window.clearAppGuideIndexedDB(); } catch(e) {}
+  }
   if (typeof window.clearEwIndexedDB === 'function') {
     try { await window.clearEwIndexedDB(); } catch(e) {}
   }
@@ -886,17 +889,24 @@ function switchImdsSubTab(tab, btnElem) {
   document.querySelectorAll('#viewImds .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('#viewImds .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
+  const tabMap = {
+    application: { btn: 'btnImdsTabApp', pane: 'imdsSubPaneApplication' },
+    guide:       { btn: 'btnImdsTabGuide', pane: 'imdsSubPaneGuide' },
+    ew:          { btn: 'btnImdsTabEw', pane: 'imdsSubPaneEw' }
+  };
+  const target = tabMap[tab] || tabMap.application;
+
   if (btnElem) {
     btnElem.classList.add('active');
   } else {
-    const defaultBtn = document.getElementById(tab === 'ew' ? 'btnImdsTabEw' : 'btnImdsTabApp');
-    defaultBtn?.classList.add('active');
+    document.getElementById(target.btn)?.classList.add('active');
   }
 
-  const paneId = tab === 'ew' ? 'imdsSubPaneEw' : 'imdsSubPaneApplication';
-  document.getElementById(paneId)?.classList.add('active');
+  document.getElementById(target.pane)?.classList.add('active');
 
-  if (tab === 'ew' && typeof window.initImdsEwModule === 'function') {
+  if (tab === 'guide' && typeof window.initImdsAppGuideModule === 'function') {
+    window.initImdsAppGuideModule();
+  } else if (tab === 'ew' && typeof window.initImdsEwModule === 'function') {
     window.initImdsEwModule();
   }
 }

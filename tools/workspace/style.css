@@ -1929,10 +1929,10 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 /* General Table Column Widths (10 Columns) */
 #ewGeneralTable .col-ew-section  { width: 8.0% !important; }
 #ewGeneralTable .col-ew-category { width: 8.0% !important; }
-#ewGeneralTable .col-ew-type     { width: 7.5% !important; }
-#ewGeneralTable .col-ew-message  { width: 19.5% !important; }
-#ewGeneralTable .col-ew-meaning  { width: 19.5% !important; }
-#ewGeneralTable .col-ew-fix      { width: 16.5% !important; }
+#ewGeneralTable .col-ew-type     { width: 10% !important; }
+#ewGeneralTable .col-ew-message  { width: 19% !important; }
+#ewGeneralTable .col-ew-meaning  { width: auto !important; }
+#ewGeneralTable .col-ew-fix      { width: 17% !important; }
 #ewGeneralTable .col-ew-ref      { width: 5.5% !important; }
 #ewGeneralTable .col-ew-company  { width: 5.5% !important; }
 #ewGeneralTable .col-ew-oem      { width: 5.0% !important; }
@@ -1941,7 +1941,7 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 /* SC90_SUBST Table Column Widths (7 Columns) */
 #ewSc90SubstTable .col-sc-num      { width: 7.0% !important; }
 #ewSc90SubstTable .col-sc-name     { width: 17.0% !important; }
-#ewSc90SubstTable .col-sc-must     { width: 19.0% !important; }
+#ewSc90SubstTable .col-sc-must     { width: auto !important; }
 #ewSc90SubstTable .col-sc-must-cas { width: 17.0% !important; }
 #ewSc90SubstTable .col-sc-not      { width: 18.0% !important; }
 #ewSc90SubstTable .col-sc-not-cas  { width: 16.0% !important; }
@@ -1949,7 +1949,7 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 
 /* SC90_CLASSIF Table Column Widths (5 Columns) */
 #ewSc90ClassifTable .col-scc-subst { width: 22.0% !important; }
-#ewSc90ClassifTable .col-scc-cas   { width: 30.0% !important; }
+#ewSc90ClassifTable .col-scc-cas   { width: auto !important; }
 #ewSc90ClassifTable .col-scc-conc  { width: 12.0% !important; }
 #ewSc90ClassifTable .col-scc-poss  { width: 30.0% !important; }
 #ewSc90ClassifTable .col-scc-rev   { width: 6.0% !important; }
@@ -2048,3 +2048,27 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 .ew-upload-status.is-info { background: #f1f5f9; color: var(--text-main); border: 1px solid var(--border-gray); }
 .ew-upload-status.is-success { background: var(--primary-green-light); color: var(--primary-green-dark); border: 1px solid #bbf7d0; }
 .ew-upload-status.is-error { background: #fef2f2; color: var(--danger-red); border: 1px solid #fecaca; }
+
+/* =========================================================================
+   24. IMDS APPLICATION GUIDE TABLE & RELEASE LOG INDENTATION
+   ========================================================================= */
+#appGuideTable .col-ag-id     { width: 6.0% !important; }
+#appGuideTable .col-ag-app    { width: 42.0% !important; }
+#appGuideTable .col-ag-matcls { width: 24.0% !important; }
+#appGuideTable .col-ag-cond   { width: 10.0% !important; }
+#appGuideTable .col-ag-group  { width: 18.0% !important; }
+
+.ew-log-line.ag-log-indent-1 { padding-left: 16px; }
+.ew-log-line.ag-log-indent-2 { padding-left: 32px; }
+
+.ag-group-detail-trigger {
+  color: inherit;
+  border-bottom: 1px dashed #64748b;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.ag-group-detail-trigger:hover {
+  color: var(--accent-blue);
+  border-bottom-style: solid;
+  border-bottom-color: var(--accent-blue);
+}
