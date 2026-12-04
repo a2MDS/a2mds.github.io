@@ -814,10 +814,9 @@ table.data-table td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; border
 }
 #substDataTable .filter-th { top: 48px !important; }
 #substDataTable .filter-th, #substDataTable .filter-input { padding: 3px !important; font-size: 0.72rem !important; }
-#substDataTable .col-no { width: 7% !important; text-align: left !important; }
-#substDataTable .col-cas { width: 11% !important; text-align: left !important; }
-#substDataTable .col-name { width: 15% !important; text-align: left !important; }
-#substDataTable .col-name-short { width: 11% !important; text-align: left !important; }
+#substDataTable .col-cas { width: 12% !important; text-align: left !important; }
+#substDataTable .col-name { width: 18% !important; text-align: left !important; }
+#substDataTable .col-name-short { width: 13% !important; text-align: left !important; }
 #substDataTable .col-gadsl { width: 8% !important; text-align: center !important; }
 #substDataTable .col-gadsl-detail { width: 9% !important; text-align: center !important; }
 #substDataTable .col-imds-groups { width: auto !important; text-align: left !important; }
@@ -2071,4 +2070,60 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
   color: var(--accent-blue);
   border-bottom-style: solid;
   border-bottom-color: var(--accent-blue);
+}
+
+/* =========================================================================
+   25. IMDS CLASSIFICATION & BPR MATRIX TABLE STYLES
+   ========================================================================= */
+#clsDataTable .col-cls-group   { width: 9.0% !important; }
+#clsDataTable .col-cls-id      { width: 5.5% !important; }
+#clsDataTable .col-cls-name    { width: 27.5% !important; }
+#clsDataTable .col-cls-current { width: 10.0% !important; }
+#clsDataTable .col-cls-pt      { width: 6.0% !important; }
+
+.cls-remarks-inline {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+
+table.cls-pt-guide-table td.cls-pt-guide-code {
+  width: 90px !important;
+  min-width: 90px !important;
+  max-width: 90px !important;
+  text-align: center !important;
+  vertical-align: middle !important;
+  font-weight: 600;
+  color: var(--text-main);
+  background: var(--bg-slate);
+  border-right: 1px solid var(--border-gray);
+}
+
+table.cls-pt-guide-table td.cls-pt-guide-desc {
+  vertical-align: middle !important;
+  text-align: left !important;
+  color: var(--text-body);
+  line-height: 1.45;
+}
+
+#globalLogTooltip.cls-pt-tooltip-wrap {
+  white-space: normal;
+  max-width: 280px;
+  text-align: left;
+  word-break: keep-all;
+  line-height: 1.4;
+}
+
+.cls-pt-tooltip-ko {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.cls-pt-guide-ko {
+  margin-top: 3px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
 }

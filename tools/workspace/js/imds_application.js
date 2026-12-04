@@ -150,6 +150,9 @@ async function clearAppIndexedDB() {
   if (typeof window.clearAppGuideIndexedDB === 'function') {
     try { await window.clearAppGuideIndexedDB(); } catch(e) {}
   }
+  if (typeof window.clearClsIndexedDB === 'function') {
+    try { await window.clearClsIndexedDB(); } catch(e) {}
+  }
   if (typeof window.clearEwIndexedDB === 'function') {
     try { await window.clearEwIndexedDB(); } catch(e) {}
   }
@@ -890,9 +893,10 @@ function switchImdsSubTab(tab, btnElem) {
   document.querySelectorAll('#viewImds .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
   const tabMap = {
-    application: { btn: 'btnImdsTabApp', pane: 'imdsSubPaneApplication' },
-    guide:       { btn: 'btnImdsTabGuide', pane: 'imdsSubPaneGuide' },
-    ew:          { btn: 'btnImdsTabEw', pane: 'imdsSubPaneEw' }
+    application:    { btn: 'btnImdsTabApp', pane: 'imdsSubPaneApplication' },
+    guide:          { btn: 'btnImdsTabGuide', pane: 'imdsSubPaneGuide' },
+    classification: { btn: 'btnImdsTabCls', pane: 'imdsSubPaneClassification' },
+    ew:             { btn: 'btnImdsTabEw', pane: 'imdsSubPaneEw' }
   };
   const target = tabMap[tab] || tabMap.application;
 
@@ -906,6 +910,8 @@ function switchImdsSubTab(tab, btnElem) {
 
   if (tab === 'guide' && typeof window.initImdsAppGuideModule === 'function') {
     window.initImdsAppGuideModule();
+  } else if (tab === 'classification' && typeof window.initImdsClassificationModule === 'function') {
+    window.initImdsClassificationModule();
   } else if (tab === 'ew' && typeof window.initImdsEwModule === 'function') {
     window.initImdsEwModule();
   }

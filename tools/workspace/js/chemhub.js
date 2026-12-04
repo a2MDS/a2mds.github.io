@@ -11,21 +11,20 @@ let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
 let substCurrentLastUpdated = '', substFilterDebounceTimer = null;
 
 // On-demand Cache (Proprietary Remarks & Notes)
-const substDetailCache = new Map();     // nodeId -> detail object
+const substDetailCache = new Map();     // `${cas}___${name}` -> detail object
 
-// [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 0-based 고정 인덱스 (A~G: 0~6, N: 7, O: 8)
+// [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 0-based 고정 인덱스 (B~G: 0~5, N: 6, O: 7)
 let substMasterCasMap = new Map();
 let substMasterNameMap = new Map();
 let substIndicesConfig = {
-  nodeIdIdx: 0,      // A (0): Node ID
-  casIdx: 1,         // B (1): CAS
-  nameImdsIdx: 2,    // C (2): Name (IMDS)
-  nameShortIdx: 3,   // D (3): Name (Alt)
-  gadslIdx: 4,       // E (4): GADSL/SVHC
-  gadslDetailIdx: 5, // F (5): GADSL Details (웹 테이블 6열 헤더: Additional Info)
-  imdsGroupsIdx: 6,  // G (6): Substance Group
-  emergingIdx: 7,    // N (7): Emerging
-  tagsIdx: 8         // O (8): Tags
+  casIdx: 0,         // B (0): CAS
+  nameImdsIdx: 1,    // C (1): Name
+  nameShortIdx: 2,   // D (2): Name (Alt)
+  gadslIdx: 3,       // E (3): GADSL/SVHC
+  gadslDetailIdx: 4, // F (4): GADSL Details (웹 테이블 5열 헤더: Additional Info)
+  imdsGroupsIdx: 5,  // G (5): Substance Group
+  emergingIdx: 6,    // N (6): Emerging
+  tagsIdx: 7         // O (7): Tags
 };
 
 // Substance Checker States
@@ -184,7 +183,7 @@ window.openEchaChemSearch = openEchaChemSearch;
 // =========================================================================
 const openSubstDB = () => new Promise((res, rej) => {
   try {
-    const req = indexedDB.open(SUBST_DB_NAME, 7);
+    const req = indexedDB.open(SUBST_DB_NAME, 8);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (db.objectStoreNames.contains('substances')) db.deleteObjectStore('substances');
@@ -224,14 +223,14 @@ function buildSubstanceIndexMaps() {
   substMasterCasMap.clear();
   substMasterNameMap.clear();
 
-  // [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 위치 고정 (헤더명 변경과 무관하게 동작)
-  substIndicesConfig.imdsGroupsIdx = 6;
-  substIndicesConfig.emergingIdx = 7;
-  substIndicesConfig.tagsIdx = 8;
+  // [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 위치 고정
+  substIndicesConfig.imdsGroupsIdx = 5;
+  substIndicesConfig.emergingIdx = 6;
+  substIndicesConfig.tagsIdx = 7;
 
   substanceDataset.forEach(r => {
-    const casRaw = String(r[1] || '').trim().toUpperCase();
-    const nameImdsRaw = formatSubstBlank(r[2]) || formatSubstBlank(r[3]);
+    const casRaw = String(r[0] || '').trim().toUpperCase();
+    const nameImdsRaw = formatSubstBlank(r[1]) || formatSubstBlank(r[2]);
     const normName = normalizeSubstMatchKey(nameImdsRaw);
 
     if (casRaw && casRaw !== '-' && casRaw !== 'SYSTEM' && !substMasterCasMap.has(casRaw)) {
@@ -321,13 +320,13 @@ window.syncSubstanceData = fetchSubstanceData;
 // MASTER TABLE RENDERING & FILTERING
 // =========================================================================
 const SUBST_COL_CLASSES = [
-  'col-no', 'col-cas', 'col-name', 'col-name-short', 'col-gadsl',
+  'col-cas', 'col-name', 'col-name-short', 'col-gadsl',
   'col-gadsl-detail', 'col-imds-groups'
 ];
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 7);
+  substDisplayHeaders = substRawHeaders.slice(0, 6);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -338,9 +337,9 @@ function setupSubstHeadersAndBuildTable() {
   headRow.innerHTML = ''; 
   filterRow.innerHTML = '';
 
-  // [COL_MAP:SUBSTANCE_LOG] 시트 1행 헤더명 그대로 표시 (단, 6열 View 버튼 컬럼만 고정)
+  // [COL_MAP:SUBSTANCE_LOG] 시트 1행 헤더명 그대로 표시 (단, 5열 View 버튼 컬럼만 고정)
   const SUBST_HEADER_OVERRIDES = {
-    5: 'Additional Info'
+    4: 'Additional Info'
   };
 
   substDisplayHeaders.forEach((colName, idx) => {
@@ -353,7 +352,7 @@ function setupSubstHeadersAndBuildTable() {
         ${displayTitleHtml}
       </th>`;
 
-    const isDropdown = (idx === 4);
+    const isDropdown = (idx === 3);
 
     if (isDropdown) {
       substMultiSelectFilters[idx] = new Set();
@@ -668,14 +667,7 @@ function renderSubstCurrentPage() {
       const safeAttrVal = window.escapeHtmlAttr(val);
       const colClass = SUBST_COL_CLASSES[cIdx] || '';
 
-      if (cIdx === 0) {
-        return `
-          <td class="data-cell text-center ${colClass}" title="${safeAttrVal}">
-            <span class="font-mono text-sm cell-ellipsis">${safeVal}</span>
-          </td>`;
-      }
-
-      if (cIdx === casIdx || cIdx === 1) {
+      if (cIdx === casIdx || cIdx === 0) {
         const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(val);
         return `
           <td class="data-cell ${colClass}">
@@ -686,22 +678,22 @@ function renderSubstCurrentPage() {
           </td>`;
       }
 
-      if (cIdx === 2 || cIdx === 3) {
+      if (cIdx === 1 || cIdx === 2) {
         return `<td class="data-cell ${colClass}" title="${safeAttrVal}">${safeVal}</td>`;
       }
 
-      if (cIdx === 4 || cIdx === gadslIdx) {
+      if (cIdx === 3 || cIdx === gadslIdx) {
         return `<td class="data-cell ${colClass}">${renderGadslBadge(val)}</td>`;
       }
 
-      if (cIdx === 5) {
+      if (cIdx === 4) {
         return `
           <td class="data-cell text-center ${colClass}">
             <button type="button" class="btn-action-soft text-xs" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑 View</button>
           </td>`;
       }
 
-      if (cIdx === 6) {
+      if (cIdx === 5) {
         return `<td class="data-cell text-left ${colClass}" title="${safeAttrVal}" style="padding-left:8px;">${safeVal}</td>`;
       }
 
@@ -709,7 +701,7 @@ function renderSubstCurrentPage() {
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="7" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="6" class="empty-state-row text-sm">No matching records found.</td></tr>';
   document.getElementById('substViewerBadgeCount')?.replaceChildren(document.createTextNode(`Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`));
   document.getElementById('pageInfoDisplay')?.replaceChildren(document.createTextNode(`Page ${substCurrentPage.toLocaleString()} of ${totalPages.toLocaleString()}`));
   const prev = document.getElementById('btnPrevPage'), next = document.getElementById('btnNextPage');
@@ -757,11 +749,11 @@ async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
 
-  const nodeId = String(row[0] || '').trim();
-  const casVal = String(row[1] || '').trim();
-  const nameImdsVal = String(row[2] || '').trim();
-  const nameShortVal = String(row[3] || '').trim();
-  const gadslVal = String(row[4] || '').trim();
+  const casVal = String(row[0] || '').trim();
+  const nameImdsVal = String(row[1] || '').trim();
+  const nameShortVal = String(row[2] || '').trim();
+  const gadslVal = String(row[3] || '').trim();
+  const cacheKey = `${casVal}___${nameImdsVal}`;
 
   const titleEl = document.getElementById('drawerSubstanceTitle');
   if (titleEl) {
@@ -794,7 +786,7 @@ async function openSubstDetailsDrawer(realIdx) {
   document.getElementById('drawerOverlay')?.style.setProperty('display', 'flex');
 
   // Check In-Memory Cache
-  let detail = substDetailCache.get(nodeId);
+  let detail = substDetailCache.get(cacheKey);
   let rateLimitMsg = '';
 
   if (!detail) {
@@ -805,8 +797,8 @@ async function openSubstDetailsDrawer(realIdx) {
         body: JSON.stringify({
           auth: getSubstAuthKey(),
           action: 'get_substance_detail',
-          nodeId: nodeId,
-          cas: casVal
+          cas: casVal,
+          nameImds: nameImdsVal
         })
       });
       const res = await resp.json();
@@ -814,7 +806,7 @@ async function openSubstDetailsDrawer(realIdx) {
         rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       } else if (res?.status === 'success' && res.detail) {
         detail = res.detail;
-        substDetailCache.set(nodeId, detail);
+        substDetailCache.set(cacheKey, detail);
       }
     } catch (e) {
       console.error(e);
@@ -833,7 +825,6 @@ async function openSubstDetailsDrawer(realIdx) {
   }
 
   const cleanDrawerVal = v => (!v || v === '-' || v === 'null') ? '' : String(v).trim();
-  const cleanNodeId = cleanDrawerVal(detail.nodeId || nodeId);
   const cleanNameImds = cleanDrawerVal(detail.nameImds || nameImdsVal);
   const cleanNameShort = cleanDrawerVal(detail.nameShort || nameShortVal);
   const cleanGadsl = cleanDrawerVal(gadslVal);
@@ -850,19 +841,15 @@ async function openSubstDetailsDrawer(realIdx) {
   }
 
   // 중간 3열 구조:
-  // 1행: Node ID | GADSL | Name (Alt)
-  // 2행: REACH SVHC | REACH XIV | REACH XIV Sunset
-  // 3행: REACH XVII | SC POPs | Emerging
   const metaGridFields = [
-    { label: 'Node ID', valHtml: `<span class="font-semibold">${window.escapeHtml(cleanNodeId)}</span>` },
     { label: 'GADSL', valHtml: cleanGadsl ? `<span style="font-weight:700 !important;" class="${cleanGadsl.toUpperCase().includes('P') ? 'badge-status-p' : (cleanGadsl.toUpperCase().includes('D') ? 'badge-status-d' : '')}">${window.escapeHtml(cleanGadsl)}</span>` : '' },
     { label: 'Name (Alt)', valHtml: window.escapeHtml(cleanNameShort) },
-
     { label: 'REACH SVHC', valHtml: window.escapeHtml(reachSvhcVal) },
+
     { label: 'REACH XIV', valHtml: window.escapeHtml(cleanDrawerVal(detail.reachXivE)) },
     { label: 'REACH XIV Sunset', valHtml: window.escapeHtml(formatSubstDateStr(detail.reachXivS)) },
-
     { label: 'REACH XVII', valHtml: window.escapeHtml(cleanDrawerVal(detail.reachXvii)) },
+
     { label: 'SC POPs', valHtml: window.escapeHtml(cleanDrawerVal(detail.scPops)) },
     { label: 'Emerging', valHtml: window.escapeHtml(cleanDrawerVal(detail.emerging)) }
   ];
@@ -873,14 +860,14 @@ async function openSubstDetailsDrawer(realIdx) {
         <span class="drawer-info-val" title="${window.escapeHtmlAttr(f.valHtml.replace(/<[^>]+>/g, ''))}">${f.valHtml}</span>
       </div>`).join('');
 
-    // 하단 1열 구조: Name (IMDS) | IMDS Groups | KREACH & POPs | Tags 순서
+    // 하단 1열 구조: Name | Substance Group | KREACH & POPs | Tags 순서
     const bottomFullRowsHtml = `
       <div class="drawer-info-row" style="grid-column: 1 / -1; align-items: flex-start; line-height: 1.45; border-top: 1px dashed var(--border-gray); padding-top: 8px; margin-top: 6px;">
-        <span class="drawer-info-label" style="margin-top: 1px;">Name (IMDS)</span>
+        <span class="drawer-info-label" style="margin-top: 1px;">Name</span>
         <span class="drawer-info-val font-semibold" style="white-space: normal; word-break: break-word;" title="${window.escapeHtmlAttr(cleanNameImds)}">${window.escapeHtml(cleanNameImds)}</span>
       </div>
       <div class="drawer-info-row" style="grid-column: 1 / -1; align-items: flex-start; line-height: 1.45; margin-top: 4px;">
-        <span class="drawer-info-label" style="margin-top: 1px;">IMDS Groups</span>
+        <span class="drawer-info-label" style="margin-top: 1px;">Substance Group</span>
         <span class="drawer-info-val" style="white-space: normal; word-break: break-word;" title="${window.escapeHtmlAttr(imdsGroupsVal)}">${window.escapeHtml(imdsGroupsVal)}</span>
       </div>
       <div class="drawer-info-row" style="grid-column: 1 / -1; align-items: flex-start; line-height: 1.45; margin-top: 4px;">
@@ -1001,9 +988,8 @@ function runSubstChecker() {
     }
 
     if (matchedRow) {
-      const gDetailVal = formatSubstBlank(matchedRow[5] || matchedRow[substIndicesConfig.gadslDetailIdx]);
+      const gDetailVal = formatSubstBlank(matchedRow[4] || matchedRow[substIndicesConfig.gadslDetailIdx]);
       substCheckerRawRows.push({
-        nodeId: matchedRow[0] || '',
         cas: matchedRow[casIdx] || rawCas,
         name: formatSubstBlank(matchedRow[nameImdsIdx]) || formatSubstBlank(matchedRow[nameShortIdx]) || rawName || '',
         gadsl: formatSubstBlank(matchedRow[gadslIdx]),
@@ -1014,7 +1000,6 @@ function runSubstChecker() {
       });
     } else {
       substCheckerRawRows.push({
-        nodeId: '',
         cas: rawCas || '',
         name: rawName || 'Unknown / Not in Master DB',
         gadsl: '',
@@ -1242,8 +1227,9 @@ function renderSubstCheckerTable() {
   }
 
   tbody.innerHTML = substCheckerFilteredRows.map((r, i) => {
-    // 3가지 항목(GADSL 2026 v2.0, Remarks, Notes) 중 실제 데이터 존재 여부 검사
-    const cachedDetail = r.nodeId ? substDetailCache.get(r.nodeId) : null;
+    // 3가지 항목(GADSL Details, Remarks, Notes) 중 실제 데이터 존재 여부 검사
+    const cacheKey = `${r.cas}___${r.name}`;
+    const cachedDetail = r.unmatched !== 'O' ? substDetailCache.get(cacheKey) : null;
     const hasGadslDetail = Boolean(r.gadslDetail && r.gadslDetail !== '-');
     const hasRemarks = Boolean(cachedDetail?.remarks && cachedDetail.remarks !== '-');
     const hasNotes = Boolean(cachedDetail?.notes && cachedDetail.notes !== '-');
@@ -1315,7 +1301,8 @@ async function openSubstRemarksModal(filteredIdx) {
   modal?.style.setProperty('display', 'flex');
 
   // Check In-Memory Cache
-  let detail = substDetailCache.get(row.nodeId);
+  const cacheKey = `${row.cas}___${row.name}`;
+  let detail = substDetailCache.get(cacheKey);
   let rateLimitMsg = '';
   if (!detail && row.cas) {
     try {
@@ -1325,8 +1312,8 @@ async function openSubstRemarksModal(filteredIdx) {
         body: JSON.stringify({
           auth: getSubstAuthKey(),
           action: 'get_substance_detail',
-          nodeId: row.nodeId,
-          cas: row.cas
+          cas: row.cas,
+          nameImds: row.name
         })
       });
       const res = await resp.json();
@@ -1334,7 +1321,7 @@ async function openSubstRemarksModal(filteredIdx) {
         rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       } else if (res?.status === 'success' && res.detail) {
         detail = res.detail;
-        if (row.nodeId) substDetailCache.set(row.nodeId, detail);
+        substDetailCache.set(cacheKey, detail);
         renderSubstCheckerTable();
       }
     } catch (e) {
@@ -1383,7 +1370,7 @@ window.closeSubstRemarksModal = closeSubstRemarksModal;
 async function copySubstCheckerTable() {
   if (!substCheckerFilteredRows.length) return alert('No substance analysis records available to copy.');
   const btn = document.getElementById('btnCopySubstChecker'), orgHtml = btn?.innerHTML || '';
-  const headers = ['No.', 'CAS', 'Name (IMDS)', 'GADSL/SVHC', 'IMDS Groups', 'Emerging'];
+  const headers = ['No.', 'CAS', 'Name', 'GADSL/SVHC', 'Substance Group', 'Emerging'];
   const rowsData = substCheckerFilteredRows.map((r, i) => [i + 1, r.cas, r.name, r.gadsl, r.imdsGroups, r.emerging]);
 
   let tsv = headers.join('\t') + '\n';
