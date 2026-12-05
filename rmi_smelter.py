@@ -13,6 +13,7 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
+import requests
 import xml.etree.ElementTree as ET
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
@@ -38,6 +39,9 @@ EMAIL_RECEIVER = os.environ.get("ALERT_EMAIL_RECEIVER", "")
 TARGET_SPREADSHEET_ID = os.environ.get("RMI_SPREADSHEET_ID") or os.environ.get("TARGET_SPREADSHEET_ID", "1u_fOmUwj1AdAif6sBVcWgMuR3vAcxGb6Bz1tY0Bz45Q")
 SA_KEY_STR = os.environ.get("GDRIVE_SA_KEY") or os.environ.get("SA_KEY") or os.environ.get("REG_SA_KEY", "")
 GDRIVE_FOLDER_ID = os.environ.get("GDRIVE_FOLDER_ID", "")
+
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "https://vdsgczytxokselfcqwmu.supabase.co").rstrip("/")
+SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "")
 
 TEMP_EXPORTS_DIR = os.path.abspath("exports")
 os.makedirs(TEMP_EXPORTS_DIR, exist_ok=True)
@@ -1095,34 +1099,57 @@ def sync_files_to_drive_folder():
         print(f"   ❌ [Google Drive API Sync Failed]: {ex}")
 
 
+def sync_to_supabase_smelter_log(headers, smelter_rows_data):
+    """Supabase REST API를 통해 smelter_log 테이블에 고유 제련소 데이터 일괄 UPSERT 및 잔여 행 정리"""
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        raise ValueError("SUPABASE_URL or SUPABASE_SECRET_KEY is not configured.")
+
+    print("\n   -> 🗄️ Syncing Master Data to Supabase ('smelter_log')...")
+    endpoint = f"{SUPABASE_URL}/rest/v1/smelter_log"
+    req_headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates"
+    }
+
+    records = []
+    for row in smelter_rows_data:
+        item = {}
+        for idx, col_name in enumerate(headers):
+            val = row[idx] if idx < len(row) else ""
+            if col_name == "No.":
+                item[col_name] = int(val)
+            else:
+                item[col_name] = str(val) if val is not None else ""
+        records.append(item)
+
+    chunk_size = 500
+    for start in range(0, len(records), chunk_size):
+        batch = records[start:start + chunk_size]
+        resp = requests.post(endpoint, headers=req_headers, json=batch, timeout=30)
+        if not resp.ok:
+            raise RuntimeError(f"Supabase UPSERT failed ({resp.status_code}): {resp.text}")
+
+    # 전체 건수가 감소한 경우 기존 뒷번호(No. > 현재 총건수) 잔여 행 삭제
+    total_count = len(records)
+    del_url = f'{endpoint}?%22No.%22=gt.{total_count}'
+    del_resp = requests.delete(del_url, headers=req_headers, timeout=30)
+    if not del_resp.ok:
+        raise RuntimeError(f"Supabase cleanup DELETE failed ({del_resp.status_code}): {del_resp.text}")
+
+    print(f"   -> ✅ [Supabase Updated]: Successfully synced {total_count:,} unique CID rows into 'smelter_log'!")
+
+
 def sync_to_google_services_direct(headers, smelter_rows_data):
-    """gspread 및 Google Sheets API를 통해 Smelter Log 시트에 고유 제련소 데이터 직접 적재"""
+    """Google Drive 원본 백업 및 Supabase smelter_log 테이블 동기화 실행"""
     print("\n=========================================================")
-    print(" ☁️ Phase 3: Syncing Live Google Spreadsheet (Direct SA)")
+    print(" ☁️ Phase 3: Syncing Drive Backup & Supabase Master DB")
     print("=========================================================")
 
     sync_files_to_drive_folder()
+    sync_to_supabase_smelter_log(headers, smelter_rows_data)
 
-    print("\n   -> 📊 Updating Google Spreadsheet directly via Sheets API...")
-    creds = get_google_credentials()
-    gc = gspread.authorize(creds)
-    sh = gc.open_by_key(TARGET_SPREADSHEET_ID)
-
-    target_sheet_name = "Smelter Log"
-    try:
-        ws = sh.worksheet(target_sheet_name)
-    except gspread.exceptions.WorksheetNotFound:
-        try:
-            ws = sh.worksheet("Facility Log")
-        except gspread.exceptions.WorksheetNotFound:
-            ws = sh.add_worksheet(title=target_sheet_name, rows=len(smelter_rows_data) + 10, cols=len(headers) + 2)
-
-    full_table = [headers] + smelter_rows_data
-
-    ws.clear()
-    ws.update(values=full_table, range_name="A1")
-
-    print(f"   -> ✅ [Live Sheet Updated]: Successfully updated {len(smelter_rows_data):,} unique CID rows directly into '{ws.title}'!")
     print("\n✅ Live Sync Completed Successfully!")
 
 

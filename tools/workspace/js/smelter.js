@@ -3,6 +3,8 @@
    ========================================================================= */
 const URL_SMELTER = 'https://script.google.com/macros/s/AKfycbwKKRk2-NKSnSnVfb1cGrMkHGgxx5J5iHognV4AAR1ZGZK9fmp9vTcPW5w69MjgGWQRlw/exec';
 const SMELTER_DB_NAME = 'a2MDS_SmelterLog_DB';
+const SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
 
 // -------------------------------------------------------------------------
 // Storage Key & State Managers
@@ -799,6 +801,24 @@ async function initSmelterModule() {
   renderSmelterUsefulLinks();
 }
 
+async function fetchSmelterRowsFromSupabase() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/smelter_log?select=*`, {
+    method: 'GET',
+    headers: {
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      'Range': '0-4999'
+    }
+  });
+  if (!res.ok) throw new Error(`Supabase fetch failed: ${res.status}`);
+  const rowsObj = await res.json();
+  if (!Array.isArray(rowsObj) || !rowsObj.length) return { headers: [], rows: [] };
+
+  const headers = Object.keys(rowsObj[0]);
+  const rows = rowsObj.map(obj => headers.map(h => (obj[h] !== null && obj[h] !== undefined) ? obj[h] : ''));
+  return { headers, rows };
+}
+
 async function fetchSmelterData(authKey = '', forceReload = false) {
   if (smelterIsFetching) return;
   const key = authKey || (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '');
@@ -808,60 +828,46 @@ async function fetchSmelterData(authKey = '', forceReload = false) {
   loadSavedCahraConfig();
   loadSavedUserSocsConfig();
 
-  const tsToSend = (forceReload || !consolidatedDataStore.length) ? '' : smelterCurrentLastUpdated;
   const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
   const currentCompany = String(profile?.company || profile?.companyName || '').trim();
   const currentUserId = String(profile?.userId || 'User').trim();
 
   try {
-    const resp = await fetch(URL_SMELTER, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'fetch_data', auth: key, clientLastUpdated: tsToSend, company: currentCompany, userId: currentUserId })
-    });
-    const res = await resp.json();
+    // 1) Supabase(제련소 마스터)와 2) Google Sheets(CAHRA/SoCs)를 동시에 조회
+    const [supaData, gasResp] = await Promise.all([
+      fetchSmelterRowsFromSupabase(),
+      fetch(URL_SMELTER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'fetch_data', auth: key, clientLastUpdated: 'skip_smelter', company: currentCompany, userId: currentUserId })
+      }).then(r => r.json()).catch(() => ({}))
+    ]);
 
-    if (res?.status === 'not_modified') {
-      smelterCurrentLastUpdated = res.lastUpdated || smelterCurrentLastUpdated;
-      if (!consolidatedDataStore.length) {
-        const cached = await loadSmelterFromDB();
-        if (cached?.rows?.length) {
-          if (cached.cahraCommonRows?.length) processCahraCommonData(cached.cahraCommonRows);
-          consolidatedDataStore = memoizeAndDeduplicateSmelterRows(cached.rows);
-          window.consolidatedDataStore = consolidatedDataStore;
-        }
-      }
-      if (Array.isArray(res?.cahraCommonRows)) processCahraCommonData(res.cahraCommonRows);
-      if (Array.isArray(res?.userCahraItems)) processUserCahraData(res.userCahraItems);
-      if (Array.isArray(res?.socRows)) processSoCsData(res.socHeaders, res.socRows);
-      if (Array.isArray(res?.userSocItems)) processUserSoCsData(res.userSocItems);
+    if (Array.isArray(gasResp?.cahraCommonRows)) processCahraCommonData(gasResp.cahraCommonRows);
+    if (Array.isArray(gasResp?.userCahraItems)) processUserCahraData(gasResp.userCahraItems);
+    if (Array.isArray(gasResp?.socRows)) processSoCsData(gasResp.socHeaders, gasResp.socRows);
+    if (Array.isArray(gasResp?.userSocItems)) processUserSoCsData(gasResp.userSocItems);
 
-      updateCahraModalUI();
-      updateMergedSocsSet();
-      renderSmelterViewerTable();
-      filterSmelterTableRows();
-      return res;
-    }
-
-    const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-    if (res?.headers?.length) consolidatedHeaderStore = res.headers;
-    buildHeaderIndexMap();
-
-    if (Array.isArray(res?.cahraCommonRows)) processCahraCommonData(res.cahraCommonRows);
-    if (Array.isArray(res?.userCahraItems)) processUserCahraData(res.userCahraItems);
-    if (Array.isArray(res?.socRows)) processSoCsData(res.socHeaders, res.socRows);
-    if (Array.isArray(res?.userSocItems)) processUserSoCsData(res.userSocItems);
-
-    if (raw.length) {
-      consolidatedDataStore = memoizeAndDeduplicateSmelterRows(raw);
+    if (supaData.rows.length) {
+      consolidatedHeaderStore = supaData.headers;
+      buildHeaderIndexMap();
+      consolidatedDataStore = memoizeAndDeduplicateSmelterRows(supaData.rows);
       window.consolidatedDataStore = consolidatedDataStore;
-      smelterCurrentLastUpdated = res.lastUpdated || '';
-      await saveSmelterToDB(consolidatedHeaderStore, raw, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, Array.isArray(res?.cahraCommonRows) ? res.cahraCommonRows : []);
+      smelterCurrentLastUpdated = gasResp?.lastUpdated || new Date().toISOString().slice(0, 16).replace('T', ' ');
+
+      await saveSmelterToDB(
+        consolidatedHeaderStore,
+        supaData.rows,
+        smelterCurrentLastUpdated,
+        socMasterHeaders,
+        socMasterRows,
+        Array.isArray(gasResp?.cahraCommonRows) ? gasResp.cahraCommonRows : []
+      );
       renderSmelterViewerTable();
       filterSmelterTableRows();
     }
-    return res;
-  } catch(e) {
+    return gasResp;
+  } catch (e) {
     console.error("fetchSmelterData error:", e);
   } finally {
     smelterIsFetching = false;
