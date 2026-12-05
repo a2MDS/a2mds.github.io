@@ -441,8 +441,6 @@ async function clearAllUserCahraCountries() {
   if (feedback) { feedback.textContent = 'All user-defined countries cleared.'; feedback.style.color = '#dc2626'; }
 }
 
-const saveCahraConfiguration = () => { closeCahraModal(); clearCahraCache(); updateCahraModalUI(); filterSmelterTableRows(); };
-
 // =========================================================================
 // 2. SoCs (Smelters of Concern) ENGINE
 // =========================================================================
@@ -1880,7 +1878,6 @@ window.editUserCahra = editUserCahra;
 window.cancelUserCahraEdit = cancelUserCahraEdit;
 window.removeUserCahraCountry = removeUserCahraCountry;
 window.clearAllUserCahraCountries = clearAllUserCahraCountries;
-window.saveCahraConfiguration = saveCahraConfiguration;
 
 // SoCs Modal Handlers
 window.openSocsModal = openSocsModal;
