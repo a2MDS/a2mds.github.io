@@ -395,7 +395,7 @@
 
         <div class="flex-start gap-2 mb-1">
           <input type="text" id="inputNewCahraCountry" placeholder="Country Name (e.g. VENEZUELA)..." style="flex: 4; padding: 6px 10px; border: 1px solid var(--border-darker); border-radius: 6px; font-size: 0.80rem; outline: none; text-transform: uppercase;">
-          <input type="text" id="inputNewCahraRemarks" placeholder="Remarks / Reason (e.g. Internal Compliance, Sanction)" style="flex: 6; padding: 6px 10px; border: 1px solid var(--border-darker); border-radius: 6px; font-size: 0.80rem; outline: none;" onkeydown="if(event.key==='Enter') addCahraCountryFromInput()">
+          <input type="text" id="inputNewCahraRemarks" placeholder="Remarks (e.g. Internal Compliance, Sanction)" style="flex: 6; padding: 6px 10px; border: 1px solid var(--border-darker); border-radius: 6px; font-size: 0.80rem; outline: none;" onkeydown="if(event.key==='Enter') addCahraCountryFromInput()">
           <button type="button" id="btnSubmitUserCahra" onclick="addCahraCountryFromInput()" class="btn-act" style="background:#1e293b; color:#ffffff; border:none; padding:6px 14px; font-size:0.80rem; font-weight:600; border-radius:6px; flex-shrink: 0;">+ Add</button>
           <button type="button" id="btnCancelUserCahraEdit" onclick="cancelUserCahraEdit()" class="btn-act" style="display:none; background:#64748b; color:#ffffff; border:none; padding:6px 10px; font-size:0.80rem; font-weight:600; border-radius:6px; flex-shrink: 0;">Cancel</button>
         </div>
@@ -410,19 +410,19 @@
         <div style="max-height: 145px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border-darker); border-radius: 6px; background: #fff;">
           <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.76rem; table-layout: fixed; box-sizing: border-box;">
             <colgroup>
-              <col style="width: 15%;">
-              <col style="width: 10%;">
+              <col style="width: 13%;">
               <col style="width: 18%;">
-              <col style="width: 33%;">
-              <col style="width: 16%;">
+              <col style="width: 15%;">
+              <col style="width: auto;">
+              <col style="width: 15%;">
               <col style="width: 8%;">
             </colgroup>
             <thead style="background: #f8fafc; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--border-darker);">
               <tr>
-                <th class="data-table-th text-left text-muted">Company</th>
+                <th class="data-table-th text-center text-muted">Company</th>
                 <th class="data-table-th text-center text-muted">User ID</th>
-                <th class="data-table-th text-left text-muted">Country</th>
-                <th class="data-table-th text-left text-muted">Remarks / Reason</th>
+                <th class="data-table-th text-center text-muted">Country</th>
+                <th class="data-table-th text-left text-muted">Remarks</th>
                 <th class="data-table-th text-center text-muted">Updated (KST)</th>
                 <th class="data-table-th text-center text-muted">Action</th>
               </tr>
@@ -491,18 +491,18 @@
           <table class="data-table" style="width: 100%; table-layout: fixed; font-size: 0.78rem;">
             <colgroup>
               <col style="width: 15%;">
-              <col style="width: 10%;">
+              <col style="width: 18%;">
               <col style="width: 15%;">
               <col style="width: 36%;">
-              <col style="width: 16%;">
+              <col style="width: 15%;">
               <col style="width: 8%;">
             </colgroup>
             <thead>
               <tr>
-                <th class="data-table-th text-left">Company</th>
+                <th class="data-table-th text-center">Company</th>
                 <th class="data-table-th">User ID</th>
                 <th class="data-table-th">CID</th>
-                <th class="data-table-th text-left">Remarks / Reason</th>
+                <th class="data-table-th text-left">Remarks</th>
                 <th class="data-table-th">Updated (KST)</th>
                 <th class="data-table-th">Action</th>
               </tr>

@@ -106,7 +106,7 @@ const UserConfig = {
     if (!map.size && !extraSheets.length) return alert('No records to export.');
 
     const wb = XLSX.utils.book_new();
-    const headers = ['User ID', type === 'cahra' ? 'Country' : 'CID', 'Remarks / Reason', 'Updated (KST)'];
+    const headers = ['User ID', type === 'cahra' ? 'Country' : 'CID', 'Remarks', 'Updated (KST)'];
     const rows = Array.from(map.entries()).map(([k, v]) => [v.userId || '-', k, v.remarks || '-', v.updated || '-']);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows]), sheetName);
 
