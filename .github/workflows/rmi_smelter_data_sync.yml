@@ -39,12 +39,14 @@ jobs:
           print('✅ rmi_smelter.py 특수 공백 정제 완료')
           "
 
-      - name: 5. RMI 수집 및 Google Drive / Sheets 동기화 실행
+      - name: 5. RMI 수집 및 Google Drive / Sheets / Supabase 동기화 실행
         env:
           PYTHONUNBUFFERED: "1"
-          TARGET_SPREADSHEET_ID: "1u_fOmUwj1AdAif6sBVcWgMuR3vAcxGb6Bz1tY0Bz45Q"          
+          TARGET_SPREADSHEET_ID: "1u_fOmUwj1AdAif6sBVcWgMuR3vAcxGb6Bz1tY0Bz45Q"
           REG_SA_KEY: ${{ secrets.REG_SA_KEY }}
           GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           ALERT_EMAIL_SENDER: ${{ secrets.ALERT_EMAIL_SENDER }}
           ALERT_EMAIL_PASSWORD: ${{ secrets.ALERT_EMAIL_PASSWORD }}
           ALERT_EMAIL_RECEIVER: ${{ secrets.ALERT_EMAIL_RECEIVER }}
