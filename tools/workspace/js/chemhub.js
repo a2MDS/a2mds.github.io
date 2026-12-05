@@ -1,7 +1,9 @@
 /* =========================================================================
-   a2MDS WORKSPACE - SUBSTANCE LOG MODULE (Ultra-Fast In-Memory + On-Demand IP)
+   a2MDS WORKSPACE - SUBSTANCE LOG MODULE (Supabase Hybrid + On-Demand RPC)
    ========================================================================= */
 const URL_SUBSTANCE = 'https://script.google.com/macros/s/AKfycbxiXjBrQd0PzxiTKjbo-xT9816xq31K444psq6jwDxy7Kcd_W8We3rwjRwICb1hLn2O/exec';
+const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
+const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || window.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
 const SUBST_DB_NAME = 'a2MDS_SubstanceLog_DB';
 
 // Master Dataset States
@@ -266,6 +268,60 @@ async function initSubstanceModule() {
   } catch(e) { console.error("initSubstanceModule error:", e); }
 }
 
+async function fetchSupabaseSubstanceLightAll() {
+  const pageSize = 5000;
+  const pageCount = 5; // 최대 25,000건 병렬 조회
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name_imds,name_alt,gadsl_svhc,has_gadsl_detail,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+
+  const requests = Array.from({ length: pageCount }, (_, i) => {
+    const start = i * pageSize;
+    const end = start + pageSize - 1;
+    return fetch(baseUrl, {
+      headers: {
+        'apikey': SUBST_SUPABASE_KEY,
+        'Authorization': `Bearer ${SUBST_SUPABASE_KEY}`,
+        'Range': `${start}-${end}`
+      }
+    }).then(r => {
+      if (!r.ok && r.status !== 416) throw new Error(`Supabase fetch error: ${r.status}`);
+      return r.status === 416 ? [] : r.json();
+    });
+  });
+
+  const chunks = await Promise.all(requests);
+  const flatRows = chunks.flat();
+
+  let latestIso = '';
+  const mappedData = flatRows.map(item => {
+    if (item.updated_at && item.updated_at > latestIso) latestIso = item.updated_at;
+    return [
+      item.cas || '',
+      item.name_imds || '',
+      item.name_alt || '',
+      item.gadsl_svhc || '',
+      item.has_gadsl_detail ? 'Y' : '',
+      item.substance_group || '',
+      item.emerging || '',
+      item.tags || ''
+    ];
+  });
+
+  let kstFormatted = '';
+  if (latestIso) {
+    const d = new Date(latestIso);
+    if (!isNaN(d.getTime())) {
+      const kst = new Date(d.getTime() + 9 * 3600 * 1000);
+      kstFormatted = kst.toISOString().replace('T', ' ').slice(0, 19);
+    }
+  }
+
+  return {
+    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL/SVHC', 'Additional Info', 'Substance Group', 'Emerging', 'Tags'],
+    data: mappedData,
+    lastUpdated: kstFormatted
+  };
+}
+
 async function fetchSubstanceData(authOverride = '', forceReload = true) {
   const key = authOverride || getSubstAuthKey();
   if (!key) return;
@@ -274,22 +330,25 @@ async function fetchSubstanceData(authOverride = '', forceReload = true) {
   if (countBadge) countBadge.textContent = 'Syncing...';
 
   try {
-    const resp = await fetch(URL_SUBSTANCE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: '' })
-    });
-    const res = await resp.json();
+    const [sbRes, gasRes] = await Promise.all([
+      fetchSupabaseSubstanceLightAll(),
+      fetch(URL_SUBSTANCE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: 'skip_substance' })
+      }).then(r => r.json()).catch(() => null)
+    ]);
 
-    if (res?.data?.length) {
-      substRawHeaders = res.headers || [];
-      substanceDataset = res.data || [];
-      substCurrentLastUpdated = res.lastUpdated || '';
-      if (Array.isArray(res.milestones)) {
-        substMilestonesRawData = res.milestones;
+    if (sbRes?.data?.length) {
+      substRawHeaders = sbRes.headers;
+      substanceDataset = sbRes.data;
+      substCurrentLastUpdated = sbRes.lastUpdated || gasRes?.lastUpdated || '';
+
+      if (Array.isArray(gasRes?.milestones)) {
+        substMilestonesRawData = gasRes.milestones;
       }
-      if (Array.isArray(res.industryUpdates)) {
-        substIndustryUpdatesRawData = res.industryUpdates;
+      if (Array.isArray(gasRes?.industryUpdates)) {
+        substIndustryUpdatesRawData = gasRes.industryUpdates;
       }
 
       await saveSubstToDB(substRawHeaders, substanceDataset, substCurrentLastUpdated, substMilestonesRawData, substIndustryUpdatesRawData);
@@ -307,8 +366,8 @@ async function fetchSubstanceData(authOverride = '', forceReload = true) {
       filterSubstTableRows();
       updateSubstTopTags();
     }
-    return res;
-  } catch(err) {
+    return sbRes;
+  } catch (err) {
     console.error("fetchSubstanceData Error:", err);
     if (countBadge) countBadge.textContent = 'Sync Failed';
   }
@@ -745,6 +804,23 @@ window.resetSubstFilters = resetSubstanceFilters;
 // =========================================================================
 // 5. ON-DEMAND SUBSTANCE DETAILS DRAWER
 // =========================================================================
+async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
+  const resp = await fetch(`${SUBST_SUPABASE_URL}/rest/v1/rpc/get_substance_detail`, {
+    method: 'POST',
+    headers: {
+      'apikey': SUBST_SUPABASE_KEY,
+      'Authorization': `Bearer ${SUBST_SUPABASE_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      p_cas: casVal || '',
+      p_name: nameVal || ''
+    })
+  });
+  if (!resp.ok) throw new Error(`RPC error: ${resp.status}`);
+  return await resp.json();
+}
+
 async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
@@ -791,17 +867,7 @@ async function openSubstDetailsDrawer(realIdx) {
 
   if (!detail) {
     try {
-      const resp = await fetch(URL_SUBSTANCE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          auth: getSubstAuthKey(),
-          action: 'get_substance_detail',
-          cas: casVal,
-          nameImds: nameImdsVal
-        })
-      });
-      const res = await resp.json();
+      const res = await fetchSupabaseSubstanceDetailRpc(casVal, nameImdsVal);
       if (res?.status === 'rate_limited') {
         rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       } else if (res?.status === 'success' && res.detail) {
@@ -1306,17 +1372,7 @@ async function openSubstRemarksModal(filteredIdx) {
   let rateLimitMsg = '';
   if (!detail && row.cas) {
     try {
-      const resp = await fetch(URL_SUBSTANCE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          auth: getSubstAuthKey(),
-          action: 'get_substance_detail',
-          cas: row.cas,
-          nameImds: row.name
-        })
-      });
-      const res = await resp.json();
+      const res = await fetchSupabaseSubstanceDetailRpc(row.cas, row.name);
       if (res?.status === 'rate_limited') {
         rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       } else if (res?.status === 'success' && res.detail) {

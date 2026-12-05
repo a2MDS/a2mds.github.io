@@ -1105,7 +1105,7 @@ def sync_to_supabase_smelter_log(headers, smelter_rows_data):
         raise ValueError("SUPABASE_URL or SUPABASE_SECRET_KEY is not configured.")
 
     print("\n   -> 🗄️ Syncing Master Data to Supabase ('smelter_log')...")
-    endpoint = f"{SUPABASE_URL}/rest/v1/smelter_log"
+    endpoint = f"{supabase_url}/rest/v1/ws_smelter_log"
     req_headers = {
         "apikey": SUPABASE_SECRET_KEY,
         "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",

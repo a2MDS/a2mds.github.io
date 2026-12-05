@@ -802,7 +802,7 @@ async function initSmelterModule() {
 }
 
 async function fetchSmelterRowsFromSupabase() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/smelter_log?select=*`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/ws_smelter_log?select=*`, {
     method: 'GET',
     headers: {
       'apikey': SUPABASE_ANON_KEY,
