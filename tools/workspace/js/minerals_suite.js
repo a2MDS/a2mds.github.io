@@ -2097,7 +2097,7 @@ window.MineralsSuite = (function () {
           </div>
           <div class="flex-col gap-3">
             <div class="modal-field" id="wrapNewProjTenant" style="display:none;">
-              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Tenant (Company ID)</label>
+              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Company (Company ID)</label>
               <select id="selNewProjCompanyId" class="page-select" style="width:100%; height:36px; padding:6px 10px;"></select>
             </div>
             <div class="modal-field">
@@ -2792,7 +2792,7 @@ window.MineralsSuite = (function () {
 
           <div style="overflow-y:auto; padding-right:4px; display:flex; flex-direction:column; gap:10px;">
             <div class="modal-field" id="wrapVendorFormTenant" style="display:none;">
-              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Tenant (Company ID)</label>
+              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Company (Company ID)</label>
               <select id="selVendorFormCompanyId" class="page-select" style="width:100%; height:34px; padding:4px 8px;"></select>
             </div>
 
