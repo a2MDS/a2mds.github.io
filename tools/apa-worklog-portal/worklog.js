@@ -1,12 +1,19 @@
 /* =========================================================================
    a2MDS Consulting - APA Collaboration Portal Frontend (worklog.js)
-   Features: RBAC Auth, Monthly Status & Annual-Week Calendar, On-Demand
-             Gemini AI Summary, Word Annex I & Email Copy, Log/Minutes/GC CRUD
+   Backend: 100% Supabase (Auth + PostgREST + RLS + Edge Function)
    ========================================================================= */
 
-const URL_APA_BACKEND = 'https://script.google.com/macros/s/AKfycbwSN633OVqxmy-cdT65Xr8hQEMNiGrN5Ghqn2Lm5JRng96uLnZ7sxzwYFayNyoSk6-w/exec';
+const APA_SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
+const APA_SUPABASE_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
+const APA_AI_FUNCTION_URL = `${APA_SUPABASE_URL}/functions/v1/apa-ai-summarize`;
+
 const CONTRACT_TARGET_HOURS = 50.0;
-const STORAGE_KEYS = { token: 'apa_portal_token', role: 'apa_portal_role', user: 'apa_portal_user' };
+const STORAGE_KEYS = {
+  accessToken: 'apa_sb_access_token',
+  refreshToken: 'apa_sb_refresh_token',
+  role: 'apa_portal_role',
+  user: 'apa_portal_user'
+};
 
 const MONTH_NAMES_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,9 +26,9 @@ const TAB_IDS = {
 
 let apaState = {
   token: '',
+  refreshToken: '',
   role: 'viewer',
   userId: '',
-  sheetUrl: '',
   logs: [],
   minutes: [],
   greencheck: [],
@@ -56,13 +63,16 @@ const AUTO_SYNC_COOLDOWN_MS = 15000;
 const $ = (id) => document.getElementById(id);
 
 // =========================================================================
-// 1. INITIALIZATION, EVENT DELEGATION & AUTHENTICATION
+// 1. INITIALIZATION, EVENT DELEGATION & SUPABASE AUTHENTICATION
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
   bindDelegatedEvents();
-  const savedToken = sessionStorage.getItem(STORAGE_KEYS.token) || '';
+  if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
+
+  const savedToken = sessionStorage.getItem(STORAGE_KEYS.accessToken) || '';
   if (savedToken) {
     apaState.token = savedToken;
+    apaState.refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
     apaState.role = sessionStorage.getItem(STORAGE_KEYS.role) || 'viewer';
     apaState.userId = sessionStorage.getItem(STORAGE_KEYS.user) || '';
     applyRoleUiState();
@@ -79,7 +89,7 @@ function isApaEditingActive() {
   const modalOpen = Array.from(document.querySelectorAll('.modal-overlay')).some(m => m.style.display === 'flex');
   if (modalOpen) return true;
   const active = document.activeElement;
-  return Boolean(active && (active.classList.contains('apa-inline-details') || active.id === 'apaSummaryEditor'));
+  return Boolean(active && (active.classList.contains('apa-inline-details') || active.classList.contains('apa-inline-gc-findings') || active.id === 'apaSummaryEditor'));
 }
 
 function bindDelegatedEvents() {
@@ -198,36 +208,63 @@ function bindDelegatedEvents() {
   }
 }
 
+function resolveLoginEmail(rawInput) {
+  const clean = String(rawInput || '').trim().toLowerCase();
+  if (clean.includes('@')) return clean;
+  if (clean === 'a2mds' || clean === 'jpahn') return 'jpahn@a2mds.com';
+  return `${clean}@a2mds.com`;
+}
+
 async function executeApaLogin() {
-  const userId = ($('apaLoginId')?.value || '').trim();
+  const rawId = ($('apaLoginId')?.value || '').trim();
   const pwInput = $('apaLoginPw');
   const password = pwInput?.value || '';
   const btn = $('btnApaLoginSubmit');
 
-  if (!userId || !password) return showLoginError('Please enter both User ID and Password.');
+  if (!rawId || !password) return showLoginError('Please enter both User ID / Email and Password.');
 
+  const email = resolveLoginEmail(rawId);
   $('apaLoginError').style.display = 'none';
   btn.disabled = true;
   btn.textContent = 'Authenticating...';
 
   try {
-    const res = await callApaApi({ action: 'login', userId, password }, false);
-    if (res?.status === 'success' && res.token) {
-      apaState.token = res.token;
-      apaState.role = res.role || 'viewer';
-      apaState.userId = res.userId || userId;
-      sessionStorage.setItem(STORAGE_KEYS.token, apaState.token);
+    const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ email, password })
+    });
+    const res = await resp.json();
+
+    if (resp.ok && res?.access_token && res?.user) {
+      const apaRole = res.user.app_metadata?.apa_role;
+      if (apaRole !== 'admin' && apaRole !== 'viewer') {
+        showLoginError('Access denied. This account is not authorized for a2MDS x APA Portal.');
+        return;
+      }
+
+      apaState.token = res.access_token;
+      apaState.refreshToken = res.refresh_token || '';
+      apaState.role = apaRole;
+      apaState.userId = rawId.includes('@') ? rawId.split('@')[0] : rawId;
+
+      sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
+      sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
       sessionStorage.setItem(STORAGE_KEYS.role, apaState.role);
       sessionStorage.setItem(STORAGE_KEYS.user, apaState.userId);
+
       pwInput.value = '';
       applyRoleUiState();
       $('apaAuthOverlay').style.display = 'none';
       await syncApaData(true);
     } else {
-      showLoginError(res?.message || 'Invalid credentials.');
+      showLoginError(res?.error_description || res?.msg || 'Invalid credentials.');
     }
   } catch {
-    showLoginError('Connection error. Please verify backend deployment.');
+    showLoginError('Connection error. Please check network status.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Sign In & Sync';
@@ -242,7 +279,7 @@ function showLoginError(msg) {
 function clearSensitiveApaData() {
   Object.values(STORAGE_KEYS).forEach(k => sessionStorage.removeItem(k));
   Object.assign(apaState, {
-    token: '', role: 'viewer', userId: '', sheetUrl: '',
+    token: '', refreshToken: '', role: 'viewer', userId: '',
     logs: [], minutes: [], greencheck: [],
     dropdowns: { logCategories: [], minuteStatuses: [], gcStatuses: [] },
     lastUpdated: '', selectedMonth: '', invoiceConfigCache: null
@@ -285,7 +322,12 @@ async function executeApaLogout() {
   clearSensitiveApaData();
   $('apaAuthOverlay').style.display = 'flex';
   $('apaLoginId')?.focus();
-  if (token) callApaApi({ action: 'logout', token }, false).catch(() => {});
+  if (token) {
+    fetch(`${APA_SUPABASE_URL}/auth/v1/logout`, {
+      method: 'POST',
+      headers: { 'apikey': APA_SUPABASE_KEY, 'Authorization': `Bearer ${token}` }
+    }).catch(() => {});
+  }
 }
 
 function applyRoleUiState() {
@@ -304,30 +346,77 @@ function applyRoleUiState() {
 }
 
 // =========================================================================
-// 2. API HELPER & DATA SYNCHRONIZATION
+// 2. SUPABASE REST HELPER (AUTO TOKEN REFRESH) & DATA SYNCHRONIZATION
 // =========================================================================
-async function callApaApi(payload, requireAuth = true) {
-  if (requireAuth) {
-    if (!apaState.token) { handleUnauthorizedSession(); throw new Error('No active session.'); }
-    payload.token = apaState.token;
-  }
-  const resp = await fetch(URL_APA_BACKEND, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
-  });
-  const data = await resp.json();
-  if (data?.status === 'unauthorized') {
+async function refreshSupabaseSession() {
+  if (!apaState.refreshToken) return false;
+  try {
+    const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: apaState.refreshToken })
+    });
+    if (!resp.ok) return false;
+    const res = await resp.json();
+    if (res?.access_token) {
+      apaState.token = res.access_token;
+      apaState.refreshToken = res.refresh_token || apaState.refreshToken;
+      sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
+      sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+async function sbRestFetch(path, options = {}, retried = false) {
+  if (!apaState.token) {
     handleUnauthorizedSession();
-    throw new Error(data.message || 'Session expired.');
+    throw new Error('No active session.');
   }
-  return data;
+
+  const headers = {
+    'apikey': APA_SUPABASE_KEY,
+    'Authorization': `Bearer ${apaState.token}`,
+    'Content-Type': 'application/json',
+    ...(options.headers || {})
+  };
+
+  const resp = await fetch(`${APA_SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers
+  });
+
+  if (resp.status === 401 && !retried) {
+    const refreshed = await refreshSupabaseSession();
+    if (refreshed) return sbRestFetch(path, options, true);
+    handleUnauthorizedSession();
+    throw new Error('Session expired.');
+  }
+
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => ({}));
+    throw new Error(errBody.message || `Database error (${resp.status})`);
+  }
+
+  if (resp.status === 204) return null;
+  const text = await resp.text();
+  return text ? JSON.parse(text) : null;
 }
 
 function handleUnauthorizedSession() {
   clearSensitiveApaData();
   $('apaAuthOverlay').style.display = 'flex';
   showLoginError('Session expired. Please sign in again.');
+}
+
+function formatNowKstHm() {
+  const now = new Date();
+  const kst = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000));
+  return `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, '0')}-${String(kst.getDate()).padStart(2, '0')} ${String(kst.getHours()).padStart(2, '0')}:${String(kst.getMinutes()).padStart(2, '0')}`;
 }
 
 async function syncApaData(showAlertOnErr = false) {
@@ -338,38 +427,61 @@ async function syncApaData(showAlertOnErr = false) {
   if (syncBadge) syncBadge.textContent = 'Syncing...';
 
   try {
-    const res = await callApaApi({ action: 'fetch_data' }, true);
-    if (res?.status === 'success') {
-      lastApaSyncAtMs = Date.now();
-      apaState.logs = Array.isArray(res.logs) ? res.logs : [];
-      apaState.minutes = Array.isArray(res.minutes) ? res.minutes : [];
-      apaState.greencheck = Array.isArray(res.greencheck) ? res.greencheck : [];
-      apaState.dropdowns = {
-        logCategories: Array.isArray(res.dropdowns?.logCategories) ? res.dropdowns.logCategories : [],
-        minuteStatuses: Array.isArray(res.dropdowns?.minuteStatuses) ? res.dropdowns.minuteStatuses : [],
-        gcStatuses: Array.isArray(res.dropdowns?.gcStatuses) ? res.dropdowns.gcStatuses : []
-      };
-      apaState.lastUpdated = res.lastUpdated || '';
-      apaState.sheetUrl = res.sheetUrl || '';
+    const [logsRows, minRows, gcRows, dropdownRows] = await Promise.all([
+      sbRestFetch('apa_logs?select=id,date,hours,category,detail&order=date.desc,id.desc'),
+      sbRestFetch('apa_minutes?select=id,item,link,details,date,status,sort_order&order=sort_order.asc,created_at.desc'),
+      sbRestFetch('apa_greencheck?select=id,main_menu,sub_menu,section,regulation,findings,delivered,status,feedback_date,sort_order&order=sort_order.asc,created_at.asc'),
+      sbRestFetch('apa_settings?select=value&key=eq.dropdowns').catch(() => [])
+    ]);
 
-      if (res.role && res.role !== apaState.role) {
-        apaState.role = res.role;
-        sessionStorage.setItem(STORAGE_KEYS.role, res.role);
-        applyRoleUiState();
-      }
-      if ($('btnViewSheetData')) $('btnViewSheetData').style.display = apaState.sheetUrl ? 'inline-flex' : 'none';
-      if (syncBadge) syncBadge.textContent = `Last Synced: ${apaState.lastUpdated} KST`;
+    lastApaSyncAtMs = Date.now();
+    apaState.logs = (logsRows || []).map(r => ({
+      id: r.id,
+      date: r.date || '',
+      hours: Number(r.hours) || 0,
+      category: r.category || '',
+      detail: r.detail || ''
+    }));
 
-      populateMonthSelector();
-      populateCategorySelectOptions();
-      populateGreenCheckDatalists();
-      renderMonthlyStatusView();
-      renderApaLogTable();
-      renderApaMinutesTable();
-      renderApaGreenCheckTable();
-    } else if (showAlertOnErr) {
-      alert(res?.message || 'Failed to sync data.');
-    }
+    apaState.minutes = (minRows || []).map(r => ({
+      id: r.id,
+      item: r.item || '',
+      link: r.link || '',
+      details: r.details || '',
+      date: r.status === 'Done' ? (r.date || '') : '',
+      status: r.status || ''
+    }));
+
+    apaState.greencheck = (gcRows || []).map(r => ({
+      id: r.id,
+      mainMenu: r.main_menu || '',
+      subMenu: r.sub_menu || '',
+      section: r.section || '',
+      regulation: r.regulation || '',
+      findings: r.findings || '',
+      delivered: r.delivered || '',
+      status: r.status || '',
+      feedbackDate: r.feedback_date || ''
+    }));
+
+    const ddVal = dropdownRows?.[0]?.value || {};
+    apaState.dropdowns = {
+      logCategories: Array.isArray(ddVal.logCategories) ? ddVal.logCategories : ['Solution', 'Regulation', 'Responsible Minerals', 'Others'],
+      minuteStatuses: Array.isArray(ddVal.minuteStatuses) ? ddVal.minuteStatuses : ['In progress', 'Pending', 'TBD', 'Done', 'Cancelled'],
+      gcStatuses: Array.isArray(ddVal.gcStatuses) ? ddVal.gcStatuses : ['In progress', 'Delivered', 'Planned', 'Implemented', 'By Design', 'Func. Check']
+    };
+
+    apaState.lastUpdated = formatNowKstHm();
+    if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
+    if (syncBadge) syncBadge.textContent = `Last Synced: ${apaState.lastUpdated} KST`;
+
+    populateMonthSelector();
+    populateCategorySelectOptions();
+    populateGreenCheckDatalists();
+    renderMonthlyStatusView();
+    renderApaLogTable();
+    renderApaMinutesTable();
+    renderApaGreenCheckTable();
   } catch (err) {
     if (syncBadge) syncBadge.textContent = 'Sync Failed';
     if (showAlertOnErr) alert(err.message || 'Network error during sync.');
@@ -378,9 +490,7 @@ async function syncApaData(showAlertOnErr = false) {
   }
 }
 
-function openApaSourceSheet() {
-  if (apaState.sheetUrl) window.open(apaState.sheetUrl, '_blank', 'noopener,noreferrer');
-}
+function openApaSourceSheet() {}
 
 function switchApaSubTab(tabKey, btnElem) {
   closeAllApaDropdowns();
@@ -661,7 +771,7 @@ function jumpToLogByCategory(categoryName) {
   switchApaSubTab('log');
 }
 
-async function runApaAiSummarize() {
+async function runApaAiSummarize(retried = false) {
   const ym = apaState.selectedMonth;
   if (!ym || ym.endsWith('-ALL')) return;
   const btn = $('btnAiSummarize');
@@ -670,14 +780,31 @@ async function runApaAiSummarize() {
   btn.innerHTML = '⏳ Summarizing...';
 
   try {
-    const res = await callApaApi({ action: 'ai_summarize', monthKey: ym }, true);
+    const resp = await fetch(APA_AI_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Authorization': `Bearer ${apaState.token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ monthKey: ym })
+    });
+
+    if (resp.status === 401 && !retried) {
+      const ok = await refreshSupabaseSession();
+      if (ok) return runApaAiSummarize(true);
+      handleUnauthorizedSession();
+      return;
+    }
+
+    const res = await resp.json();
     if (res?.status === 'success' && res.summary) {
       if ($('apaSummaryEditor')) $('apaSummaryEditor').value = res.summary;
     } else {
       alert(res?.message || 'AI summarization failed.');
     }
   } catch (err) {
-    alert(err.message || 'Error calling Gemini API.');
+    alert(err.message || 'Error calling Edge Function.');
   } finally {
     btn.disabled = false;
     btn.innerHTML = orig;
@@ -789,7 +916,7 @@ async function copyAnnexForInvoice() {
 let pendingInvoicePayload = null;
 
 function formatEnglishDateTodayKst() {
-  const todayIso = getTodayKst(); // YYYY-MM-DD
+  const todayIso = getTodayKst();
   const [y, m, d] = todayIso.split('-').map(v => parseInt(v, 10));
   return `${MONTH_NAMES_SHORT[m - 1]} ${d}, ${y}`;
 }
@@ -845,14 +972,15 @@ async function openApaInvoiceModal() {
 
   try {
     if (!apaState.invoiceConfigCache) {
-      const res = await callApaApi({ action: 'get_invoice_config' }, true);
-      if (res?.status !== 'success') {
-        alert(res?.message || 'Failed to load invoice configuration.');
+      const rows = await sbRestFetch('apa_settings?select=value&key=eq.invoice_config');
+      const val = rows?.[0]?.value;
+      if (!val || !val.config) {
+        alert('Invoice configuration not found in Supabase (apa_settings).');
         return;
       }
       apaState.invoiceConfigCache = {
-        config: res.config,
-        signatureDataUrl: res.signatureDataUrl || ''
+        config: val.config,
+        signatureDataUrl: val.signatureDataUrl || ''
       };
     }
 
@@ -1000,30 +1128,39 @@ async function submitApaLogForm() {
     return;
   }
 
+  const cleanHours = Math.round(hours * 100) / 100;
   errEl.style.display = 'none';
   btn.disabled = true;
   btn.textContent = 'Saving...';
 
   try {
-    const res = await callApaApi({ action: editId ? 'update_log' : 'add_log', id: editId, date, hours, category, detail }, true);
-    if (res?.status === 'success' && res.record) {
-      if (editId) {
-        const idx = apaState.logs.findIndex(l => l.id === editId);
-        if (idx >= 0) apaState.logs[idx] = res.record;
-      } else {
-        apaState.logs.unshift(res.record);
-      }
-      populateMonthSelector();
-      populateCategorySelectOptions();
-      renderMonthlyStatusView();
-      renderApaLogTable();
-      closeApaLogModal();
+    if (editId) {
+      const updated = await sbRestFetch(`apa_logs?id=eq.${encodeURIComponent(editId)}`, {
+        method: 'PATCH',
+        headers: { 'Prefer': 'return=representation' },
+        body: JSON.stringify({ date, hours: cleanHours, category, detail })
+      });
+      const rec = updated?.[0] || { id: editId, date, hours: cleanHours, category, detail };
+      const idx = apaState.logs.findIndex(l => l.id === editId);
+      if (idx >= 0) apaState.logs[idx] = { ...rec, hours: Number(rec.hours) || cleanHours };
     } else {
-      errEl.textContent = res?.message || 'Failed to save activity log.';
-      errEl.style.display = 'block';
+      // id를 비워 INSERT하면 DB 트리거가 yy_mm_nn 자동 채번 후 반환
+      const inserted = await sbRestFetch('apa_logs', {
+        method: 'POST',
+        headers: { 'Prefer': 'return=representation' },
+        body: JSON.stringify({ id: '', date, hours: cleanHours, category, detail })
+      });
+      const rec = inserted?.[0];
+      if (rec) apaState.logs.unshift({ ...rec, hours: Number(rec.hours) || cleanHours });
     }
+
+    populateMonthSelector();
+    populateCategorySelectOptions();
+    renderMonthlyStatusView();
+    renderApaLogTable();
+    closeApaLogModal();
   } catch (err) {
-    errEl.textContent = err.message || 'Network error while saving.';
+    errEl.textContent = err.message || 'Error while saving.';
     errEl.style.display = 'block';
   } finally {
     btn.disabled = false;
@@ -1039,8 +1176,7 @@ function deleteApaLog(id) {
     message: 'Are you sure you want to delete this activity log entry?',
     targetText: t ? `${t.date} · ${t.category}${t.detail ? ' — ' + t.detail : ''}` : id,
     onConfirm: async () => {
-      const res = await callApaApi({ action: 'delete_log', id }, true);
-      if (res?.status !== 'success') throw new Error(res?.message || 'Failed to delete log.');
+      await sbRestFetch(`apa_logs?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
       apaState.logs = apaState.logs.filter(l => l.id !== id);
       populateMonthSelector();
       populateCategorySelectOptions();
@@ -1191,26 +1327,19 @@ async function saveInlineMinuteDetails(el) {
   el.disabled = true;
 
   try {
-    const res = await callApaApi({
-      action: 'update_minute', id: rec.id, item: rec.item, status: rec.status,
-      date: rec.status === 'Done' ? rec.date : '', details: newDetails, link: rec.link || ''
-    }, true);
-    if (res?.status === 'success' && res.record) {
-      rec.details = res.record.details;
-      el.value = res.record.details;
-      autoResizeInlineTextarea(el);
-      if (badge) badge.textContent = '✓ Saved';
-    } else {
-      el.value = rec.details || '';
-      autoResizeInlineTextarea(el);
-      if (badge) badge.textContent = '';
-      alert(res?.message || 'Failed to update details.');
-    }
+    await sbRestFetch(`apa_minutes?id=eq.${encodeURIComponent(rec.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ details: newDetails })
+    });
+    rec.details = newDetails;
+    el.value = newDetails;
+    autoResizeInlineTextarea(el);
+    if (badge) badge.textContent = '✓ Saved';
   } catch (err) {
     el.value = rec.details || '';
     autoResizeInlineTextarea(el);
     if (badge) badge.textContent = '';
-    alert(err.message || 'Network error while saving details.');
+    alert(err.message || 'Error while saving details.');
   } finally {
     el.disabled = false;
   }
@@ -1272,7 +1401,7 @@ async function submitApaMinuteForm() {
   const editId = $('apaMinuteEditId').value.trim();
   const item = $('apaMinuteItemInput').value.trim();
   const status = $('apaMinuteStatusInput').value.trim();
-  const date = status === 'Done' ? $('apaMinuteDateInput').value.trim() : '';
+  const date = status === 'Done' ? ($('apaMinuteDateInput').value.trim() || getTodayKst()) : '';
   const link = ($('apaMinuteLinkInput')?.value || '').trim();
   const existing = editId ? apaState.minutes.find(m => String(m.id).trim() === editId) : null;
   const errEl = $('apaMinuteModalErr'), btn = $('btnSaveApaMinute');
@@ -1284,25 +1413,29 @@ async function submitApaMinuteForm() {
   btn.textContent = 'Saving...';
 
   try {
-    const res = await callApaApi({
-      action: editId ? 'update_minute' : 'add_minute',
-      id: editId, item, status, date, link, details: existing ? (existing.details || '') : ''
-    }, true);
-    if (res?.status === 'success' && res.record) {
-      if (editId) {
-        const idx = apaState.minutes.findIndex(m => String(m.id).trim() === editId);
-        if (idx >= 0) apaState.minutes[idx] = res.record;
-      } else {
-        apaState.minutes.unshift(res.record);
+    if (editId) {
+      await sbRestFetch(`apa_minutes?id=eq.${encodeURIComponent(editId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ item, status, date, link })
+      });
+      const idx = apaState.minutes.findIndex(m => String(m.id).trim() === editId);
+      if (idx >= 0) {
+        apaState.minutes[idx] = { ...apaState.minutes[idx], item, status, date, link };
       }
-      renderApaMinutesTable();
-      closeApaMinuteModal();
     } else {
-      errEl.textContent = res?.message || 'Failed to save meeting item.';
-      errEl.style.display = 'block';
+      const newId = `MIN-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const record = { id: newId, item, status, date, link, details: existing ? (existing.details || '') : '' };
+      await sbRestFetch('apa_minutes', {
+        method: 'POST',
+        body: JSON.stringify(record)
+      });
+      apaState.minutes.unshift(record);
     }
+
+    renderApaMinutesTable();
+    closeApaMinuteModal();
   } catch (err) {
-    errEl.textContent = err.message || 'Network error while saving.';
+    errEl.textContent = err.message || 'Error while saving.';
     errEl.style.display = 'block';
   } finally {
     btn.disabled = false;
@@ -1339,7 +1472,7 @@ async function executeApaConfirmedDelete() {
     await pendingApaDeleteCallback();
     closeApaDeleteModal();
   } catch (err) {
-    alert(err.message || 'Network error during deletion.');
+    alert(err.message || 'Error during deletion.');
     cBtn.disabled = false;
     cBtn.textContent = 'Delete';
     xBtn.disabled = false;
@@ -1354,8 +1487,7 @@ function deleteApaMinute(id) {
     message: 'Are you sure you want to delete this meeting item?',
     targetText: t ? t.item : id,
     onConfirm: async () => {
-      const res = await callApaApi({ action: 'delete_minute', id }, true);
-      if (res?.status !== 'success') throw new Error(res?.message || 'Failed to delete meeting item.');
+      await sbRestFetch(`apa_minutes?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
       apaState.minutes = apaState.minutes.filter(m => m.id !== id);
       renderApaMinutesTable();
     }
@@ -1484,7 +1616,6 @@ function renderApaGreenCheckTable() {
       : '';
     return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td><td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td><td class="text-center text-sm col-gc-compact">${escapeHtml(g.feedbackDate)}</td>${actionCell}</tr>`;
   }).join('');
-  
 }
 
 function formatGreenCheckFindingsHtml(rawText) {
@@ -1545,21 +1676,15 @@ async function saveInlineGreenCheckFindings(el) {
   el.disabled = true;
 
   try {
-    const res = await callApaApi({
-      action: 'update_greencheck', id: rec.id, mainMenu: rec.mainMenu, subMenu: rec.subMenu,
-      section: rec.section, regulation: rec.regulation, findings: newFindings,
-      delivered: rec.delivered || '', status: rec.status || '', feedbackDate: rec.feedbackDate || ''
-    }, true);
-    if (res?.status === 'success' && res.record) {
-      rec.findings = res.record.findings;
-      restoreGreenCheckDisplayView(el, rec, idx, '✓ Saved');
-    } else {
-      restoreGreenCheckDisplayView(el, rec, idx, '');
-      alert(res?.message || 'Failed to update Findings & Feedback.');
-    }
+    await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(rec.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ findings: newFindings })
+    });
+    rec.findings = newFindings;
+    restoreGreenCheckDisplayView(el, rec, idx, '✓ Saved');
   } catch (err) {
     restoreGreenCheckDisplayView(el, rec, idx, '');
-    alert(err.message || 'Network error while saving Findings & Feedback.');
+    alert(err.message || 'Error while saving Findings & Feedback.');
   }
 }
 
@@ -1631,37 +1756,62 @@ async function submitApaGreenCheckForm() {
   btn.textContent = 'Saving...';
 
   try {
-    const existing = editId ? apaState.greencheck.find(g => String(g.id).trim() === editId) : null;
-    const payload = editId
-      ? {
-          action: 'update_greencheck', id: editId, mainMenu, subMenu, section, regulation,
-          findings: existing ? (existing.findings || '') : '',
-          delivered: $('apaGcDeliveredInput').value.trim(),
-          status: $('apaGcStatusInput').value.trim(),
-          feedbackDate: $('apaGcFeedbackDateInput').value.trim()
-        }
-      : {
-          action: 'add_greencheck', mainMenu, subMenu, section, regulation,
-          findings: '', delivered: getTodayKst(), status: 'In progress', feedbackDate: ''
-        };
+    if (editId) {
+      const delivered = $('apaGcDeliveredInput').value.trim();
+      const status = $('apaGcStatusInput').value.trim();
+      const feedbackDate = $('apaGcFeedbackDateInput').value.trim();
 
-    const res = await callApaApi(payload, true);
-    if (res?.status === 'success' && res.record) {
-      if (editId) {
-        const idx = apaState.greencheck.findIndex(g => String(g.id).trim() === editId);
-        if (idx >= 0) apaState.greencheck[idx] = res.record;
-      } else {
-        apaState.greencheck.push(res.record);
+      await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(editId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          main_menu: mainMenu,
+          sub_menu: subMenu,
+          section,
+          regulation,
+          delivered,
+          status,
+          feedback_date: feedbackDate
+        })
+      });
+
+      const idx = apaState.greencheck.findIndex(g => String(g.id).trim() === editId);
+      if (idx >= 0) {
+        apaState.greencheck[idx] = {
+          ...apaState.greencheck[idx],
+          mainMenu, subMenu, section, regulation, delivered, status, feedbackDate
+        };
       }
-      populateGreenCheckDatalists();
-      renderApaGreenCheckTable();
-      closeApaGreenCheckModal();
     } else {
-      errEl.textContent = res?.message || 'Failed to save GreenCheck item.';
-      errEl.style.display = 'block';
+      const newId = `GC-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const delivered = getTodayKst();
+      const status = 'In progress';
+
+      await sbRestFetch('apa_greencheck', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: newId,
+          main_menu: mainMenu,
+          sub_menu: subMenu,
+          section,
+          regulation,
+          findings: '',
+          delivered,
+          status,
+          feedback_date: ''
+        })
+      });
+
+      apaState.greencheck.push({
+        id: newId, mainMenu, subMenu, section, regulation,
+        findings: '', delivered, status, feedbackDate: ''
+      });
     }
+
+    populateGreenCheckDatalists();
+    renderApaGreenCheckTable();
+    closeApaGreenCheckModal();
   } catch (err) {
-    errEl.textContent = err.message || 'Network error while saving.';
+    errEl.textContent = err.message || 'Error while saving.';
     errEl.style.display = 'block';
   } finally {
     btn.disabled = false;
@@ -1677,8 +1827,7 @@ function deleteApaGreenCheck(id) {
     message: 'Are you sure you want to delete this GreenCheck record?',
     targetText: t ? `${t.mainMenu}${t.subMenu ? ' > ' + t.subMenu : ''}${t.section ? ' (' + t.section + ')' : ''}${t.regulation ? ' [' + t.regulation + ']' : ''}` : id,
     onConfirm: async () => {
-      const res = await callApaApi({ action: 'delete_greencheck', id }, true);
-      if (res?.status !== 'success') throw new Error(res?.message || 'Failed to delete GreenCheck record.');
+      await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
       apaState.greencheck = apaState.greencheck.filter(g => g.id !== id);
       populateGreenCheckDatalists();
       renderApaGreenCheckTable();
