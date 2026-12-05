@@ -304,6 +304,7 @@ function clearSensitiveApaData() {
   closeApaMinuteModal();
   closeApaGreenCheckModal();
   closeApaDeleteModal();
+  closeApaDropdownSettingsModal();
 
   [
     'apaCalendarBody', 'apaCategoryBreakdownList', 'apaLogTableBody',
@@ -2073,6 +2074,129 @@ function triggerApaTabTableRender(tabKey) {
   if (tabKey === 'log') renderApaLogTable();
   else if (tabKey === 'minutes') renderApaMinutesTable();
   else if (tabKey === 'greencheck') renderApaGreenCheckTable();
+}
+
+// =========================================================================
+// 7-B. DROPDOWN OPTIONS SETTINGS MODAL (ADMIN)
+// =========================================================================
+let draftDropdownSettings = null;
+const DD_SETTING_KEYS = ['logCategories', 'minuteStatuses', 'gcStatuses'];
+
+function openApaDropdownSettingsModal() {
+  if (apaState.role !== 'admin') return;
+  $('apaDdSettingsErr').style.display = 'none';
+  draftDropdownSettings = {
+    logCategories: [...(apaState.dropdowns.logCategories || [])],
+    minuteStatuses: [...(apaState.dropdowns.minuteStatuses || [])],
+    gcStatuses: [...(apaState.dropdowns.gcStatuses || [])]
+  };
+  DD_SETTING_KEYS.forEach(k => {
+    if ($(`ddInput_${k}`)) $(`ddInput_${k}`).value = '';
+    renderDropdownSettingsEditor(k);
+  });
+  $('apaDropdownSettingsModal').style.display = 'flex';
+}
+
+function closeApaDropdownSettingsModal() {
+  if ($('apaDropdownSettingsModal')) $('apaDropdownSettingsModal').style.display = 'none';
+  draftDropdownSettings = null;
+}
+
+function renderDropdownSettingsEditor(groupKey) {
+  const container = $(`ddList_${groupKey}`);
+  if (!container || !draftDropdownSettings) return;
+  const items = draftDropdownSettings[groupKey] || [];
+  if (!items.length) {
+    container.innerHTML = '<div class="text-xs text-muted" style="padding:8px; text-align:center;">No items configured.</div>';
+    return;
+  }
+  container.innerHTML = items.map((val, idx) => `
+    <div class="apa-dd-item-row">
+      <span class="apa-dd-item-label" title="${escapeHtmlAttr(val)}">${escapeHtml(val)}</span>
+      <span class="apa-dd-item-btns">
+        <button type="button" class="apa-dd-mini-btn" title="Move Up" ${idx === 0 ? 'disabled' : ''} onclick="moveDropdownSettingItem('${groupKey}', ${idx}, -1)">&uarr;</button>
+        <button type="button" class="apa-dd-mini-btn" title="Move Down" ${idx === items.length - 1 ? 'disabled' : ''} onclick="moveDropdownSettingItem('${groupKey}', ${idx}, 1)">&darr;</button>
+        <button type="button" class="apa-dd-mini-btn del" title="Remove" onclick="removeDropdownSettingItem('${groupKey}', ${idx})">&times;</button>
+      </span>
+    </div>
+  `).join('');
+}
+
+function moveDropdownSettingItem(groupKey, idx, delta) {
+  if (!draftDropdownSettings?.[groupKey]) return;
+  const arr = draftDropdownSettings[groupKey];
+  const targetIdx = idx + delta;
+  if (targetIdx < 0 || targetIdx >= arr.length) return;
+  [arr[idx], arr[targetIdx]] = [arr[targetIdx], arr[idx]];
+  renderDropdownSettingsEditor(groupKey);
+}
+
+function removeDropdownSettingItem(groupKey, idx) {
+  if (!draftDropdownSettings?.[groupKey]) return;
+  draftDropdownSettings[groupKey].splice(idx, 1);
+  renderDropdownSettingsEditor(groupKey);
+}
+
+function addDropdownSettingItem(groupKey) {
+  if (!draftDropdownSettings?.[groupKey]) return;
+  const input = $(`ddInput_${groupKey}`);
+  const errEl = $('apaDdSettingsErr');
+  const val = (input?.value || '').trim();
+  if (!val) return;
+
+  const exists = draftDropdownSettings[groupKey].some(v => v.toLowerCase() === val.toLowerCase());
+  if (exists) {
+    errEl.textContent = `"${val}" already exists in this list.`;
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.style.display = 'none';
+  draftDropdownSettings[groupKey].push(val);
+  if (input) input.value = '';
+  renderDropdownSettingsEditor(groupKey);
+}
+
+async function saveApaDropdownSettings() {
+  if (apaState.role !== 'admin' || !draftDropdownSettings) return;
+  const errEl = $('apaDdSettingsErr');
+  const btn = $('btnSaveApaDdSettings');
+
+  if (DD_SETTING_KEYS.some(k => !draftDropdownSettings[k]?.length)) {
+    errEl.textContent = 'Each dropdown group must contain at least one option.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  errEl.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+
+  const payload = {
+    logCategories: [...draftDropdownSettings.logCategories],
+    minuteStatuses: [...draftDropdownSettings.minuteStatuses],
+    gcStatuses: [...draftDropdownSettings.gcStatuses]
+  };
+
+  try {
+    await sbRestFetch('apa_settings?on_conflict=key', {
+      method: 'POST',
+      headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
+      body: JSON.stringify({ key: 'dropdowns', value: payload })
+    });
+
+    apaState.dropdowns = payload;
+    populateCategorySelectOptions();
+    renderApaMinutesTable();
+    renderApaGreenCheckTable();
+    closeApaDropdownSettingsModal();
+  } catch (err) {
+    errEl.textContent = err.message || 'Error while saving dropdown settings.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Changes';
+  }
 }
 
 // =========================================================================

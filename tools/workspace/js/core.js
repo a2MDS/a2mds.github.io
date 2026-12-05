@@ -445,8 +445,14 @@ function applyUserTabPermissions(user) {
 
   const userBadge = document.getElementById('gnbUserInfoBadge');
   if (userBadge) {
-    const roleTag = user?.role ? ` [${user.role}]` : '';
-    userBadge.textContent = `${user?.name || user?.userId || 'User'} (${user?.company || 'a2MDS'})${roleTag}`;
+    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const displayName = esc(user?.name || user?.userId || 'User');
+    const companyName = esc(user?.company || 'a2MDS');
+    const isAdmin = isWorkspaceAdmin(user);
+    const rolePill = user?.role
+      ? `<span class="gnb-role-pill ${isAdmin ? 'admin' : 'user'}">${isAdmin ? 'Admin' : 'User'}</span>`
+      : '';
+    userBadge.innerHTML = `${displayName} (${companyName})${rolePill}`;
     userBadge.style.display = 'inline-flex';
   }
 

@@ -196,7 +196,27 @@ body {
   color: #64748b; 
   letter-spacing: -0.01em; 
 }
-.btn-gnb-pw { 
+.gnb-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.gnb-role-pill.admin {
+  background: var(--primary-green-light);
+  color: var(--primary-green-hover);
+  border: 1px solid #86efac;
+}
+.gnb-role-pill.user,
+.gnb-role-pill.viewer {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid var(--border-darker);
+}
+.btn-gnb-pw {
   background: #ffffff; 
   border: 1px solid var(--border-darker); 
   font-size: 0.80rem; 
