@@ -1,18 +1,50 @@
 /* =========================================================================
    SMELTER & FACILITY LOG MODULE (High-Performance & Data Integrity Engine)
    ========================================================================= */
-const URL_SMELTER = 'https://script.google.com/macros/s/AKfycbwKKRk2-NKSnSnVfb1cGrMkHGgxx5J5iHognV4AAR1ZGZK9fmp9vTcPW5w69MjgGWQRlw/exec';
 const SMELTER_DB_NAME = 'a2MDS_SmelterLog_DB';
-const SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
+
+function getSmelterSupabase() {
+  return window.supabaseClient || null;
+}
+
+async function getSmelterCompanyContext() {
+  const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
+  let companyId = String(profile?.companyId || profile?.company_id || '').trim();
+  let companyName = String(profile?.company || profile?.companyName || '').trim();
+  let userId = String(profile?.userId || profile?.email || '').trim();
+
+  if (!companyId || !userId) {
+    const sb = getSmelterSupabase();
+    if (sb) {
+      try {
+        const { data } = await sb.auth.getUser();
+        const user = data?.user;
+        if (user) {
+          companyId = companyId || String(user.app_metadata?.company_id || '').trim();
+          companyName = companyName || String(user.app_metadata?.company || user.app_metadata?.company_name || '').trim();
+          userId = userId || String(user.email || '').trim();
+        }
+      } catch (e) {}
+    }
+  }
+  return { companyId, companyName, userId: userId || 'User' };
+}
+
+function formatKstTimestamp(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr);
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  return kst.toISOString().replace('T', ' ').substring(0, 19);
+}
 
 // -------------------------------------------------------------------------
 // Storage Key & State Managers
 // -------------------------------------------------------------------------
 const getUserStorageKey = type => {
   const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
-  const comp = String(profile?.company || profile?.companyName || profile?.userId || '').trim().toLowerCase().replace(/\s+/g, '_');
-  return comp ? `a2mds_smelter_${type}_custom_v5_${comp}` : `a2mds_smelter_${type}_custom_v5_guest`;
+  const comp = String(profile?.companyId || profile?.company_id || profile?.company || profile?.companyName || profile?.userId || '').trim().toLowerCase().replace(/\s+/g, '_');
+  return comp ? `a2mds_smelter_${type}_custom_v6_${comp}` : `a2mds_smelter_${type}_custom_v6_guest`;
 };
 const getUserSocsStorageKey = () => getUserStorageKey('socs');
 const getUserCahraStorageKey = () => getUserStorageKey('cahra');
@@ -75,31 +107,68 @@ const UserConfig = {
       localStorage.setItem(getUserStorageKey(type), JSON.stringify(arr));
     } catch(e) {}
   },
-  async sync(type, action, map, onSyncPost) {
-    this.save(map, type);
-    if (onSyncPost) onSyncPost();
+  async persistMutation(type, op, payload = {}) {
+    const sb = getSmelterSupabase();
+    if (!sb) return;
+    const { companyId, companyName, userId } = await getSmelterCompanyContext();
+    if (!companyId) {
+      console.warn(`Supabase ${type} sync skipped: missing company_id`);
+      return;
+    }
 
-    const key = typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '';
-    if (!key) return;
-    const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
-    const items = Array.from(map.entries()).map(([k, v]) => ({
-      [type === 'cahra' ? 'country' : 'cid']: k,
-      remarks: v.remarks,
-      userId: v.userId || String(profile?.userId || 'User').trim()
-    }));
+    const table = type === 'cahra' ? 'ws_smelter_cahra' : 'ws_smelter_socs';
+    const keyCol = type === 'cahra' ? 'country_name' : 'cid';
+    const nowIso = new Date().toISOString();
 
     try {
-      await fetch(URL_SMELTER, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action, auth: key,
-          company: String(profile?.company || profile?.companyName || '').trim(),
-          userId: String(profile?.userId || 'User').trim(),
-          items
-        })
-      });
-    } catch(e) { console.warn(`Backend ${type} sync error:`, e); }
+      if (op === 'insert' && Array.isArray(payload.rows) && payload.rows.length) {
+        const records = payload.rows.map(r => {
+          const base = {
+            scope: 'company',
+            company_id: companyId,
+            company_name: companyName || null,
+            user_id: r.userId || userId,
+            [keyCol]: r.key,
+            remarks: r.remarks || '-',
+            updated_at: nowIso
+          };
+          if (type === 'cahra') base.type = 'User-defined';
+          return base;
+        });
+        const { error } = await sb.from(table).insert(records);
+        if (error) throw error;
+      } else if (op === 'update' && payload.key) {
+        const { error } = await sb
+          .from(table)
+          .update({
+            remarks: payload.remarks || '-',
+            user_id: payload.userId || userId,
+            company_name: companyName || null,
+            updated_at: nowIso
+          })
+          .eq('scope', 'company')
+          .eq('company_id', companyId)
+          .eq(keyCol, payload.key);
+        if (error) throw error;
+      } else if (op === 'delete' && payload.key) {
+        const { error } = await sb
+          .from(table)
+          .delete()
+          .eq('scope', 'company')
+          .eq('company_id', companyId)
+          .eq(keyCol, payload.key);
+        if (error) throw error;
+      } else if (op === 'clear') {
+        const { error } = await sb
+          .from(table)
+          .delete()
+          .eq('scope', 'company')
+          .eq('company_id', companyId);
+        if (error) throw error;
+      }
+    } catch (e) {
+      console.error(`Supabase ${type} (${op}) error:`, e);
+    }
   },
   exportExcel(map, type, fileNamePrefix, sheetName, extraSheets = []) {
     if (typeof XLSX === 'undefined') return alert('Excel export library is not loaded.');
@@ -155,9 +224,12 @@ function clearCahraCache() {
 
 const loadSavedCahraConfig = () => { UserConfig.load(activeUserDefinedCahraMap, 'cahra'); clearCahraCache(); };
 const saveUserCahraLocally = () => UserConfig.save(activeUserDefinedCahraMap, 'cahra');
-const syncUserCahraToBackend = () => UserConfig.sync('cahra', 'save_user_cahra', activeUserDefinedCahraMap, () => {
-  clearCahraCache(); updateCahraModalUI(); filterSmelterTableRows();
-});
+const refreshCahraLocalState = () => {
+  saveUserCahraLocally();
+  clearCahraCache();
+  updateCahraModalUI();
+  filterSmelterTableRows();
+};
 
 function processCahraCommonData(rows = []) {
   masterEuCahraSet.clear(); masterUsDoddFrankSet.clear();
@@ -273,7 +345,7 @@ function updateCahraModalUI() {
   renderUserCahraModalTable();
 }
 
-function addCahraCountryFromInput() {
+async function addCahraCountryFromInput() {
   const countryInp = document.getElementById('inputNewCahraCountry');
   const remarksInp = document.getElementById('inputNewCahraRemarks');
   const feedback = document.getElementById('userCahraFeedbackMsg');
@@ -282,31 +354,44 @@ function addCahraCountryFromInput() {
 
   if (!rawCountry.trim()) { if (feedback) feedback.textContent = 'Please enter country name.'; return; }
 
-  const uid = String((typeof getStoredUserProfile === 'function' ? getStoredUserProfile()?.userId : null) || 'User').trim();
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const { userId: uid } = await getSmelterCompanyContext();
+  const now = formatKstTimestamp(new Date().toISOString());
 
   if (editingUserCahraCountry) {
     const target = editingUserCahraCountry.toUpperCase();
-    activeUserDefinedCahraMap.set(target, { userId: uid, remarks: inputRemarks || '-', updated: now });
+    const rem = inputRemarks || '-';
+    activeUserDefinedCahraMap.set(target, { userId: uid, remarks: rem, updated: now });
     cancelUserCahraEdit();
-    syncUserCahraToBackend();
+    refreshCahraLocalState();
+    await UserConfig.persistMutation('cahra', 'update', { key: target, remarks: rem, userId: uid });
     if (feedback) { feedback.textContent = `Updated ${target} successfully.`; feedback.style.color = '#16a34a'; }
     return;
   }
 
+  const toInsert = [];
+  const toUpdate = [];
   let count = 0;
+
   rawCountry.split(/[\r\n]+/).forEach(l => {
     if (!l.trim()) return;
     const parts = l.split('\t');
     const c = String(parts[0] || '').trim().toUpperCase();
     if (!c) return;
-    activeUserDefinedCahraMap.set(c, { userId: uid, remarks: parts[1] ? parts[1].trim() : (inputRemarks || '-'), updated: now });
+    const rem = parts[1] ? parts[1].trim() : (inputRemarks || '-');
+    const existed = activeUserDefinedCahraMap.has(c);
+    activeUserDefinedCahraMap.set(c, { userId: uid, remarks: rem, updated: now });
+    if (existed) toUpdate.push({ key: c, remarks: rem, userId: uid });
+    else toInsert.push({ key: c, remarks: rem, userId: uid });
     count++;
   });
 
   if (countryInp) countryInp.value = '';
   if (remarksInp) remarksInp.value = '';
-  syncUserCahraToBackend();
+  refreshCahraLocalState();
+
+  if (toInsert.length) await UserConfig.persistMutation('cahra', 'insert', { rows: toInsert });
+  for (const item of toUpdate) await UserConfig.persistMutation('cahra', 'update', item);
+
   if (feedback) { feedback.textContent = `Added ${count} country record(s).`; feedback.style.color = '#16a34a'; }
 }
 
@@ -338,17 +423,20 @@ function cancelUserCahraEdit() {
   if (cBtn) cBtn.style.display = 'none';
 }
 
-function removeUserCahraCountry(c) {
+async function removeUserCahraCountry(c) {
+  const target = c.toUpperCase();
   if (editingUserCahraCountry === c) cancelUserCahraEdit();
-  activeUserDefinedCahraMap.delete(c.toUpperCase());
-  syncUserCahraToBackend();
+  activeUserDefinedCahraMap.delete(target);
+  refreshCahraLocalState();
+  await UserConfig.persistMutation('cahra', 'delete', { key: target });
 }
 
-function clearAllUserCahraCountries() {
+async function clearAllUserCahraCountries() {
   if (!activeUserDefinedCahraMap.size) return;
   cancelUserCahraEdit();
   activeUserDefinedCahraMap.clear();
-  syncUserCahraToBackend();
+  refreshCahraLocalState();
+  await UserConfig.persistMutation('cahra', 'clear');
   const feedback = document.getElementById('userCahraFeedbackMsg');
   if (feedback) { feedback.textContent = 'All user-defined countries cleared.'; feedback.style.color = '#dc2626'; }
 }
@@ -360,7 +448,10 @@ const saveCahraConfiguration = () => { closeCahraModal(); clearCahraCache(); upd
 // =========================================================================
 const loadSavedUserSocsConfig = () => UserConfig.load(activeUserDefinedSocsMap, 'socs');
 const saveUserSocsLocally = () => UserConfig.save(activeUserDefinedSocsMap, 'socs');
-const syncUserSocsToBackend = () => UserConfig.sync('socs', 'save_user_socs', activeUserDefinedSocsMap, () => updateMergedSocsSet());
+const refreshSocsLocalState = () => {
+  saveUserSocsLocally();
+  updateMergedSocsSet();
+};
 
 function updateMergedSocsSet() {
   const masterIds = socMasterRows.map(r => String(r[0] || '').trim().toUpperCase()).filter(Boolean);
@@ -385,7 +476,7 @@ function updateMergedSocsSet() {
 
   if (smelterAnalysisRawRows.length) {
     const mSet = new Set(masterIds);
-    const mRemarks = new Map(socMasterRows.map(r => [String(r[0] || '').trim().toUpperCase(), String(r[5] || '').trim()]));
+    const mRemarks = new Map(socMasterRows.map(r => [String(r[0] || '').trim().toUpperCase(), String(r[4] || '').trim()]));
     smelterAnalysisRawRows.forEach(r => {
       if (mSet.has(r.smelterId)) {
         r.userSoc = 'Y (Common)'; r.remarks = mRemarks.get(r.smelterId) || '-';
@@ -400,7 +491,7 @@ function updateMergedSocsSet() {
   }
 }
 
-function addUserSocFromInputs() {
+async function addUserSocFromInputs() {
   const cidInp = document.getElementById('inputNewUserSocId');
   const remInp = document.getElementById('inputNewUserSocRemarks');
   const feedback = document.getElementById('userSocFeedbackMsg');
@@ -409,36 +500,48 @@ function addUserSocFromInputs() {
 
   if (!rawCid) { if (feedback) feedback.textContent = 'Please enter or paste at least one CID.'; return; }
 
-  const uid = String((typeof getStoredUserProfile === 'function' ? getStoredUserProfile()?.userId : null) || 'User').trim();
+  const { userId: uid } = await getSmelterCompanyContext();
   const masterIdsSet = new Set(socMasterRows.map(r => String(r[0] || '').trim().toUpperCase()).filter(Boolean));
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+  const now = formatKstTimestamp(new Date().toISOString());
 
   if (editingUserSocCid) {
     const target = editingUserSocCid.toUpperCase();
-    activeUserDefinedSocsMap.set(target, { userId: uid, remarks: inputRemarks || '-', updated: now });
+    const rem = inputRemarks || '-';
+    activeUserDefinedSocsMap.set(target, { userId: uid, remarks: rem, updated: now });
     cancelUserSocEdit();
-    syncUserSocsToBackend();
+    refreshSocsLocalState();
+    await UserConfig.persistMutation('socs', 'update', { key: target, remarks: rem, userId: uid });
     if (feedback) { feedback.textContent = `Updated ${target} successfully.`; feedback.style.color = '#16a34a'; }
     return;
   }
 
+  const toInsert = [];
+  const toUpdate = [];
   let count = 0, skipped = 0;
+
   rawCid.split(/[\r\n]+/).forEach(l => {
     const parts = l.split('\t');
     const cid = String(parts[0] || '').trim().toUpperCase();
     if (!cid) return;
     if (masterIdsSet.has(cid)) { skipped++; }
     else {
-      activeUserDefinedSocsMap.set(cid, { userId: uid, remarks: parts[1] ? parts[1].trim() : (inputRemarks || '-'), updated: now });
+      const rem = parts[1] ? parts[1].trim() : (inputRemarks || '-');
+      const existed = activeUserDefinedSocsMap.has(cid);
+      activeUserDefinedSocsMap.set(cid, { userId: uid, remarks: rem, updated: now });
+      if (existed) toUpdate.push({ key: cid, remarks: rem, userId: uid });
+      else toInsert.push({ key: cid, remarks: rem, userId: uid });
       count++;
     }
   });
 
   if (cidInp) cidInp.value = '';
   if (remInp) remInp.value = '';
-  syncUserSocsToBackend();
+  refreshSocsLocalState();
 
-  let msg = `Saved ${count} CID(s) to User DB.`;
+  if (toInsert.length) await UserConfig.persistMutation('socs', 'insert', { rows: toInsert });
+  for (const item of toUpdate) await UserConfig.persistMutation('socs', 'update', item);
+
+  let msg = `Saved ${count} CID(s) to Cloud DB.`;
   if (skipped > 0) msg += ` (${skipped} already exist in Common list)`;
   if (feedback) { feedback.textContent = msg; feedback.style.color = count > 0 ? '#16a34a' : '#d97706'; }
 }
@@ -475,17 +578,20 @@ function cancelUserSocEdit() {
   if (ind) ind.style.display = 'none';
 }
 
-function removeUserSoc(id) {
+async function removeUserSoc(id) {
+  const target = id.toUpperCase();
   if (editingUserSocCid === id) cancelUserSocEdit();
-  activeUserDefinedSocsMap.delete(id);
-  syncUserSocsToBackend();
+  activeUserDefinedSocsMap.delete(target);
+  refreshSocsLocalState();
+  await UserConfig.persistMutation('socs', 'delete', { key: target });
 }
 
-function clearAllUserSocs() {
+async function clearAllUserSocs() {
   if (!activeUserDefinedSocsMap.size) return;
   cancelUserSocEdit();
   activeUserDefinedSocsMap.clear();
-  syncUserSocsToBackend();
+  refreshSocsLocalState();
+  await UserConfig.persistMutation('socs', 'clear');
   const feedback = document.getElementById('userSocFeedbackMsg');
   if (feedback) { feedback.textContent = 'All user-defined CIDs cleared from Cloud DB.'; feedback.style.color = '#dc2626'; }
 }
@@ -497,12 +603,12 @@ function renderSocsModalTable() {
 
   const headers = [
     { title: 'CID', align: 'center' }, { title: 'Metal', align: 'left' }, { title: 'Name', align: 'left' },
-    { title: 'Country', align: 'left' }, { title: 'Year Identified', align: 'center' }, { title: 'Remarks', align: 'left' }
+    { title: 'Country', align: 'left' }, { title: 'Remarks', align: 'left' }
   ];
   thead.innerHTML = `<tr>${headers.map(h => `<th class="data-table-th text-${h.align}" style="padding:6px 6px; font-size:0.76rem; white-space:nowrap;">${h.title}</th>`).join('')}</tr>`;
 
   if (!socMasterRows.length) {
-    tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state-row text-sm">No Smelters of Concern records registered in Common sheet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state-row text-sm">No Smelters of Concern records registered in Common table.</td></tr>`;
     return;
   }
 
@@ -514,16 +620,15 @@ function renderSocsModalTable() {
       <td class="data-cell text-left text-sm" style="padding:5px 8px;">${r[1] || '-'}</td>
       <td class="data-cell text-left cell-ellipsis text-sm" style="padding:5px 8px;" title="${r[2] || '-'}">${r[2] || '-'}</td>
       <td class="data-cell text-left cell-ellipsis text-sm" style="padding:5px 8px;" title="${r[3] || '-'}">${r[3] || '-'}</td>
-      <td class="data-cell text-center text-sm" style="padding:5px 4px; white-space:nowrap;">${r[4] || '-'}</td>
-      <td class="data-cell text-left cell-remarks text-sm text-danger" style="padding:5px 8px;" title="${r[5] || '-'}">${r[5] || '-'}</td>
+      <td class="data-cell text-left cell-remarks text-sm text-danger" style="padding:5px 8px;" title="${r[4] || '-'}">${r[4] || '-'}</td>
     </tr>`).join('');
 }
 
 const renderUserSocsModalTable = () => UserConfig.renderTable('socsUserTableBody', activeUserDefinedSocsMap, 'editUserSoc', 'removeUserSoc', 'center', true);
 
 const downloadSocsExcel = () => {
-  const masterHeaders = ['CID', 'Metal', 'Name', 'Country', 'Year Identified', 'Remarks'];
-  const masterRows = (socMasterRows || []).map(r => [r[0] || '-', r[1] || '-', r[2] || '-', r[3] || '-', r[4] || '-', r[5] || '-']);
+  const masterHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'];
+  const masterRows = (socMasterRows || []).map(r => [r[0] || '-', r[1] || '-', r[2] || '-', r[3] || '-', r[4] || '-']);
   UserConfig.exportExcel(activeUserDefinedSocsMap, 'socs', 'SoCs_List', 'User-Defined', [{ headers: masterHeaders, rows: masterRows, sheetName: 'Master SoCs' }]);
 };
 
@@ -790,28 +895,25 @@ async function initSmelterModule() {
     renderSmelterViewerTable();
     filterSmelterTableRows();
 
-    const key = typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '';
-    if (key) fetchSmelterData(key, false);
+    fetchSmelterData('', false);
   } else {
     updateCahraModalUI();
     updateMergedSocsSet();
-    const key = typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '';
-    if (key) await fetchSmelterData(key, true);
+    await fetchSmelterData('', true);
   }
   renderSmelterUsefulLinks();
 }
 
 async function fetchSmelterRowsFromSupabase() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/ws_smelter_log?select=*`, {
-    method: 'GET',
-    headers: {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-      'Range': '0-4999'
-    }
-  });
-  if (!res.ok) throw new Error(`Supabase fetch failed: ${res.status}`);
-  const rowsObj = await res.json();
+  const sb = getSmelterSupabase();
+  if (!sb) throw new Error('Supabase client is not initialized.');
+
+  const { data: rowsObj, error } = await sb
+    .from('ws_smelter_log')
+    .select('*')
+    .range(0, 4999);
+
+  if (error) throw error;
   if (!Array.isArray(rowsObj) || !rowsObj.length) return { headers: [], rows: [] };
 
   const headers = Object.keys(rowsObj[0]);
@@ -821,39 +923,72 @@ async function fetchSmelterRowsFromSupabase() {
 
 async function fetchSmelterData(authKey = '', forceReload = false) {
   if (smelterIsFetching) return;
-  const key = authKey || (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '');
-  if (!key) return;
+  const sb = getSmelterSupabase();
+  if (!sb) return;
 
   smelterIsFetching = true;
   loadSavedCahraConfig();
   loadSavedUserSocsConfig();
 
-  const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
-  const currentCompany = String(profile?.company || profile?.companyName || '').trim();
-  const currentUserId = String(profile?.userId || 'User').trim();
+  const { companyId, userId: currentUserId } = await getSmelterCompanyContext();
 
   try {
-    // 1) Supabase(제련소 마스터)와 2) Google Sheets(CAHRA/SoCs)를 동시에 조회
-    const [supaData, gasResp] = await Promise.all([
+    // 4개 테이블 병렬 조회 (모두 Supabase Auth 세션 + RLS 적용)
+    const [supaData, cahraRes, socsRes, histRes] = await Promise.all([
       fetchSmelterRowsFromSupabase(),
-      fetch(URL_SMELTER, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'fetch_data', auth: key, clientLastUpdated: 'skip_smelter', company: currentCompany, userId: currentUserId })
-      }).then(r => r.json()).catch(() => ({}))
+      sb.from('ws_smelter_cahra').select('scope, type, company_id, user_id, country_name, remarks, updated_at'),
+      sb.from('ws_smelter_socs').select('scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
+      sb.from('ws_smelter_summary_history').select('logged_at').order('logged_at', { ascending: false }).limit(1)
     ]);
 
-    if (Array.isArray(gasResp?.cahraCommonRows)) processCahraCommonData(gasResp.cahraCommonRows);
-    if (Array.isArray(gasResp?.userCahraItems)) processUserCahraData(gasResp.userCahraItems);
-    if (Array.isArray(gasResp?.socRows)) processSoCsData(gasResp.socHeaders, gasResp.socRows);
-    if (Array.isArray(gasResp?.userSocItems)) processUserSoCsData(gasResp.userSocItems);
+    if (cahraRes.error) console.warn('ws_smelter_cahra fetch warning:', cahraRes.error);
+    if (socsRes.error) console.warn('ws_smelter_socs fetch warning:', socsRes.error);
+
+    const cahraRows = Array.isArray(cahraRes.data) ? cahraRes.data : [];
+    const cahraCommonRows = cahraRows
+      .filter(r => r.scope === 'common')
+      .map(r => ({ type: r.type, country: r.country_name }));
+
+    const userCahraItems = cahraRows
+      .filter(r => r.scope === 'company' && (!companyId || r.company_id === companyId))
+      .map(r => ({
+        userId: r.user_id || currentUserId,
+        country: r.country_name,
+        updated: formatKstTimestamp(r.updated_at),
+        remarks: r.remarks || '-'
+      }));
+
+    processCahraCommonData(cahraCommonRows);
+    processUserCahraData(userCahraItems);
+
+    const socsRows = Array.isArray(socsRes.data) ? socsRes.data : [];
+    const socCommonHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'];
+    const socCommonRows = socsRows
+      .filter(r => r.scope === 'common')
+      .map(r => [r.cid || '-', r.metal || '-', r.facility_name || '-', r.country || '-', r.remarks || '-']);
+
+    const userSocItems = socsRows
+      .filter(r => r.scope === 'company' && (!companyId || r.company_id === companyId))
+      .map(r => ({
+        userId: r.user_id || currentUserId,
+        cid: r.cid,
+        updated: formatKstTimestamp(r.updated_at),
+        remarks: r.remarks || '-'
+      }));
+
+    processSoCsData(socCommonHeaders, socCommonRows);
+    processUserSoCsData(userSocItems);
+
+    const latestLoggedAt = histRes?.data?.[0]?.logged_at;
+    smelterCurrentLastUpdated = latestLoggedAt
+      ? formatKstTimestamp(latestLoggedAt)
+      : formatKstTimestamp(new Date().toISOString());
 
     if (supaData.rows.length) {
       consolidatedHeaderStore = supaData.headers;
       buildHeaderIndexMap();
       consolidatedDataStore = memoizeAndDeduplicateSmelterRows(supaData.rows);
       window.consolidatedDataStore = consolidatedDataStore;
-      smelterCurrentLastUpdated = gasResp?.lastUpdated || new Date().toISOString().slice(0, 16).replace('T', ' ');
 
       await saveSmelterToDB(
         consolidatedHeaderStore,
@@ -861,14 +996,14 @@ async function fetchSmelterData(authKey = '', forceReload = false) {
         smelterCurrentLastUpdated,
         socMasterHeaders,
         socMasterRows,
-        Array.isArray(gasResp?.cahraCommonRows) ? gasResp.cahraCommonRows : []
+        cahraCommonRows
       );
       renderSmelterViewerTable();
       filterSmelterTableRows();
     }
-    return gasResp;
+    return { status: 'success', lastUpdated: smelterCurrentLastUpdated };
   } catch (e) {
-    console.error("fetchSmelterData error:", e);
+    console.error('fetchSmelterData error:', e);
   } finally {
     smelterIsFetching = false;
   }
@@ -1414,7 +1549,7 @@ function runSmelterAnalysis() {
   });
 
   const masterIdsSet = new Set(socMasterRows.map(r => String(r[0] || '').trim().toUpperCase()).filter(Boolean));
-  const masterRemarksMap = new Map(socMasterRows.map(r => [String(r[0] || '').trim().toUpperCase(), String(r[5] || '').trim()]));
+  const masterRemarksMap = new Map(socMasterRows.map(r => [String(r[0] || '').trim().toUpperCase(), String(r[4] || '').trim()]));
 
   smelterAnalysisRawRows = ids.map(id => {
     let socLabel = masterIdsSet.has(id) ? 'Y (Common)' : (activeUserDefinedSocsMap.has(id) ? 'Y (User)' : '-');
