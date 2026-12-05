@@ -204,6 +204,37 @@
       border-color: var(--border-darker);
       background: #ffffff;
     }
+    .apa-gc-inline-cell {
+      display: inline-block;
+      min-width: 54px;
+      min-height: 22px;
+      padding: 2px 5px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      vertical-align: middle;
+    }
+    body.role-admin .apa-gc-inline-cell {
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    body.role-admin .apa-gc-inline-cell:hover {
+      border-color: var(--border-darker);
+      background: #ffffff;
+    }
+    .apa-gc-inline-control {
+      width: 100%;
+      max-width: 100%;
+      padding: 2px 3px;
+      border: 1px solid var(--primary-green);
+      border-radius: 4px;
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      color: var(--text-main);
+      outline: none;
+      box-sizing: border-box;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+    }
     .apa-feedback-tag {
       color: #0284c7;
     }
@@ -591,25 +622,6 @@
       </div>
     </div>
 
-    <!-- Edit Mode Only Fields (Findings & Feedback is edited inline in table) -->
-    <div id="apaGcEditOnlyFields" style="display:none; margin-top: 12px;">
-      <div class="apa-form-grid mb-3">
-        <div class="modal-field" style="margin-bottom:0;">
-          <label class="text-sm font-semibold text-muted">Delivered</label>
-          <input type="date" id="apaGcDeliveredInput">
-        </div>
-        <div class="modal-field" style="margin-bottom:0;">
-          <label class="text-sm font-semibold text-muted">Status</label>
-          <select id="apaGcStatusInput" class="apa-select"></select>
-        </div>
-      </div>
-
-      <div class="modal-field" style="margin-bottom:0;">
-        <label class="text-sm font-semibold text-muted">Feedback date</label>
-        <input type="date" id="apaGcFeedbackDateInput">
-      </div>
-    </div>
-
     <p id="apaGcModalErr" class="text-danger text-xs" style="display:none; margin-top:8px;"></p>
 
     <div class="modal-footer-row">
@@ -630,7 +642,7 @@
     <div style="padding: 4px 0 6px 0;">
       <p class="text-sm text-main" id="apaDeleteModalMsg" style="line-height: 1.55; margin: 0 0 10px 0;"></p>
       <div id="apaDeleteTargetBox" style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 10px 12px; font-size: 0.84rem; color: #991b1b; word-break: break-word; line-height: 1.45;"></div>
-      <p class="text-xs text-muted" style="margin: 10px 0 0 0;">This action will permanently remove the row from Google Sheets.</p>
+      <p class="text-xs text-muted" style="margin: 10px 0 0 0;">This action will permanently remove the row from the database.</p>
     </div>
 
     <div class="modal-footer-row">
@@ -673,8 +685,7 @@
         <p class="header-desc">Worklog · Hours · Technical Advisory</p>
       </div>
       <div class="flex-start flex-wrap gap-2">
-        <span id="apaLastSyncedBadge" class="last-modified-badge">Last Synced: -</span>
-        <button type="button" class="btn-action-soft admin-only" id="btnViewSheetData" onclick="openApaSourceSheet()" style="display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; font-weight: 600; padding: 6px 11px; border-radius: 5px; color: var(--text-main); background: #ffffff; border: 1px solid var(--border-darker);" title="Open Google Spreadsheet">📊 View Data ↗</button>
+        <button type="button" class="btn-action-soft admin-only" id="btnViewSheetData" onclick="openApaSourceSheet()" style="display: none;" title="Open Google Spreadsheet">📊 View Data ↗</button>
       </div>
     </div>
   </div>
@@ -926,13 +937,13 @@
         <table class="data-table" id="apaGreenCheckTable" style="table-layout: fixed; width: 100%;">
           <colgroup>
             <col style="width: 8%;">
-            <col style="width: 10%;">
-            <col style="width: 10%;">
+            <col style="width: 8%;">
+            <col style="width: 8%;">
             <col style="width: 8%;">
             <col style="width: auto;">
-            <col style="width: 7%;">
-            <col style="width: 7%;">
-            <col style="width: 7%;">
+            <col style="width: 8%;">
+            <col style="width: 8%;">
+            <col style="width: 8%;">
             <col class="admin-only" style="width: 6%;">
           </colgroup>
           <thead>

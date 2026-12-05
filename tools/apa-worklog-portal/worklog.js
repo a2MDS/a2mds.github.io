@@ -191,19 +191,31 @@ function bindDelegatedEvents() {
       }
       if (apaState.role === 'admin') {
         const displayEl = e.target.closest('.apa-gc-findings-display');
-        if (displayEl) activateGreenCheckInlineEditor(displayEl);
+        if (displayEl) return activateGreenCheckInlineEditor(displayEl);
+        const inlineCell = e.target.closest('.apa-gc-inline-cell');
+        if (inlineCell) activateGreenCheckInlineControl(inlineCell);
       }
     });
     gcTbody.addEventListener('input', (e) => {
       if (e.target.classList.contains('apa-inline-gc-findings')) autoResizeInlineTextarea(e.target);
     });
+    gcTbody.addEventListener('change', (e) => {
+      if (e.target.classList.contains('apa-gc-inline-control')) saveInlineGreenCheckControl(e.target);
+    });
     gcTbody.addEventListener('focusout', (e) => {
       if (e.target.classList.contains('apa-inline-gc-findings')) saveInlineGreenCheckFindings(e.target);
+      else if (e.target.classList.contains('apa-gc-inline-control')) saveInlineGreenCheckControl(e.target);
     });
     gcTbody.addEventListener('keydown', (e) => {
-      if (!e.target.classList.contains('apa-inline-gc-findings')) return;
-      if (e.key === 'Escape') { e.preventDefault(); cancelGreenCheckInlineEdit(e.target); return; }
-      handleInlineDetailsKeydown(e, e.target);
+      if (e.target.classList.contains('apa-inline-gc-findings')) {
+        if (e.key === 'Escape') { e.preventDefault(); cancelGreenCheckInlineEdit(e.target); return; }
+        handleInlineDetailsKeydown(e, e.target);
+        return;
+      }
+      if (e.target.classList.contains('apa-gc-inline-control')) {
+        if (e.key === 'Escape') { e.preventDefault(); cancelGreenCheckInlineControl(e.target); }
+        else if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+      }
     });
   }
 }
@@ -304,7 +316,7 @@ function clearSensitiveApaData() {
   Object.entries({
     kpiTotalHours: '0.0 hrs', kpiRemainingHours: '50.0 hrs', kpiEntryCount: '0 items',
     kpiActiveDaysSub: '0 active working days', kpiAvgDailySub: 'Avg 0.0 hrs / active day',
-    apaCatTotalLabel: '0.0 hrs', apaCalMonthBadge: '-', apaLastSyncedBadge: 'Last Synced: -',
+    apaCatTotalLabel: '0.0 hrs', apaCalMonthBadge: '-',
     apaLogCountBadge: '0 records', apaMinutesCountBadge: '0 items', apaGreenCheckCountBadge: '0 items'
   }).forEach(([id, val]) => { if ($(id)) $(id).textContent = val; });
 
@@ -420,8 +432,7 @@ async function syncApaData(showAlertOnErr = false) {
   if (isSyncingApaData) return;
   isSyncingApaData = true;
 
-  const syncBadge = $('apaLastSyncedBadge');
-  if (syncBadge) syncBadge.textContent = 'Syncing...';
+  // syncBadge removed
 
   try {
     const [logsRows, minRows, gcRows, dropdownRows] = await Promise.all([
@@ -470,7 +481,6 @@ async function syncApaData(showAlertOnErr = false) {
 
     apaState.lastUpdated = formatNowKstHm();
     if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
-    if (syncBadge) syncBadge.textContent = `Last Synced: ${apaState.lastUpdated} KST`;
 
     populateMonthSelector();
     populateCategorySelectOptions();
@@ -480,7 +490,6 @@ async function syncApaData(showAlertOnErr = false) {
     renderApaMinutesTable();
     renderApaGreenCheckTable();
   } catch (err) {
-    if (syncBadge) syncBadge.textContent = 'Sync Failed';
     if (showAlertOnErr) alert(err.message || 'Network error during sync.');
   } finally {
     isSyncingApaData = false;
@@ -1608,11 +1617,114 @@ function renderApaGreenCheckTable() {
     const findingsCell = isAdmin
       ? `<td class="text-left text-sm col-gc-findings-edit"><div class="apa-gc-findings-display" data-idx="${rawIdx}" data-id="${escapeHtmlAttr(g.id)}" title="Click to edit">${formatted}</div><span class="apa-inline-save-badge" id="gcSaveBadge_${rawIdx}"></span></td>`
       : `<td class="text-left text-sm"><div class="apa-gc-findings-display">${formatted}</div></td>`;
+    const idAttr = escapeHtmlAttr(g.id);
+    const deliveredCell = isAdmin
+      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="delivered" title="Click to edit">${escapeHtml(g.delivered)}</span></td>`
+      : `<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td>`;
+    const statusCell = isAdmin
+      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell ${stClass}" data-idx="${rawIdx}" data-id="${idAttr}" data-field="status" title="Click to edit">${escapeHtml(st)}</span></td>`
+      : `<td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td>`;
+    const feedbackCell = isAdmin
+      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="feedbackDate" title="Click to edit">${escapeHtml(g.feedbackDate)}</span></td>`
+      : `<td class="text-center text-sm col-gc-compact">${escapeHtml(g.feedbackDate)}</td>`;
     const actionCell = isAdmin
       ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Metadata" data-action="edit-gc" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-gc" data-idx="${rawIdx}">🗑️</button></td>`
       : '';
-    return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td><td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td><td class="text-center text-sm col-gc-compact">${escapeHtml(g.feedbackDate)}</td>${actionCell}</tr>`;
+    return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}${deliveredCell}${statusCell}${feedbackCell}${actionCell}</tr>`;
   }).join('');
+}
+
+const GC_INLINE_DB_COL = {
+  delivered: 'delivered',
+  status: 'status',
+  feedbackDate: 'feedback_date'
+};
+
+function activateGreenCheckInlineControl(cellEl) {
+  if (!cellEl || apaState.role !== 'admin') return;
+  const idx = parseInt(cellEl.getAttribute('data-idx'), 10);
+  const field = cellEl.getAttribute('data-field');
+  const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === cellEl.getAttribute('data-id'));
+  if (!rec || !GC_INLINE_DB_COL[field]) return;
+
+  let ctrl;
+  if (field === 'status') {
+    ctrl = document.createElement('select');
+    ctrl.className = 'apa-gc-inline-control';
+    const options = buildOrderedOptions(apaState.dropdowns.gcStatuses, apaState.greencheck, 'status', rec.status || '');
+    const target = (rec.status || '').trim() || options[0] || '';
+    ctrl.innerHTML = options
+      .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
+      .join('');
+  } else {
+    ctrl = document.createElement('input');
+    ctrl.type = 'date';
+    ctrl.className = 'apa-gc-inline-control';
+    ctrl.value = (rec[field] || '').trim();
+  }
+
+  ctrl.dataset.idx = String(idx);
+  ctrl.dataset.id = rec.id;
+  ctrl.dataset.field = field;
+  cellEl.replaceWith(ctrl);
+  ctrl.focus();
+  if (ctrl.tagName === 'INPUT' && typeof ctrl.showPicker === 'function') {
+    try { ctrl.showPicker(); } catch {}
+  }
+}
+
+function restoreGreenCheckInlineControl(ctrl, rec, idx, field) {
+  if (!ctrl?.parentNode) return;
+  const span = document.createElement('span');
+  const val = (rec[field] || '').trim();
+  const stClass = field === 'status' ? (val.toLowerCase() === 'in progress' ? ' status-in-progress' : ' status-plain') : '';
+  span.className = `apa-gc-inline-cell${stClass}`;
+  span.dataset.idx = String(idx);
+  span.dataset.id = rec.id;
+  span.dataset.field = field;
+  span.title = 'Click to edit';
+  span.textContent = val;
+  ctrl.replaceWith(span);
+}
+
+function cancelGreenCheckInlineControl(ctrl) {
+  if (!ctrl || ctrl.dataset.done === '1') return;
+  ctrl.dataset.done = '1';
+  const idx = parseInt(ctrl.getAttribute('data-idx'), 10);
+  const field = ctrl.getAttribute('data-field');
+  const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === ctrl.getAttribute('data-id'));
+  if (rec && field) restoreGreenCheckInlineControl(ctrl, rec, idx, field);
+}
+
+async function saveInlineGreenCheckControl(ctrl) {
+  if (apaState.role !== 'admin' || !ctrl || ctrl.dataset.done === '1') return;
+  ctrl.dataset.done = '1';
+
+  const idx = parseInt(ctrl.getAttribute('data-idx'), 10);
+  const field = ctrl.getAttribute('data-field');
+  const dbCol = GC_INLINE_DB_COL[field];
+  const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === ctrl.getAttribute('data-id'));
+  if (!rec || !dbCol) return;
+
+  const newVal = ctrl.value.trim();
+  const oldVal = (rec[field] || '').trim();
+  if (newVal === oldVal) {
+    restoreGreenCheckInlineControl(ctrl, rec, idx, field);
+    return;
+  }
+
+  ctrl.disabled = true;
+  try {
+    await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(rec.id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ [dbCol]: newVal })
+    });
+    rec[field] = newVal;
+    renderApaGreenCheckTable();
+  } catch (err) {
+    restoreGreenCheckInlineControl(ctrl, rec, idx, field);
+    alert(err.message || 'Error while saving.');
+  }
 }
 
 function formatGreenCheckFindingsHtml(rawText) {
@@ -1720,18 +1832,6 @@ function openApaGreenCheckModal(editId = '', recObj = null) {
   $('apaGcSubMenuInput').value = rec ? (rec.subMenu || '') : '';
   $('apaGcSectionInput').value = rec ? (rec.section || '') : '';
   $('apaGcRegulationInput').value = rec ? (rec.regulation || '') : '';
-
-  if (rec) {
-    $('apaGcDeliveredInput').value = rec.delivered || '';
-    $('apaGcFeedbackDateInput').value = rec.feedbackDate || '';
-    const sel = $('apaGcStatusInput');
-    const options = buildOrderedOptions(apaState.dropdowns.gcStatuses, apaState.greencheck, 'status', rec.status || '');
-    const target = (rec.status || '').trim() || options[0] || '';
-    sel.innerHTML = options
-      .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
-      .join('');
-  }
-  $('apaGcEditOnlyFields').style.display = rec ? 'block' : 'none';
   $('apaGreenCheckModal').style.display = 'flex';
 }
 
@@ -1754,20 +1854,13 @@ async function submitApaGreenCheckForm() {
 
   try {
     if (editId) {
-      const delivered = $('apaGcDeliveredInput').value.trim();
-      const status = $('apaGcStatusInput').value.trim();
-      const feedbackDate = $('apaGcFeedbackDateInput').value.trim();
-
       await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(editId)}`, {
         method: 'PATCH',
         body: JSON.stringify({
           main_menu: mainMenu,
           sub_menu: subMenu,
           section,
-          regulation,
-          delivered,
-          status,
-          feedback_date: feedbackDate
+          regulation
         })
       });
 
@@ -1775,7 +1868,7 @@ async function submitApaGreenCheckForm() {
       if (idx >= 0) {
         apaState.greencheck[idx] = {
           ...apaState.greencheck[idx],
-          mainMenu, subMenu, section, regulation, delivered, status, feedbackDate
+          mainMenu, subMenu, section, regulation
         };
       }
     } else {
