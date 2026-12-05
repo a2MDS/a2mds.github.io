@@ -20,7 +20,8 @@ const TAB_META = {
   finance: { pfx: 'fin', filterRowId: 'finTableFilterRow', badgeId: 'finBadgeCount' },
   accounts: { pfx: 'acc', filterRowId: 'accTableFilterRow', badgeId: 'accountsBadgeCount' },
   contacts: { pfx: 'con', filterRowId: 'conTableFilterRow', badgeId: 'conBadgeCount' },
-  job: { pfx: 'job', filterRowId: 'jobTableFilterRow', badgeId: 'jobBadgeCount' }
+  job: { pfx: 'job', filterRowId: 'jobTableFilterRow', badgeId: 'jobBadgeCount' },
+  wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount' }
 };
 
 let cockpitState = {
@@ -30,23 +31,26 @@ let cockpitState = {
   accounts: [],
   contacts: [],
   jobPostings: [],
+  wsUsers: [],
   currentGroup: 'strategy',
   currentFinSub: 'dashboard',
   currentCrmSub: 'contacts',
   dashboardYear: String(new Date().getFullYear()),
   isLoaded: false,
-  textFilters: { finance: {}, accounts: {}, contacts: {}, job: {} },
+  textFilters: { finance: {}, accounts: {}, contacts: {}, job: {}, wsUsers: {} },
   multiFilters: {
     finance: { type: new Set(), category: new Set(), client: new Set(), transaction: new Set(), taxType: new Set() },
     accounts: { site: new Set(), companyId: new Set(), rootOrgUnit: new Set() },
     contacts: { imds: new Set(), regRm: new Set(), inquiry: new Set(), supplyChain: new Set(), koreca: new Set(), mdsk: new Set() },
-    job: { source: new Set(), status: new Set(), outreachStatus: new Set() }
+    job: { source: new Set(), status: new Set(), outreachStatus: new Set() },
+    wsUsers: { companyId: new Set(), status: new Set(), role: new Set() }
   },
   pagination: {
     finance: { page: 1, pageSize: 50 },
     accounts: { page: 1, pageSize: 50 },
     contacts: { page: 1, pageSize: 50 },
-    job: { page: 1, pageSize: 50 }
+    job: { page: 1, pageSize: 50 },
+    wsUsers: { page: 1, pageSize: 50 }
   },
   taxPeriod: '',
   taxInputs: { ...DEFAULT_TAX_INPUTS }
@@ -125,6 +129,7 @@ function initCockpitModule(forceReload = false) {
 
   if (!cockpitState.isLoaded || forceReload) {
     renderCockpitBase(container);
+    loadWsUsersData();
     loadCockpitData();
   }
 }
@@ -138,6 +143,7 @@ function renderCockpitBase(container) {
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_financeGroup" onclick="switchCockpitGroup('financeGroup')">💰 Finance &amp; Tax</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_crmGroup" onclick="switchCockpitGroup('crmGroup')">🤝 CRM &amp; Outreach</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_accounts" onclick="switchCockpitGroup('accounts')">🔑 Accounts</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_wsUsers" onclick="switchCockpitGroup('wsUsers')">👥 WS Users</button>
       </div>
       <div class="flex-start gap-1" style="padding-right: 4px;">
         <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" class="btn-action-soft" style="display: inline-flex; align-items: center; gap: 5px; text-decoration: none; font-size: 0.76rem; font-weight: 600; padding: 4px 10px; border-radius: 6px; color: var(--text-main); background: #ffffff; border: 1px solid var(--border-darker);" data-tooltip="Open Google Calendar">
@@ -484,6 +490,56 @@ function renderCockpitBase(container) {
         ${buildPaginationBar('accounts')}
       </div>
     </div>
+
+    <!-- GROUP 5: WS Users (Supabase Auth & ws_profiles 관리) -->
+    <div id="cockpitGroup_wsUsers" class="smelter-sub-pane" style="display: none;">
+      <div class="viewer-box">
+        <div class="viewer-header">
+          <div class="viewer-title">Workspace Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
+          <div class="viewer-actions flex-start gap-2">
+            <button type="button" class="btn-act" onclick="loadWsUsersData()">🔄 Refresh</button>
+            <button type="button" class="btn-act" onclick="resetCockpitFilters('wsUsers')">🧹 Clear Filters</button>
+            <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
+          </div>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="cockpitWsUsersTable" style="table-layout: fixed; width: 100%; font-size: 0.77rem;">
+            <thead>
+              <tr>
+                <th class="data-table-th" style="width: 3.5%;">No.</th>
+                <th class="data-table-th" style="width: 13.5%;">Email (User ID)</th>
+                <th class="data-table-th" style="width: 8%;">Name</th>
+                <th class="data-table-th" style="width: 9.5%;">Company</th>
+                <th class="data-table-th" style="width: 6.5%;">Company ID</th>
+                <th class="data-table-th" style="width: 11%;">Allowed Tabs</th>
+                <th class="data-table-th" style="width: 5.5%;">Status</th>
+                <th class="data-table-th" style="width: 5%;">Role</th>
+                <th class="data-table-th" style="width: 11%;">Last Logged In</th>
+                <th class="data-table-th" style="width: 7.5%;">Expires At</th>
+                <th class="data-table-th" style="width: auto;">Remarks</th>
+                <th class="data-table-th" style="width: 6.5%;">Actions</th>
+              </tr>
+              <tr id="wsuTableFilterRow">
+                <th class="filter-th"></th>
+                ${buildTextFilterTh('wsUsers', 'email', 'Email...')}
+                ${buildTextFilterTh('wsUsers', 'name', 'Name...')}
+                ${buildTextFilterTh('wsUsers', 'companyName', 'Company...')}
+                ${buildMsFilterTh('wsUsers', 'companyId')}
+                ${buildTextFilterTh('wsUsers', 'allowedTabsText', 'Tabs...')}
+                ${buildMsFilterTh('wsUsers', 'status')}
+                ${buildMsFilterTh('wsUsers', 'role')}
+                <th class="filter-th"></th>
+                ${buildTextFilterTh('wsUsers', 'expiresAt', 'YYYY-MM-DD')}
+                ${buildTextFilterTh('wsUsers', 'remarks', 'Remarks...')}
+                <th class="filter-th"></th>
+              </tr>
+            </thead>
+            <tbody id="cockpitWsUsersTableBody"></tbody>
+          </table>
+        </div>
+        ${buildPaginationBar('wsUsers')}
+      </div>
+    </div>
   `;
 }
 
@@ -557,7 +613,7 @@ async function loadCockpitData() {
 // =========================================================================
 function switchCockpitGroup(group) {
   cockpitState.currentGroup = group;
-  ['strategy', 'financeGroup', 'crmGroup', 'accounts'].forEach(g => {
+  ['strategy', 'financeGroup', 'crmGroup', 'accounts', 'wsUsers'].forEach(g => {
     const btn = document.getElementById(`btnCockpitGroup_${g}`);
     const pane = document.getElementById(`cockpitGroup_${g}`);
     if (btn && pane) {
@@ -570,6 +626,10 @@ function switchCockpitGroup(group) {
   if (group === 'financeGroup') switchFinanceSubView(cockpitState.currentFinSub || 'dashboard');
   if (group === 'crmGroup') switchCrmSubView(cockpitState.currentCrmSub || 'contacts');
   if (group === 'accounts') renderAccountsTable();
+  if (group === 'wsUsers') {
+    if (!cockpitState.wsUsers.length) loadWsUsersData();
+    else renderWsUsersTable();
+  }
 }
 
 function switchFinanceSubView(sub) {
@@ -711,6 +771,7 @@ function triggerCockpitTableRender(tab) {
   else if (tab === 'accounts') renderAccountsTable();
   else if (tab === 'contacts') renderContactsTable();
   else if (tab === 'job') renderJobPostingsTable();
+  else if (tab === 'wsUsers') renderWsUsersTable();
 }
 
 function onCockpitTextFilter(tab, col, val) {
@@ -739,6 +800,7 @@ function goToCockpitPage(tab, page) {
   else if (tab === 'accounts') renderAccountsTable();
   else if (tab === 'contacts') renderContactsTable();
   else if (tab === 'job') renderJobPostingsTable();
+  else if (tab === 'wsUsers') renderWsUsersTable();
 }
 
 function changeCockpitPageSize(tab, newSize) {
@@ -1512,6 +1574,406 @@ document.addEventListener('click', e => {
   }
 });
 
+// =========================================================================
+// 10. WS USERS MANAGEMENT (Supabase ws_profiles + admin-users Edge Function)
+// =========================================================================
+const WS_AVAILABLE_TABS = [
+  { key: 'all', label: 'All (전체 허용)' },
+  { key: 'chemhub', label: 'ChemHub' },
+  { key: 'imds', label: 'IMDS' },
+  { key: 'smelter', label: 'Smelter' },
+  { key: 'minerals', label: 'Minerals' }
+];
+
+let editingWsUserId = null;
+let resettingWsUserId = null;
+
+async function callAdminUsersFunction(payload) {
+  if (!window.supabaseClient) throw new Error('Supabase client not initialized.');
+  const { data: sessionData } = await window.supabaseClient.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) throw new Error('Active session token not found.');
+
+  const resp = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`,
+      'apikey': SUPABASE_ANON_KEY
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const res = await resp.json();
+  if (!resp.ok || !res.success) {
+    throw new Error(res.error || `Edge Function error (${resp.status})`);
+  }
+  return res;
+}
+
+async function loadWsUsersData() {
+  if (!window.supabaseClient) return;
+  try {
+    const { data, error } = await window.supabaseClient
+      .from('ws_profiles')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (error) throw error;
+
+    cockpitState.wsUsers = (data || []).map(u => {
+      const tabsArr = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : [];
+      const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ');
+      return {
+        userId: u.user_id,
+        email: u.email || '',
+        firstName: u.first_name || '',
+        lastName: u.last_name || '',
+        name: fullName,
+        companyName: u.company_name || '',
+        companyId: u.company_id || '',
+        allowedTabs: tabsArr,
+        allowedTabsText: tabsArr.join(', '),
+        status: u.status || 'Active',
+        failedAttempts: Number(u.failed_attempts) || 0,
+        role: u.role || 'User',
+        lastLoginAt: u.last_login_at ? formatKstTimestampDetailed(u.last_login_at) : '',
+        expiresAt: u.expires_at || '',
+        remarks: u.remarks || ''
+      };
+    });
+
+    Object.keys(cockpitState.multiFilters.wsUsers).forEach(k => populateCockpitDropdown('wsUsers', k));
+    renderWsUsersTable();
+  } catch (err) {
+    console.error('Failed to load WS Users:', err);
+  }
+}
+
+function renderWsUsersTable() {
+  const tbody = document.getElementById('cockpitWsUsersTableBody');
+  if (!tbody) return;
+
+  const f = cockpitState.textFilters.wsUsers;
+  const mf = cockpitState.multiFilters.wsUsers;
+
+  const filtered = cockpitState.wsUsers.filter(row => {
+    if (f.email && !row.email.toLowerCase().includes(f.email.toLowerCase())) return false;
+    if (f.name && !row.name.toLowerCase().includes(f.name.toLowerCase())) return false;
+    if (f.companyName && !row.companyName.toLowerCase().includes(f.companyName.toLowerCase())) return false;
+    if (!checkCockpitMultiMatch(row.companyId, mf.companyId)) return false;
+    if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText.toLowerCase())) return false;
+    if (!checkCockpitMultiMatch(row.status, mf.status)) return false;
+    if (!checkCockpitMultiMatch(row.role, mf.role)) return false;
+    if (f.expiresAt && !row.expiresAt.includes(f.expiresAt)) return false;
+    if (f.remarks && !row.remarks.toLowerCase().includes(f.remarks.toLowerCase())) return false;
+    return true;
+  });
+
+  const { pagedRows, startIdx } = paginateAndSync('wsUsers', filtered);
+  if (!pagedRows.length) {
+    tbody.innerHTML = '<tr><td colspan="12" class="empty-state-row text-sm">No workspace users found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = pagedRows.map((r, idx) => {
+    const isLocked = r.status === 'Locked';
+    const statusColor = isLocked ? '#dc2626' : (r.status === 'Active' ? 'var(--primary-green)' : '#94a3b8');
+    const statusLabel = (isLocked || r.failedAttempts > 0) ? `${r.status} (${r.failedAttempts})` : r.status;
+    const roleColor = r.role === 'Admin' ? '#0284c7' : 'var(--text-body)';
+    return `
+      <tr>
+        <td class="data-cell cell-center text-muted font-normal text-sm">${startIdx + idx + 1}</td>
+        <td class="data-cell cell-left cell-ellipsis font-normal text-main" title="${escapeCockpitHtml(r.email)}">${escapeCockpitHtml(r.email)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.name)}">${escapeCockpitHtml(r.name)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.companyName)}">${escapeCockpitHtml(r.companyName)}</td>
+        <td class="data-cell cell-center font-mono font-normal">${escapeCockpitHtml(r.companyId)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-normal text-muted" title="${escapeCockpitHtml(r.allowedTabsText)}">${escapeCockpitHtml(r.allowedTabsText)}</td>
+        <td class="data-cell cell-center font-normal" style="color: ${statusColor};">${escapeCockpitHtml(statusLabel)}</td>
+        <td class="data-cell cell-center font-normal" style="color: ${roleColor};">${escapeCockpitHtml(r.role)}</td>
+        <td class="data-cell cell-center font-mono font-normal text-muted text-xs">${escapeCockpitHtml(r.lastLoginAt)}</td>
+        <td class="data-cell cell-center font-mono font-normal text-muted">${escapeCockpitHtml(r.expiresAt)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.remarks)}">${escapeCockpitHtml(r.remarks)}</td>
+        <td class="data-cell cell-center font-normal">
+          <div class="flex-center gap-1">
+            <button type="button" class="btn-row-action btn-edit" onclick="openWsUserFormModal('${r.userId}')" title="Edit User">📝</button>
+            <button type="button" class="btn-row-action text-info" onclick="openWsUserResetPwModal('${r.userId}')" title="Reset Password">🔑</button>
+            <button type="button" class="btn-row-action btn-del" onclick="deleteWsUser('${r.userId}')" title="Delete User">🗑️</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function openWsUserFormModal(userId = null) {
+  editingWsUserId = userId;
+  const target = userId ? cockpitState.wsUsers.find(u => u.userId === userId) : null;
+
+  let modal = document.getElementById('modalCockpitWsUserForm');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalCockpitWsUserForm';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width: 540px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text" id="lblWsUserModalTitle">Create Workspace User</h3>
+          <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">&times;</button>
+        </div>
+
+        <div style="overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 10px;">
+          <div class="flex-start gap-2">
+            <div class="modal-field" style="flex: 6;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Email (User ID) *</label>
+              <input type="email" id="inpWsuEmail" class="auth-input-field" placeholder="user@company.com">
+            </div>
+            <div class="modal-field" id="wrapWsuPassword" style="flex: 4;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Initial Password *</label>
+              <input type="text" id="inpWsuPassword" class="auth-input-field" placeholder="Min 6 chars">
+            </div>
+          </div>
+
+          <div class="flex-start gap-2">
+            <div class="modal-field" style="flex: 1;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">First Name</label>
+              <input type="text" id="inpWsuFirstName" class="auth-input-field">
+            </div>
+            <div class="modal-field" style="flex: 1;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Last Name</label>
+              <input type="text" id="inpWsuLastName" class="auth-input-field">
+            </div>
+          </div>
+
+          <div class="flex-start gap-2">
+            <div class="modal-field" style="flex: 6;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Company Name *</label>
+              <input type="text" id="inpWsuCompanyName" class="auth-input-field" placeholder="e.g. Hanon Systems">
+            </div>
+            <div class="modal-field" style="flex: 4;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Company ID (Tenant) *</label>
+              <input type="text" id="inpWsuCompanyId" list="dlWsuCompanyIds" class="auth-input-field" placeholder="e.g. WS2603">
+              <datalist id="dlWsuCompanyIds"></datalist>
+            </div>
+          </div>
+
+          <div class="flex-start gap-2">
+            <div class="modal-field" style="flex: 1;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Role</label>
+              <select id="selWsuRole" class="page-select" style="width: 100%; height: 34px;">
+                <option value="User">User</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div class="modal-field" style="flex: 1;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Status</label>
+              <select id="selWsuStatus" class="page-select" style="width: 100%; height: 34px;">
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+                <option value="Locked">Locked</option>
+              </select>
+            </div>
+            <div class="modal-field" style="flex: 1;">
+              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Expires At</label>
+              <input type="date" id="inpWsuExpiresAt" class="auth-input-field">
+            </div>
+          </div>
+
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted mb-1" style="display: block;">Allowed Tabs (Workspace Only)</label>
+            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap" style="background: var(--bg-slate); border: 1px solid var(--border-gray); border-radius: 6px; padding: 8px 10px;"></div>
+          </div>
+
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted mb-1" style="display: block;">Remarks</label>
+            <input type="text" id="inpWsuRemarks" class="auth-input-field">
+          </div>
+
+          <p id="lblWsuFormError" style="display: none; color: #dc2626; font-size: 0.78rem; margin: 0;"></p>
+        </div>
+
+        <div class="modal-footer-row" style="padding-top: 12px;">
+          <button type="button" class="btn-act" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">Cancel</button>
+          <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuForm" onclick="submitWsUserFormModal()">Save User</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  // 기존 Company ID 자동완성 목록 갱신
+  const dl = document.getElementById('dlWsuCompanyIds');
+  if (dl) {
+    const existingIds = Array.from(new Set(cockpitState.wsUsers.map(u => u.companyId).filter(Boolean))).sort();
+    dl.innerHTML = existingIds.map(id => `<option value="${escapeCockpitHtml(id)}">`).join('');
+  }
+
+  document.getElementById('lblWsUserModalTitle').textContent = target ? `Edit User: ${target.email}` : 'Create Workspace User';
+  document.getElementById('lblWsuFormError').style.display = 'none';
+
+  const inpEmail = document.getElementById('inpWsuEmail');
+  const wrapPw = document.getElementById('wrapWsuPassword');
+  inpEmail.value = target ? target.email : '';
+  inpEmail.readOnly = Boolean(target);
+  inpEmail.style.background = target ? '#f1f5f9' : '#fff';
+  wrapPw.style.display = target ? 'none' : 'block';
+  document.getElementById('inpWsuPassword').value = '';
+
+  document.getElementById('inpWsuFirstName').value = target ? target.firstName : '';
+  document.getElementById('inpWsuLastName').value = target ? target.lastName : '';
+  document.getElementById('inpWsuCompanyName').value = target ? target.companyName : '';
+  document.getElementById('inpWsuCompanyId').value = target ? target.companyId : '';
+  document.getElementById('selWsuRole').value = target ? target.role : 'User';
+  document.getElementById('selWsuStatus').value = target ? target.status : 'Active';
+  document.getElementById('inpWsuExpiresAt').value = target ? target.expiresAt : '';
+  document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
+
+  const selectedTabs = new Set((target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals']).map(t => t.toLowerCase()));
+  const tabsContainer = document.getElementById('wrapWsuAllowedTabs');
+  tabsContainer.innerHTML = WS_AVAILABLE_TABS.map(t => `
+    <label class="flex-start gap-1 text-sm" style="cursor: pointer; margin-right: 8px;">
+      <input type="checkbox" class="chk-wsu-tab" value="${t.key}" ${selectedTabs.has(t.key) ? 'checked' : ''}>
+      <span>${t.label}</span>
+    </label>
+  `).join('');
+
+  modal.style.display = 'flex';
+}
+
+async function submitWsUserFormModal() {
+  const errEl = document.getElementById('lblWsuFormError');
+  const btn = document.getElementById('btnSubmitWsuForm');
+  const showErr = msg => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  };
+
+  const email = document.getElementById('inpWsuEmail').value.trim().toLowerCase();
+  const password = document.getElementById('inpWsuPassword').value.trim();
+  const first_name = document.getElementById('inpWsuFirstName').value.trim();
+  const last_name = document.getElementById('inpWsuLastName').value.trim();
+  const company_name = document.getElementById('inpWsuCompanyName').value.trim();
+  const company_id = document.getElementById('inpWsuCompanyId').value.trim();
+  const role = document.getElementById('selWsuRole').value;
+  const status = document.getElementById('selWsuStatus').value;
+  const expires_at = document.getElementById('inpWsuExpiresAt').value || null;
+  const remarks = document.getElementById('inpWsuRemarks').value.trim();
+  const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
+
+  if (!email || !company_name || !company_id) {
+    showErr('Email, Company Name, and Company ID are required.');
+    return;
+  }
+  if (!editingWsUserId && password.length < 6) {
+    showErr('Initial password must be at least 6 characters.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  if (errEl) errEl.style.display = 'none';
+
+  try {
+    if (editingWsUserId) {
+      await callAdminUsersFunction({
+        action: 'update_user',
+        user_id: editingWsUserId,
+        first_name, last_name, company_name, company_id,
+        allowed_tabs, status, role, expires_at, remarks
+      });
+    } else {
+      await callAdminUsersFunction({
+        action: 'create_user',
+        email, password, first_name, last_name, company_name, company_id,
+        allowed_tabs, status, role, expires_at, remarks
+      });
+    }
+
+    document.getElementById('modalCockpitWsUserForm').style.display = 'none';
+    await loadWsUsersData();
+  } catch (err) {
+    showErr(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save User';
+  }
+}
+
+function openWsUserResetPwModal(userId) {
+  const target = cockpitState.wsUsers.find(u => u.userId === userId);
+  if (!target) return;
+  resettingWsUserId = userId;
+
+  let modal = document.getElementById('modalCockpitWsUserResetPw');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalCockpitWsUserResetPw';
+    modal.className = 'modal-overlay';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width: 400px;">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text" id="lblWsuResetPwTitle">Reset Password</h3>
+          <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">&times;</button>
+        </div>
+        <div class="modal-field">
+          <label class="text-sm font-medium text-muted mb-1" style="display: block;">New Password (Min 6 chars)</label>
+          <input type="text" id="inpWsuNewPw" class="auth-input-field" placeholder="Enter new password">
+        </div>
+        <p id="lblWsuResetPwErr" style="display: none; color: #dc2626; font-size: 0.78rem; margin: 6px 0 0;"></p>
+        <div class="modal-footer-row" style="padding-top: 12px;">
+          <button type="button" class="btn-act" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">Cancel</button>
+          <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuResetPw" onclick="submitWsUserResetPw()">Update Password</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  document.getElementById('lblWsuResetPwTitle').textContent = `Reset PW: ${target.email}`;
+  document.getElementById('inpWsuNewPw').value = '';
+  document.getElementById('lblWsuResetPwErr').style.display = 'none';
+  modal.style.display = 'flex';
+}
+
+async function submitWsUserResetPw() {
+  if (!resettingWsUserId) return;
+  const newPw = document.getElementById('inpWsuNewPw').value.trim();
+  const errEl = document.getElementById('lblWsuResetPwErr');
+  const btn = document.getElementById('btnSubmitWsuResetPw');
+
+  if (newPw.length < 6) {
+    if (errEl) { errEl.textContent = 'Password must be at least 6 characters.'; errEl.style.display = 'block'; }
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Updating...';
+  try {
+    await callAdminUsersFunction({
+      action: 'reset_password',
+      user_id: resettingWsUserId,
+      new_password: newPw
+    });
+    document.getElementById('modalCockpitWsUserResetPw').style.display = 'none';
+  } catch (err) {
+    if (errEl) { errEl.textContent = err.message; errEl.style.display = 'block'; }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Update Password';
+  }
+}
+
+async function deleteWsUser(userId) {
+  const target = cockpitState.wsUsers.find(u => u.userId === userId);
+  if (!target) return;
+  if (!confirm(`Delete workspace user [${target.email}] permanently?`)) return;
+
+  try {
+    await callAdminUsersFunction({ action: 'delete_user', user_id: userId });
+    await loadWsUsersData();
+  } catch (err) {
+    alert(`Delete failed: ${err.message}`);
+  }
+}
+
 // 전역 노출
 Object.assign(window, {
   initCockpitModule, loadCockpitData,
@@ -1520,5 +1982,7 @@ Object.assign(window, {
   onTaxPeriodChange, onTaxInputChange, onTaxRateChange, resetTaxInputsToDefault,
   toggleCockpitDropdown, selectAllCockpitDropdown, toggleCockpitDropdownItemElement,
   onCockpitTextFilter, resetCockpitFilters, goToCockpitPage, changeCockpitPageSize,
-  copyContactEmail, filterJobSummaryGroup
+  copyContactEmail, filterJobSummaryGroup,
+  loadWsUsersData, openWsUserFormModal, submitWsUserFormModal,
+  openWsUserResetPwModal, submitWsUserResetPw, deleteWsUser
 });

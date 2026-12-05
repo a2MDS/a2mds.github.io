@@ -74,10 +74,7 @@ window.MineralsParser = (function () {
     // 5. 제련소 3단계 적합성 평가
     const verification = evaluateSmelterConformance(extractedCids, smelterMasterDb);
 
-    // 6. 원본 엑셀 Base64 인코딩
-    const fileBase64 = arrayBufferToBase64(arrayBuffer);
-
-    // 7. 요약(summary) 및 백업(backup) 데이터 구조화
+    // 6. 요약(summary) 및 백업(backup) 데이터 구조화 (원본 File 바이너리는 Storage 직접 업로드)
     const summary = {
       companyNameTemplate: declParsed.companyName || file.name.replace(/\.[^/.]+$/, '').replace(/[_ -]?(cmrt|emrt|amrt).*/i, ''),
       templateVersion: templateInfo.version || expectedScope,
@@ -100,7 +97,7 @@ window.MineralsParser = (function () {
     return {
       summary: summary,
       fullBackup: fullBackup,
-      fileBase64: fileBase64
+      rawFile: file
     };
   }
 
@@ -376,6 +373,16 @@ window.MineralsParser = (function () {
   // ==========================================
   // 4. DATA AGGREGATION & MASTER JOIN ENGINE (O(1) Map Hash Join)
   // ==========================================
+  function normalizeCidArray(rawCids) {
+    if (Array.isArray(rawCids)) {
+      return rawCids.map(c => String(c || '').trim()).filter(Boolean);
+    }
+    if (typeof rawCids === 'string' && rawCids.trim()) {
+      return rawCids.split(',').map(c => c.trim()).filter(Boolean);
+    }
+    return [];
+  }
+
   function aggregateAllSmelters(submissions, activeProjectId, masterDb) {
     const slots = (submissions || []).filter(s => s['Project ID'] === activeProjectId && s['Status'] === 'Submitted');
     const masterMap = buildMasterDbMap(masterDb);
@@ -395,7 +402,7 @@ window.MineralsParser = (function () {
 
     slots.forEach(slot => {
       const supplierLabel = slot['Company Name (Master)'] || slot['Company Name (Template)'] || 'Unknown';
-      const cids = (slot['Reported CIDs'] || '').split(',').map(c => c.trim()).filter(Boolean);
+      const cids = normalizeCidArray(slot['Reported CIDs']);
 
       cids.forEach(cid => {
         const match = masterMap.get(cid.toUpperCase());
@@ -456,7 +463,7 @@ window.MineralsParser = (function () {
 
     slots.forEach(slot => {
       const supplierLabel = slot['Company Name (Master)'] || slot['Company Name (Template)'] || 'Unknown';
-      const cids = (slot['Reported CIDs'] || '').split(',').map(c => c.trim()).filter(Boolean);
+      const cids = normalizeCidArray(slot['Reported CIDs']);
 
       cids.forEach(cid => {
         const uKey = cid.toUpperCase();
@@ -1049,7 +1056,7 @@ window.MineralsParser = (function () {
 
     const slotSmeltersMap = {};
     (submissions || []).filter(s => s['Project ID'] === projectId).forEach(s => {
-      const cids = (s['Reported CIDs'] || '').split(',').map(c => c.trim()).filter(Boolean);
+      const cids = normalizeCidArray(s['Reported CIDs']);
       slotSmeltersMap[s['Slot ID']] = mapModalSmelterRows(cids, masterDb);
     });
 

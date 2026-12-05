@@ -1,6 +1,9 @@
 /* =========================================================================
-   GLOBAL CONFIGURATION & USER AUTHENTICATION (Central Auth & Single Session)
+   GLOBAL CONFIGURATION & USER AUTHENTICATION (Supabase Auth + Legacy GAS Bridge)
    ========================================================================= */
+window.SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
+window.SUPABASE_ANON_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
+
 const URL_CENTRAL_AUTH = 'https://script.google.com/macros/s/AKfycbyYrUpZ7XyjsNiLzctU-f2jzEKaDPcfbaR4GBScNmHKQdZU7C_p1dD5c88B-ATdpep_/exec';
 const AUTH_TOKEN_KEY = 'a2mds_unified_auth_key';
 const USER_PROFILE_KEY = 'a2mds_user_profile';
@@ -8,7 +11,10 @@ const SESSION_ID_KEY = 'a2mds_session_id';
 const DATA_SOURCES_KEY = 'a2mds_data_sources';
 const PALETTE = ['#16a34a', '#0284c7', '#ea580c', '#dc2626', '#7c3aed', '#059669', '#d97706', '#2563eb', '#db2777', '#4b5563', '#0d9488', '#e11d48'];
 
-let sessionValidationTimer = null;
+const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+window.supabaseClient = supabaseClient;
 
 // =========================================================================
 // GLOBAL CORE UTILITIES (전역 공통 유틸리티 일원화)
@@ -128,21 +134,21 @@ window.copyTextToClipboard = copyTextToClipboard;
 window.copyFormattedTableToClipboard = copyFormattedTableToClipboard;
 
 // =========================================================================
-// AUTHENTICATION STORE & SESSION MONITOR
+// AUTHENTICATION STORE & SUPABASE PROFILE RESOLVER
 // =========================================================================
 const AuthStore = {
-  get: k => { try { return sessionStorage.getItem(k) || ''; } catch(e) { return ''; } },
-  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch(e) {} },
-  getJSON: k => { try { const r = sessionStorage.getItem(k); return r ? JSON.parse(r) : null; } catch(e) { return null; } },
+  get: k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} },
+  getJSON: k => { try { const r = sessionStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } },
   clear: () => {
     [AUTH_TOKEN_KEY, USER_PROFILE_KEY, SESSION_ID_KEY, DATA_SOURCES_KEY, 'a2mds_auth_key', 'a2mds_auth_token'].forEach(k => {
-      try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch(e) {}
+      try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch (e) {}
     });
     try {
       Object.keys(localStorage).forEach(k => {
         if (k.startsWith('a2mds_minerals_cache_')) localStorage.removeItem(k);
       });
-    } catch(e) {}
+    } catch (e) {}
   }
 };
 
@@ -155,6 +161,66 @@ const setStoredUserProfile = p => AuthStore.set(USER_PROFILE_KEY, JSON.stringify
 const getStoredDataSources = () => AuthStore.getJSON(DATA_SOURCES_KEY) || [];
 const setStoredDataSources = list => AuthStore.set(DATA_SOURCES_KEY, JSON.stringify(Array.isArray(list) ? list : []));
 const clearStoredAuthKey = () => AuthStore.clear();
+
+function buildWorkspaceProfileFromSupabaseUser(sbUser) {
+  if (!sbUser) {
+    return { valid: false, message: 'Invalid user session.' };
+  }
+
+  const appMeta = sbUser.app_metadata || {};
+  const userMeta = sbUser.user_metadata || {};
+  const wsRole = String(appMeta.ws_role || '').toLowerCase().trim();
+
+  if (wsRole !== 'admin' && wsRole !== 'user') {
+    return {
+      valid: false,
+      message: 'Access denied: No Workspace permissions assigned to this account.'
+    };
+  }
+
+  const wsStatus = String(appMeta.ws_status || 'Active').trim();
+  if (wsStatus.toLowerCase() === 'locked') {
+    return {
+      valid: false,
+      message: 'Account locked due to multiple failed login attempts. Please contact administrator.'
+    };
+  }
+  if (wsStatus.toLowerCase() !== 'active') {
+    return {
+      valid: false,
+      message: 'Your account is inactive. Please contact administrator.'
+    };
+  }
+
+  const expiresAt = String(appMeta.ws_expires_at || '').trim();
+  if (expiresAt) {
+    const todayKst = getKstDateOnly();
+    if (expiresAt < todayKst) {
+      return {
+        valid: false,
+        message: `Your subscription period expired on ${expiresAt}. Please renew your access.`
+      };
+    }
+  }
+
+  const firstName = String(userMeta.first_name || '').trim();
+  const lastName = String(userMeta.last_name || '').trim();
+  const fullName = [firstName, lastName].filter(Boolean).join(' ') || (sbUser.email || '').split('@')[0] || 'User';
+
+  return {
+    valid: true,
+    profile: {
+      userId: sbUser.email || '',
+      supabaseUid: sbUser.id,
+      email: sbUser.email || '',
+      name: fullName,
+      company: String(appMeta.company_name || 'a2MDS Consulting').trim(),
+      companyId: String(appMeta.company_id || '').trim(),
+      role: wsRole === 'admin' ? 'Admin' : 'User',
+      allowedTabs: Array.isArray(appMeta.allowed_tabs) ? appMeta.allowed_tabs : []
+    }
+  };
+}
 
 function getNormalizedAllowedTabs(user) {
   if (!user) return [];
@@ -178,55 +244,80 @@ function canAccessTab(tabKey, userObj = null) {
   const user = userObj || getStoredUserProfile();
   if (!user) return false;
 
-  // 1. Admin(대표님 단독)은 전체 7개 탭 모두 접근 가능
   if (isWorkspaceAdmin(user)) return true;
-
-  // 2. 일반 User는 Admin 전용 3개 페이지 원천 차단 (Allowed Tabs에 'all'이 있어도 무시)
   if (ADMIN_ONLY_TABS.includes(key)) return false;
 
-  // 3. 일반 User 허용 구역(ChemHub, Application, Smelter, Minerals)은 지정된 탭 또는 'all'만 허용
   const allowed = getNormalizedAllowedTabs(user);
   return allowed.includes('all') || allowed.includes(key);
 }
 
-function startSessionValidationMonitor(userId, sessionId) {
-  if (sessionValidationTimer) clearInterval(sessionValidationTimer);
-  if (!userId || !sessionId) return;
+// =========================================================================
+// LEGACY GAS BRIDGE (미이관 탭용 백그라운드 토큰 동기화 & 오버레이 보호)
+// =========================================================================
+window.__wsAuthenticated = false;
+let authOverlayGuardObserver = null;
 
-  sessionValidationTimer = setInterval(async () => {
+function enableAuthOverlayGuard() {
+  window.__wsAuthenticated = true;
+  const lockEl = document.getElementById('authLockOverlay');
+  if (!lockEl) return;
+  lockEl.style.display = 'none';
+
+  if (authOverlayGuardObserver) authOverlayGuardObserver.disconnect();
+  authOverlayGuardObserver = new MutationObserver(() => {
+    if (window.__wsAuthenticated && lockEl.style.display !== 'none') {
+      lockEl.style.display = 'none';
+    }
+  });
+  authOverlayGuardObserver.observe(lockEl, { attributes: true, attributeFilter: ['style'] });
+}
+
+async function bridgeLegacyGasAuth(email, password, retryCount = 1) {
+  if (!email || !password) return false;
+  for (let attempt = 0; attempt <= retryCount; attempt++) {
     try {
       const resp = await fetch(URL_CENTRAL_AUTH, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'validate_session', userId, sessionId })
+        body: JSON.stringify({ action: 'authenticate', userId: email, password, forceLogin: true })
       });
       const res = await resp.json();
-
-      if (res?.status === 'subscription_expired') {
-        clearInterval(sessionValidationTimer);
-        alert(res?.message || 'Your subscription period has expired. Please renew your access.');
-        executeLogout();
-      } else if (res?.status === 'account_locked' || res?.status === 'account_disabled') {
-        clearInterval(sessionValidationTimer);
-        alert(res?.message || 'Your account is no longer active. Please contact administrator.');
-        executeLogout();
-      } else if (res?.status === 'session_expired' || res?.status === 'invalid_session' || res?.status === 'user_not_found') {
-        clearInterval(sessionValidationTimer);
-        alert(res?.message || 'Another login was detected on this account. Your session has been terminated.');
-        executeLogout();
-      } else if (res?.status === 'valid' && Array.isArray(res.dataSources)) {
-        setStoredDataSources(res.dataSources);
+      if (res?.status === 'success' && res.token) {
+        setStoredAuthKey(res.token);
+        if (res.sessionId) setStoredSessionId(res.sessionId);
+        setStoredDataSources(Array.isArray(res.dataSources) ? res.dataSources : []);
         const activeTab = document.querySelector('.gnb-tab-btn.active')?.getAttribute('data-tab') || '';
         renderGnbDbDropdown(activeTab);
+        return true;
       }
-    } catch(e) {
-      console.warn("Session ping warning:", e);
+    } catch (e) {
+      console.warn(`Legacy GAS bridge attempt ${attempt + 1} warning:`, e);
     }
-  }, 60000);
+    if (attempt < retryCount) {
+      await new Promise(r => setTimeout(r, 800));
+    }
+  }
+  return false;
+}
+
+async function recordSupabaseLastLogin(userId) {
+  if (!supabaseClient || !userId) return;
+  try {
+    await supabaseClient
+      .from('ws_profiles')
+      .update({ last_login_at: new Date().toISOString(), failed_attempts: 0 })
+      .eq('user_id', userId);
+  } catch (e) {
+    console.warn('Last login update warning:', e);
+  }
 }
 
 async function executeLogout() {
-  if (sessionValidationTimer) clearInterval(sessionValidationTimer);
+  window.__wsAuthenticated = false;
+  if (authOverlayGuardObserver) {
+    authOverlayGuardObserver.disconnect();
+    authOverlayGuardObserver = null;
+  }
 
   const user = getStoredUserProfile();
   const sessionId = getStoredSessionId();
@@ -239,8 +330,16 @@ async function executeLogout() {
         body: JSON.stringify({ action: 'logout', userId: user.userId, sessionId }),
         keepalive: true
       });
-    } catch(e) {
-      console.warn("Logout session clear warning:", e);
+    } catch (e) {
+      console.warn('Legacy logout warning:', e);
+    }
+  }
+
+  if (supabaseClient) {
+    try {
+      await supabaseClient.auth.signOut();
+    } catch (e) {
+      console.warn('Supabase signOut warning:', e);
     }
   }
 
@@ -251,72 +350,72 @@ async function executeLogout() {
   window.location.reload();
 }
 
-async function executeAuth(forceLogin = false) {
+async function executeAuth() {
   const idInput = document.getElementById('authUserIdInput');
   const pwInput = document.getElementById('authPasswordInput');
-  const userId = idInput ? idInput.value.trim() : '';
+  const email = idInput ? idInput.value.trim().toLowerCase() : '';
   const password = pwInput ? pwInput.value.trim() : '';
   const errBox = document.getElementById('authErrorMsg');
 
-  if (!userId || !password) {
-    if (errBox) { errBox.textContent = 'Please enter both User ID and Password.'; errBox.style.display = 'block'; }
+  if (!email || !password) {
+    if (errBox) { errBox.textContent = 'Please enter both Email and Password.'; errBox.style.display = 'block'; }
+    return;
+  }
+
+  if (!supabaseClient) {
+    if (errBox) { errBox.textContent = 'Authentication client failed to initialize. Please refresh.'; errBox.style.display = 'block'; }
     return;
   }
 
   const btn = document.getElementById('authBtnSubmit');
-  btn.textContent = forceLogin ? 'Terminating other session...' : 'Authenticating...';
+  btn.textContent = 'Authenticating...';
   btn.disabled = true;
   if (errBox) { errBox.style.display = 'none'; errBox.innerHTML = ''; }
-  document.getElementById('authBtnForceLogin')?.remove();
 
   try {
-    const resp = await fetch(URL_CENTRAL_AUTH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'authenticate', userId, password, forceLogin })
-    });
-    const res = await resp.json();
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
-    if (res?.status === 'success' && res.user) {
-      const apiToken = res.token || '';
-      if (!apiToken) {
-        if (errBox) { errBox.textContent = 'Token issuance failed from Central Auth.'; errBox.style.display = 'block'; }
-        return;
+    if (error || !data?.user) {
+      let errMsg = error?.message || 'Incorrect Email or Password.';
+      try {
+        const { data: failRes } = await supabaseClient.rpc('handle_ws_login_failure', { p_email: email });
+        if (failRes?.tracked) {
+          if (failRes.status === 'Locked') {
+            errMsg = 'Account locked due to 5 failed login attempts. Please contact administrator.';
+          } else if (typeof failRes.remaining === 'number' && failRes.remaining > 0) {
+            errMsg = `Incorrect Email or Password. (${failRes.remaining} attempt(s) remaining before lock)`;
+          }
+        }
+      } catch (rpcErr) {
+        console.warn('Login failure tracker warning:', rpcErr);
       }
-      setStoredAuthKey(apiToken);
-      setStoredUserProfile(res.user);
-      if (res.sessionId) setStoredSessionId(res.sessionId);
-      setStoredDataSources(Array.isArray(res.dataSources) ? res.dataSources : []);
 
-      const lockOverlay = document.getElementById('authLockOverlay');
-      if (lockOverlay) lockOverlay.style.display = 'none';
-      applyUserTabPermissions(res.user);
-      synchronizeAuthorizedData(apiToken, res.user, true);
-
-      if (res.sessionId) startSessionValidationMonitor(res.user.userId, res.sessionId);
-    } else if (res?.status === 'already_logged_in') {
-      if (errBox) {
-        errBox.innerHTML = '⚠️ <strong>User Already Logged In</strong><br>This account is currently active on another device.';
-        errBox.style.display = 'block';
-      }
-      const card = document.querySelector('.auth-card');
-      if (card && !document.getElementById('authBtnForceLogin')) {
-        const forceBtn = document.createElement('button');
-        forceBtn.type = 'button';
-        forceBtn.id = 'authBtnForceLogin';
-        forceBtn.className = 'auth-btn';
-        forceBtn.style.backgroundColor = 'var(--danger-red)';
-        forceBtn.style.marginTop = '8px';
-        forceBtn.textContent = 'Force Login & Disconnect Other Session';
-        forceBtn.onclick = () => executeAuth(true);
-        card.appendChild(forceBtn);
-      }
-    } else {
-      if (errBox) { errBox.textContent = res?.message || 'Incorrect ID or Password.'; errBox.style.display = 'block'; }
+      if (errBox) { errBox.textContent = errMsg; errBox.style.display = 'block'; }
       if (pwInput) pwInput.value = '';
+      return;
     }
-  } catch(e) {
-    if (errBox) { errBox.textContent = 'Authentication server connection error. Please retry.'; errBox.style.display = 'block'; }
+
+    const check = buildWorkspaceProfileFromSupabaseUser(data.user);
+    if (!check.valid) {
+      await supabaseClient.auth.signOut();
+      if (errBox) { errBox.textContent = check.message; errBox.style.display = 'block'; }
+      if (pwInput) pwInput.value = '';
+      return;
+    }
+
+    const profile = check.profile;
+    setStoredUserProfile(profile);
+    enableAuthOverlayGuard();
+    recordSupabaseLastLogin(data.user.id);
+
+    // 1. 미이관 탭용 GAS 토큰 선 확보 후 화면 권한 및 첫 탭 렌더링
+    await bridgeLegacyGasAuth(email, password, 1);
+    applyUserTabPermissions(profile);
+    await initializeAuthorizedModules(profile);
+    synchronizeAuthorizedData(getStoredAuthKey(), profile, true);
+  } catch (e) {
+    console.error('Auth error:', e);
+    if (errBox) { errBox.textContent = 'Authentication connection error. Please retry.'; errBox.style.display = 'block'; }
   } finally {
     btn.textContent = 'Unlock & Synchronize';
     btn.disabled = false;
@@ -324,7 +423,7 @@ async function executeAuth(forceLogin = false) {
 }
 
 // =========================================================================
-// USER PASSWORD CHANGE HANDLERS
+// USER PASSWORD CHANGE HANDLERS (Supabase Auth)
 // =========================================================================
 function openPasswordModal() {
   const modal = document.getElementById('passwordModal');
@@ -351,7 +450,6 @@ function closePasswordModal() {
 
 async function executePasswordChange() {
   const user = getStoredUserProfile();
-  const sessionId = getStoredSessionId();
   const curPwInput = document.getElementById('inputCurrentPassword');
   const newPwInput = document.getElementById('inputNewPassword');
   const confPwInput = document.getElementById('inputConfirmPassword');
@@ -366,7 +464,7 @@ async function executePasswordChange() {
     if (errBox) { errBox.textContent = msg; errBox.style.display = 'block'; }
   };
 
-  if (!user?.userId) {
+  if (!user?.email || !supabaseClient) {
     showError('Session invalid. Please refresh the page.');
     return;
   }
@@ -398,28 +496,48 @@ async function executePasswordChange() {
   if (errBox) errBox.style.display = 'none';
 
   try {
-    const resp = await fetch(URL_CENTRAL_AUTH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'change_password',
-        userId: user.userId,
-        currentPassword,
-        newPassword,
-        sessionId
-      })
+    // 1. 현재 비밀번호 재검증
+    const { error: verifyErr } = await supabaseClient.auth.signInWithPassword({
+      email: user.email,
+      password: currentPassword
     });
-    const res = await resp.json();
 
-    if (res?.status === 'success') {
-      alert(res.message || 'Password successfully updated. Please log in again.');
-      closePasswordModal();
-      executeLogout();
-    } else {
-      showError(res?.message || 'Failed to update password. Please check your current password.');
+    if (verifyErr) {
+      showError('Current password is incorrect.');
       if (curPwInput) curPwInput.value = '';
+      return;
     }
-  } catch(e) {
+
+    // 2. Supabase Auth 비밀번호 변경
+    const { error: updErr } = await supabaseClient.auth.updateUser({
+      password: newPassword
+    });
+
+    if (updErr) {
+      showError(updErr.message || 'Failed to update password.');
+      return;
+    }
+
+    // 3. 미이관 GAS 시트 비밀번호 동기화 (Best-effort)
+    const sessionId = getStoredSessionId();
+    if (sessionId) {
+      fetch(URL_CENTRAL_AUTH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'change_password',
+          userId: user.email,
+          currentPassword,
+          newPassword,
+          sessionId
+        })
+      }).catch(() => {});
+    }
+
+    alert('Password successfully updated. Please log in again.');
+    closePasswordModal();
+    executeLogout();
+  } catch (e) {
     showError('Connection error while updating password. Please try again.');
   } finally {
     if (submitBtn) {
@@ -519,10 +637,19 @@ function toggleGnbDbDropdown(e) {
   menu.classList.toggle('show');
 }
 
+async function initializeAuthorizedModules(profile) {
+  const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
+  if (canAccessTab('chemhub', profile)) {
+    modules.push('initGadslModule');
+  }
+  if (isWorkspaceAdmin(profile)) {
+    modules.push('initAssetsModule', 'initCockpitModule', 'initComplianceModule');
+  }
+  await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
+}
+
 function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
   const token = apiToken || getStoredAuthKey();
-  if (!token) return;
-
   const user = typeof userOrTabs === 'object' && !Array.isArray(userOrTabs) ? userOrTabs : { allowedTabs: userOrTabs };
 
   const syncMap = [
@@ -536,11 +663,12 @@ function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
 
   syncMap.forEach(m => {
     if (canAccessTab(m.key, user) && typeof window[m.fn] === 'function') {
+      if (!m.noToken && !token) return;
       try {
         if (forceAll || !m.checkLoaded || !m.checkLoaded()) {
           m.noToken ? window[m.fn]() : window[m.fn](token);
         }
-      } catch(e) {
+      } catch (e) {
         console.warn(`Sync error on ${m.key}:`, e);
       }
     }
@@ -551,7 +679,6 @@ function switchView(tabKey) {
   const normalizedKey = (tabKey || '').toLowerCase().trim();
   if (!canAccessTab(normalizedKey)) return;
 
-  // 1. 모든 메인 탭 버튼 및 뷰 패널 전환 선행
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => btn.classList.remove('active'));
   document.querySelectorAll('.tab-view-panel').forEach(p => p.classList.remove('active'));
 
@@ -565,12 +692,9 @@ function switchView(tabKey) {
 
   const token = getStoredAuthKey();
 
-  // 2. 각 모듈 데이터 렌더링 호출 및 서브탭 기본 활성화 보장
   try {
     if (normalizedKey === 'assets') {
-      if (typeof initAssetsModule === 'function') {
-        initAssetsModule();
-      }
+      if (typeof initAssetsModule === 'function') initAssetsModule();
     } else if (normalizedKey === 'radar') {
       if (typeof updateCompAdminUI === 'function') updateCompAdminUI();
 
@@ -584,7 +708,7 @@ function switchView(tabKey) {
         }
       }
 
-      if (!window.compDataset?.length && typeof fetchComplianceData === 'function') {
+      if (!window.compDataset?.length && typeof fetchComplianceData === 'function' && token) {
         fetchComplianceData(token);
       } else if (typeof filterCompRows === 'function') {
         filterCompRows();
@@ -600,11 +724,11 @@ function switchView(tabKey) {
         }
       }
 
-      if (!window.substanceDataset?.length && typeof syncSubstanceData === 'function') {
+      if (!window.substanceDataset?.length && typeof syncSubstanceData === 'function' && token) {
         syncSubstanceData(token);
       }
     } else if (normalizedKey === 'imds') {
-      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') {
+      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function' && token) {
         fetchApplicationData(token);
       }
     } else if (normalizedKey === 'smelter') {
@@ -618,7 +742,6 @@ function switchView(tabKey) {
         }
       }
 
-      // Smelter 탭 진입 시 CAHRA / SoCs 설정 재로드 및 상단 뱃지 UI 상시 동기화 보장
       if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
       if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
       if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
@@ -636,11 +759,9 @@ function switchView(tabKey) {
         window.initMineralsModule();
       }
     } else if (normalizedKey === 'cockpit') {
-      if (typeof initCockpitModule === 'function') {
-        initCockpitModule();
-      }
+      if (typeof initCockpitModule === 'function') initCockpitModule();
     }
-  } catch(e) {
+  } catch (e) {
     console.error(`Error switching to tab ${tabKey}:`, e);
   }
 }
@@ -657,10 +778,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       tip.textContent = t.getAttribute('data-tooltip');
       tip.style.display = 'block';
       tip.style.opacity = '1';
-      
+
       const r = t.getBoundingClientRect();
       const tr = tip.getBoundingClientRect();
-      
+
       let top = r.top - tr.height - 8;
       let isBottom = false;
 
@@ -698,50 +819,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  const savedToken = getStoredAuthKey();
-  const savedProfile = getStoredUserProfile();
-  const savedSessionId = getStoredSessionId();
-
   const lockEl = document.getElementById('authLockOverlay');
-  if (savedToken && savedProfile && savedSessionId) {
-    if (lockEl) lockEl.style.display = 'none';
-    applyUserTabPermissions(savedProfile);
-    startSessionValidationMonitor(savedProfile.userId, savedSessionId);
 
-    // 모듈 초기화 로드 (일반 유저 초기 로드에서 관리자 탭 제외)
-    const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
-    if (canAccessTab('chemhub', savedProfile)) {
-      modules.push('initGadslModule');
-    }
-    if (savedProfile?.role && String(savedProfile.role).toLowerCase() === 'admin') {
-      modules.push('initAssetsModule');
-      modules.push('initCockpitModule');
-      modules.push('initComplianceModule');
-    }
-    await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
+  if (supabaseClient) {
+    const { data } = await supabaseClient.auth.getSession();
+    const session = data?.session;
 
-    // 새로고침 시 서버의 lastUpdated 타임스탬프와 대조하여 변경된 데이터만 동기화
-    synchronizeAuthorizedData(savedToken, savedProfile, true);
-  } else {
-    if (lockEl) lockEl.style.display = 'flex';
-    setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
+    if (session?.user) {
+      const check = buildWorkspaceProfileFromSupabaseUser(session.user);
+      if (check.valid) {
+        const profile = check.profile;
+        setStoredUserProfile(profile);
+        enableAuthOverlayGuard();
+        applyUserTabPermissions(profile);
+        await initializeAuthorizedModules(profile);
+        synchronizeAuthorizedData(getStoredAuthKey(), profile, false);
+        return;
+      } else {
+        await supabaseClient.auth.signOut();
+        clearStoredAuthKey();
+      }
+    }
   }
 
-  // 다른 창 작업 후 워크스페이스 탭으로 복귀 시(최소 5분 경과) 백그라운드 데이터 최신화
+  if (lockEl) lockEl.style.display = 'flex';
+  setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
+
   let lastVisibilitySyncAt = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       const token = getStoredAuthKey();
       const profile = getStoredUserProfile();
-      if (token && profile && (Date.now() - lastVisibilitySyncAt > 300000)) {
+      if (profile && (Date.now() - lastVisibilitySyncAt > 300000)) {
         lastVisibilitySyncAt = Date.now();
-        synchronizeAuthorizedData(token, profile, true);
+        synchronizeAuthorizedData(token, profile, false);
       }
     }
   });
 });
 
-// Window 함수 바인딩// Window 함수 바인딩
+// Window 함수 바인딩
 window.isWorkspaceAdmin = isWorkspaceAdmin;
 window.canAccessTab = canAccessTab;
 window.openPasswordModal = openPasswordModal;

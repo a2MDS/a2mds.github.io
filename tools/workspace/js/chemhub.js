@@ -268,6 +268,29 @@ async function initSubstanceModule() {
   } catch(e) { console.error("initSubstanceModule error:", e); }
 }
 
+function formatSupabaseIsoToKst(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return '';
+  const kst = new Date(d.getTime() + 9 * 3600 * 1000);
+  return kst.toISOString().replace('T', ' ').slice(0, 19);
+}
+
+async function fetchSupabaseSubstanceLatestTimestamp() {
+  const url = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=updated_at&order=updated_at.desc&limit=1`;
+  const resp = await fetch(url, {
+    headers: {
+      'apikey': SUBST_SUPABASE_KEY,
+      'Authorization': `Bearer ${SUBST_SUPABASE_KEY}`
+    }
+  });
+  if (!resp.ok) return '';
+  const rows = await resp.json();
+  return Array.isArray(rows) && rows[0]?.updated_at
+    ? formatSupabaseIsoToKst(rows[0].updated_at)
+    : '';
+}
+
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000;
   const pageCount = 5; // 최대 25,000건 병렬 조회
@@ -306,51 +329,69 @@ async function fetchSupabaseSubstanceLightAll() {
     ];
   });
 
-  let kstFormatted = '';
-  if (latestIso) {
-    const d = new Date(latestIso);
-    if (!isNaN(d.getTime())) {
-      const kst = new Date(d.getTime() + 9 * 3600 * 1000);
-      kstFormatted = kst.toISOString().replace('T', ' ').slice(0, 19);
-    }
-  }
-
   return {
     headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL/SVHC', 'Additional Info', 'Substance Group', 'Emerging', 'Tags'],
     data: mappedData,
-    lastUpdated: kstFormatted
+    lastUpdated: formatSupabaseIsoToKst(latestIso)
   };
 }
 
-async function fetchSubstanceData(authOverride = '', forceReload = true) {
+async function fetchSubstanceData(authOverride = '', forceReload = false) {
   const key = authOverride || getSubstAuthKey();
-  if (!key) return;
-
   const countBadge = document.getElementById('substViewerBadgeCount');
-  if (countBadge) countBadge.textContent = 'Syncing...';
 
   try {
+    // 1. 1행 타임스탬프만 먼저 확인하여 IndexedDB 캐시가 최신이면 19,738건 재다운로드 생략
+    const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
+    const isMasterUpToDate = Boolean(
+      substanceDataset.length > 0 &&
+      remoteLatestTs &&
+      substCurrentLastUpdated === remoteLatestTs
+    );
+    const hasCachedAuxData = Boolean(substMilestonesRawData.length > 0 && substIndustryUpdatesRawData.length > 0);
+
+    if (isMasterUpToDate && !forceReload && hasCachedAuxData) {
+      window.substanceDataset = substanceDataset;
+      renderSubstCurrentPage();
+      return { status: 'not_modified', lastUpdated: substCurrentLastUpdated };
+    }
+
+    if (!isMasterUpToDate && countBadge) {
+      countBadge.textContent = 'Syncing...';
+    }
+
+    const shouldFetchGas = Boolean(key) && (forceReload || !hasCachedAuxData);
     const [sbRes, gasRes] = await Promise.all([
-      fetchSupabaseSubstanceLightAll(),
-      fetch(URL_SUBSTANCE, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: 'skip_substance' })
-      }).then(r => r.json()).catch(() => null)
+      isMasterUpToDate ? Promise.resolve(null) : fetchSupabaseSubstanceLightAll(),
+      shouldFetchGas
+        ? fetch(URL_SUBSTANCE, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: 'skip_substance' })
+          }).then(r => r.json()).catch(() => null)
+        : Promise.resolve(null)
     ]);
+
+    let hasChanges = false;
 
     if (sbRes?.data?.length) {
       substRawHeaders = sbRes.headers;
       substanceDataset = sbRes.data;
-      substCurrentLastUpdated = sbRes.lastUpdated || gasRes?.lastUpdated || '';
+      window.substanceDataset = substanceDataset;
+      substCurrentLastUpdated = sbRes.lastUpdated || remoteLatestTs || substCurrentLastUpdated;
+      hasChanges = true;
+    }
 
-      if (Array.isArray(gasRes?.milestones)) {
-        substMilestonesRawData = gasRes.milestones;
-      }
-      if (Array.isArray(gasRes?.industryUpdates)) {
-        substIndustryUpdatesRawData = gasRes.industryUpdates;
-      }
+    if (Array.isArray(gasRes?.milestones)) {
+      substMilestonesRawData = gasRes.milestones;
+      hasChanges = true;
+    }
+    if (Array.isArray(gasRes?.industryUpdates)) {
+      substIndustryUpdatesRawData = gasRes.industryUpdates;
+      hasChanges = true;
+    }
 
+    if (hasChanges && substanceDataset.length) {
       await saveSubstToDB(substRawHeaders, substanceDataset, substCurrentLastUpdated, substMilestonesRawData, substIndustryUpdatesRawData);
       buildSubstanceIndexMaps();
       setupSubstHeadersAndBuildTable();
@@ -365,11 +406,14 @@ async function fetchSubstanceData(authOverride = '', forceReload = true) {
       }
       filterSubstTableRows();
       updateSubstTopTags();
+    } else if (substanceDataset.length) {
+      renderSubstCurrentPage();
     }
-    return sbRes;
+
+    return sbRes || { status: 'not_modified', lastUpdated: substCurrentLastUpdated };
   } catch (err) {
     console.error("fetchSubstanceData Error:", err);
-    if (countBadge) countBadge.textContent = 'Sync Failed';
+    if (countBadge && !substanceDataset.length) countBadge.textContent = 'Sync Failed';
   }
 }
 window.fetchSubstanceData = fetchSubstanceData;
