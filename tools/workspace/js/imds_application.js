@@ -7,8 +7,11 @@
    - Styles: Active (#16a34a), High (#dc2626), Medium (#d97706), Low (#16a34a)
    - Drawer Table: 270px Label, Vertical Middle, Left-aligned, Dynamic Heights
    ========================================================================= */
-const URL_IMDS = 'https://script.google.com/macros/s/AKfycbx1taySthB4Wf1X-hdkC77szE05MTY86x9Kc2w-kcYGP7CynC1j3qgaGDvqZiIYDthS/exec';
 const APP_DB_NAME = 'a2MDS_ApplicationLog_DB';
+const APP_LIGHT_HEADERS = [
+  'App ID', 'Substance Group', 'Application', 'Status', 'Reg. Reference',
+  'Limit', 'After', 'Before', 'K-ELV_Before', 'Risk Level'
+];
 
 let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [];
 let appTableFilters = [], appMultiSelectFilters = {}, appSelectedInsightCodes = new Set();
@@ -23,7 +26,6 @@ const appDetailCache = new Map();
 const formatAppBlank = v => (v === undefined || v === null ? '' : String(v).trim());
 const cleanStr = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const getAppHeaderIdx = kw => appRawHeaders.findIndex(h => cleanStr(h).includes(kw));
-const getAppAuthKey = () => (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : (localStorage.getItem('a2mds_auth_token') || ''));
 
 if (typeof window.escapeHtml !== 'function') {
   window.escapeHtml = s => (s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
@@ -162,7 +164,7 @@ async function clearAppIndexedDB() {
 async function initApplicationModule() {
   const cached = await loadAppFromDB();
   if (cached?.rows?.length) {
-    appRawHeaders = cached.headers || [];
+    appRawHeaders = cached.headers?.length ? cached.headers : APP_LIGHT_HEADERS;
     applicationDataset = cached.rows || [];
     appCurrentLastUpdated = cached.lastUpdated || '';
     setupAppHeadersAndBuildTable();
@@ -171,40 +173,65 @@ async function initApplicationModule() {
       if (badge) badge.textContent = `Last Modified: ${appCurrentLastUpdated} KST(UTC+9)`;
     }
     filterAppTableRows();
+    await fetchApplicationData('', false);
   } else {
     await fetchApplicationData('', true);
   }
 }
 
 async function fetchApplicationData(authOverride = '', forceReload = false) {
-  const key = authOverride || getAppAuthKey();
-  if (!key) return;
+  const sb = window.supabaseClient;
+  if (!sb) return;
   const btnSync = document.getElementById('btnSyncCloudApp');
   if (btnSync) { btnSync.textContent = '⏳ Syncing...'; btnSync.disabled = true; }
 
   try {
-    const resp = await fetch(URL_IMDS, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: forceReload ? '' : appCurrentLastUpdated })
-    });
-    const res = await resp.json();
-    if (res?.data?.length) {
-      appRawHeaders = res.headers || [];
-      applicationDataset = res.data || [];
-      appCurrentLastUpdated = res.lastUpdated || '';
-      await saveAppToDB(appRawHeaders, applicationDataset, appCurrentLastUpdated);
-      setupAppHeadersAndBuildTable();
-      if (appCurrentLastUpdated) {
-        const badge = document.getElementById('appLastModifiedBadge');
-        if (badge) badge.textContent = `Last Modified: ${appCurrentLastUpdated} KST(UTC+9)`;
-      }
-      filterAppTableRows();
+    const { data: metaRow, error: metaErr } = await sb
+      .from('ws_imds_meta')
+      .select('meta_value')
+      .eq('meta_key', 'application')
+      .maybeSingle();
+    if (metaErr) throw metaErr;
+
+    const serverLastUpdated = formatAppBlank(metaRow?.meta_value?.lastUpdated);
+    if (!forceReload && appCurrentLastUpdated && serverLastUpdated && appCurrentLastUpdated === serverLastUpdated && applicationDataset.length > 0) {
+      return;
     }
-  } catch(e) { 
-    console.error("fetchApplicationData Error:", e); 
-  } finally { 
-    if (btnSync) { btnSync.textContent = '🔄 Reload'; btnSync.disabled = false; } 
+
+    const { data: rowsData, error: rowsErr } = await sb
+      .from('ws_imds_applications_light')
+      .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (rowsErr) throw rowsErr;
+
+    const mappedRows = (rowsData || []).map(r => [
+      formatAppBlank(r.app_id),
+      formatAppBlank(r.substance_group),
+      formatAppBlank(r.application),
+      formatAppBlank(r.status),
+      formatAppBlank(r.reg_reference),
+      formatAppBlank(r.limit_val),
+      formatAppBlank(r.after_date),
+      formatAppBlank(r.before_date),
+      formatAppBlank(r.k_elv_before),
+      formatAppBlank(r.risk_level)
+    ]);
+
+    appRawHeaders = [...APP_LIGHT_HEADERS];
+    applicationDataset = mappedRows;
+    appCurrentLastUpdated = serverLastUpdated;
+    await saveAppToDB(appRawHeaders, applicationDataset, appCurrentLastUpdated);
+    setupAppHeadersAndBuildTable();
+    if (appCurrentLastUpdated) {
+      const badge = document.getElementById('appLastModifiedBadge');
+      if (badge) badge.textContent = `Last Modified: ${appCurrentLastUpdated} KST(UTC+9)`;
+    }
+    filterAppTableRows();
+  } catch (e) {
+    console.error("fetchApplicationData Error:", e);
+  } finally {
+    if (btnSync) { btnSync.textContent = '🔄 Reload'; btnSync.disabled = false; }
   }
 }
 
@@ -816,19 +843,16 @@ async function openAppDetailsDrawer(realIdx) {
   let detailMap = appDetailCache.get(appId);
   let rateLimitMsg = '';
 
-  // 온디맨드 서버 요청 (K열 이후 1건만 조회)
+  // 온디맨드 서버 요청 (K열 이후 1건만 조회 - Supabase RPC + Rate Limit)
   if (!detailMap) {
     try {
-      const resp = await fetch(URL_IMDS, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          auth: getAppAuthKey(),
-          action: 'get_application_detail',
-          appId: appId
-        })
+      const sb = window.supabaseClient;
+      if (!sb) throw new Error('Supabase client is not initialized.');
+      const { data: res, error } = await sb.rpc('get_imds_application_detail', {
+        p_app_id: appId
       });
-      const res = await resp.json();
+      if (error) throw error;
+
       if (res?.status === 'rate_limited') {
         rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       } else if (res?.status === 'success' && res.extendedDetails) {

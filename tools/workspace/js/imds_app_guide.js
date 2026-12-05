@@ -47,8 +47,6 @@ let appGuidePendingParsedPayload = null;
 let appGuideIsUploading = false;
 
 // Helpers
-const getAppGuideApiUrl = () => (typeof URL_IMDS !== 'undefined' ? URL_IMDS : '');
-const getAppGuideAuthKey = () => (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : (localStorage.getItem('a2mds_auth_token') || ''));
 const agTrim = v => (v === undefined || v === null ? '' : String(v).trim());
 
 function formatAgMatClassif(raw) {
@@ -206,39 +204,67 @@ function applyAppGuidePayloadToState(payload) {
 }
 
 async function fetchAppGuideData(forceReload = false) {
-  const key = getAppGuideAuthKey();
-  const url = getAppGuideApiUrl();
-  if (!key || !url) return;
+  const sb = window.supabaseClient;
+  if (!sb) return;
 
   try {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        auth: key,
-        action: 'fetch_app_guide_data',
-        clientLastUpdated: forceReload ? '' : appGuideLastUpdated
-      })
-    });
-    const res = await resp.json();
+    const { data: metaRow, error: metaErr } = await sb
+      .from('ws_imds_meta')
+      .select('meta_value')
+      .eq('meta_key', 'app_guide')
+      .maybeSingle();
+    if (metaErr) throw metaErr;
 
-    if (res?.status === 'not_modified') {
-      if (res.latestRelease) appGuideLatestRelease = res.latestRelease;
+    const metaVal = metaRow?.meta_value || {};
+    const serverLastUpdated = agTrim(metaVal.lastUpdated);
+    const serverSourceFile = agTrim(metaVal.sourceFileName);
+    const serverLatestRelease = agTrim(metaVal.latestRelease);
+
+    if (!forceReload && appGuideLastUpdated && serverLastUpdated && appGuideLastUpdated === serverLastUpdated && appGuideRows.length > 0) {
+      if (serverLatestRelease) appGuideLatestRelease = serverLatestRelease;
       updateAppGuideMetaBadge();
       return;
     }
 
-    if (res?.status === 'success') {
-      const payload = {
-        lastUpdated: res.lastUpdated || '',
-        sourceFileName: res.sourceFileName || '',
-        latestRelease: res.latestRelease || '',
-        guideRows: Array.isArray(res.guide?.rows) ? res.guide.rows : [],
-        changesRows: Array.isArray(res.changes?.rows) ? res.changes.rows : []
-      };
-      await saveAppGuideToDB(payload);
-      applyAppGuidePayloadToState(payload);
-    }
+    const [guideRes, changesRes] = await Promise.all([
+      sb.from('ws_imds_app_guide')
+        .select('substance_group, group_detail, app_id, application, mat_group, mat_classification, condition')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      sb.from('ws_imds_release_logs')
+        .select('indent, log_text')
+        .eq('module', 'app_guide')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true })
+    ]);
+
+    if (guideRes.error) throw guideRes.error;
+    if (changesRes.error) throw changesRes.error;
+
+    const guideRows = (guideRes.data || []).map(r => [
+      agTrim(r.substance_group),
+      agTrim(r.group_detail),
+      agTrim(r.app_id),
+      agTrim(r.application),
+      agTrim(r.mat_group),
+      agTrim(r.mat_classification),
+      agTrim(r.condition)
+    ]);
+
+    const changesRows = (changesRes.data || []).map(r => [
+      String(r.indent ?? 0),
+      agTrim(r.log_text)
+    ]);
+
+    const payload = {
+      lastUpdated: serverLastUpdated,
+      sourceFileName: serverSourceFile,
+      latestRelease: serverLatestRelease,
+      guideRows,
+      changesRows
+    };
+    await saveAppGuideToDB(payload);
+    applyAppGuidePayloadToState(payload);
   } catch (err) {
     console.error('fetchAppGuideData Error:', err);
   }
@@ -940,22 +966,21 @@ async function submitAppGuideParsedUpload() {
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
   if (cancelBtn) cancelBtn.disabled = true;
 
-  setAppGuideUploadStatus('info', 'Writing parsed data and upload log to IMDS Google Sheet...');
+  setAppGuideUploadStatus('info', 'Writing parsed data and upload log to Supabase DB...');
 
   try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
     const parsed = appGuidePendingParsedPayload;
-    const resp = await fetch(getAppGuideApiUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        auth: getAppGuideAuthKey(),
-        action: 'upload_app_guide_data',
-        sourceFileName: parsed.sourceFileName,
-        guide: parsed.guide,
-        changes: parsed.changes
-      })
+    const { data: res, error } = await sb.rpc('upload_imds_app_guide', {
+      p_source_file_name: parsed.sourceFileName,
+      p_latest_release: parsed.latestRelease || '',
+      p_summary: parsed.summaryCounts || {},
+      p_guide_rows: parsed.guide.rows,
+      p_changes_rows: parsed.changes.rows
     });
-    const res = await resp.json();
+    if (error) throw error;
 
     if (res?.status === 'success') {
       const statePayload = {
@@ -970,7 +995,7 @@ async function submitAppGuideParsedUpload() {
 
       appGuidePendingParsedPayload = null;
       if (submitBtn) submitBtn.style.display = 'none';
-      setAppGuideUploadStatus('success', `DB updated and logged to App_Guide_Log (${res.lastUpdated} KST).`);
+      setAppGuideUploadStatus('success', `DB updated and logged to ws_imds_upload_logs (${res.lastUpdated} KST).`);
     } else {
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
       setAppGuideUploadStatus('error', `Upload failed: ${res?.message || 'Unknown server error'}`);
@@ -978,7 +1003,7 @@ async function submitAppGuideParsedUpload() {
   } catch (err) {
     console.error('submitAppGuideParsedUpload Error:', err);
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
-    setAppGuideUploadStatus('error', `Network error during upload: ${err.message}`);
+    setAppGuideUploadStatus('error', `Upload error: ${err.message}`);
   } finally {
     appGuideIsUploading = false;
     if (cancelBtn) cancelBtn.disabled = false;

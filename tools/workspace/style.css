@@ -2095,10 +2095,9 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 /* =========================================================================
    25. IMDS CLASSIFICATION & BPR MATRIX TABLE STYLES
    ========================================================================= */
-#clsDataTable .col-cls-group   { width: 9.0% !important; }
-#clsDataTable .col-cls-id      { width: 5.5% !important; }
-#clsDataTable .col-cls-name    { width: 27.5% !important; }
-#clsDataTable .col-cls-current { width: 10.0% !important; }
+#clsDataTable .col-cls-id      { width: 6.0% !important; }
+#clsDataTable .col-cls-name    { width: 35.0% !important; }
+#clsDataTable .col-cls-current { width: 11.0% !important; }
 #clsDataTable .col-cls-pt      { width: 6.0% !important; }
 
 .cls-remarks-inline {

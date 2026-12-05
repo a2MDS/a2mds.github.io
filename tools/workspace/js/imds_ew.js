@@ -74,8 +74,6 @@ let ewSc90ClassifTextFilters = Array(5).fill('');
 let ewSc90ClassifRevFilter = new Set();
 
 // Helpers
-const getEwApiUrl = () => (typeof URL_IMDS !== 'undefined' ? URL_IMDS : '');
-const getEwAuthKey = () => (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : (localStorage.getItem('a2mds_auth_token') || ''));
 const ewTrim = v => (v === undefined || v === null ? '' : String(v).trim());
 const ewNormHeader = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -225,40 +223,99 @@ function updateEwTabCounts() {
 }
 
 async function fetchEwData(forceReload = false) {
-  const key = getEwAuthKey();
-  const url = getEwApiUrl();
-  if (!key || !url) return;
+  const sb = window.supabaseClient;
+  if (!sb) return;
 
   try {
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        auth: key,
-        action: 'fetch_ew_data',
-        clientLastUpdated: forceReload ? '' : ewLastUpdated
-      })
-    });
-    const res = await resp.json();
+    const { data: metaRow, error: metaErr } = await sb
+      .from('ws_imds_meta')
+      .select('meta_value')
+      .eq('meta_key', 'ew')
+      .maybeSingle();
+    if (metaErr) throw metaErr;
 
-    if (res?.status === 'not_modified') {
+    const metaVal = metaRow?.meta_value || {};
+    const serverLastUpdated = ewTrim(metaVal.lastUpdated);
+    const serverSourceFile = ewTrim(metaVal.sourceFileName);
+    const serverSc90Intro = Array.isArray(metaVal.sc90Intro) ? metaVal.sc90Intro : [];
+
+    if (!forceReload && ewLastUpdated && serverLastUpdated && ewLastUpdated === serverLastUpdated && (ewGeneralRows.length > 0 || ewSc90SubstRows.length > 0)) {
       updateEwMetaBadge();
       return;
     }
 
-    if (res?.status === 'success') {
-      const payload = {
-        lastUpdated: res.lastUpdated || '',
-        sourceFileName: res.sourceFileName || '',
-        sc90Intro: Array.isArray(res.sc90Intro) ? res.sc90Intro : [],
-        generalRows: Array.isArray(res.general?.rows) ? res.general.rows : [],
-        sc90SubstRows: Array.isArray(res.sc90Subst?.rows) ? res.sc90Subst.rows : [],
-        sc90ClassifRows: Array.isArray(res.sc90Classif?.rows) ? res.sc90Classif.rows : [],
-        changesRows: Array.isArray(res.changes?.rows) ? res.changes.rows : []
-      };
-      await saveEwToDB(payload);
-      applyEwPayloadToState(payload);
-    }
+    const [genRes, subRes, claRes, chgRes] = await Promise.all([
+      sb.from('ws_imds_ew_general')
+        .select('section, category, type, message, meaning, fix, within_references, company, oem_modified, rev_status')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      sb.from('ws_imds_ew_sc90_sub')
+        .select('classification_number, classification_name, must_contain, must_contain_cas, must_not_contain, must_not_contain_cas, rev_status')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      sb.from('ws_imds_ew_sc90_cla')
+        .select('substance_content, cas_or_group, concentration, possible_classifications, rev_status')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      sb.from('ws_imds_release_logs')
+        .select('log_text, rev_status')
+        .eq('module', 'ew')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true })
+    ]);
+
+    if (genRes.error) throw genRes.error;
+    if (subRes.error) throw subRes.error;
+    if (claRes.error) throw claRes.error;
+    if (chgRes.error) throw chgRes.error;
+
+    const generalRows = (genRes.data || []).map(r => [
+      ewTrim(r.section),
+      ewTrim(r.category),
+      ewTrim(r.type),
+      ewTrim(r.message),
+      ewTrim(r.meaning),
+      ewTrim(r.fix),
+      ewTrim(r.within_references),
+      ewTrim(r.company),
+      ewTrim(r.oem_modified),
+      ewTrim(r.rev_status)
+    ]);
+
+    const sc90SubstRows = (subRes.data || []).map(r => [
+      ewTrim(r.classification_number),
+      ewTrim(r.classification_name),
+      ewTrim(r.must_contain),
+      ewTrim(r.must_contain_cas),
+      ewTrim(r.must_not_contain),
+      ewTrim(r.must_not_contain_cas),
+      ewTrim(r.rev_status)
+    ]);
+
+    const sc90ClassifRows = (claRes.data || []).map(r => [
+      ewTrim(r.substance_content),
+      ewTrim(r.cas_or_group),
+      ewTrim(r.concentration),
+      ewTrim(r.possible_classifications),
+      ewTrim(r.rev_status)
+    ]);
+
+    const changesRows = (chgRes.data || []).map(r => [
+      ewTrim(r.log_text),
+      ewTrim(r.rev_status)
+    ]);
+
+    const payload = {
+      lastUpdated: serverLastUpdated,
+      sourceFileName: serverSourceFile,
+      sc90Intro: serverSc90Intro,
+      generalRows,
+      sc90SubstRows,
+      sc90ClassifRows,
+      changesRows
+    };
+    await saveEwToDB(payload);
+    applyEwPayloadToState(payload);
   } catch (err) {
     console.error('fetchEwData Error:', err);
   }
@@ -1238,37 +1295,62 @@ async function submitEwParsedUpload() {
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
   if (cancelBtn) cancelBtn.disabled = true;
 
-  setEwUploadStatus('info', 'Writing parsed data and upload log to IMDS Google Sheet...');
+  setEwUploadStatus('info', 'Writing parsed data and upload log to Supabase DB...');
 
   try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
     const parsed = ewPendingParsedPayload;
-    const resp = await fetch(getEwApiUrl(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        auth: getEwAuthKey(),
-        action: 'upload_ew_data',
-        ...parsed
-      })
+    const genRows = parsed.general.rows || [];
+    const summaryObj = {
+      general: genRows.length,
+      new: genRows.filter(r => r[9] === 'New').length,
+      updated: genRows.filter(r => r[9] === 'Updated').length,
+      deprecated: genRows.filter(r => r[9] === 'Deprecated').length,
+      sc90_sub: (parsed.sc90Subst.rows || []).length,
+      sc90_cla: (parsed.sc90Classif.rows || []).length,
+      changes: (parsed.changes.rows || []).length
+    };
+
+    let latestReleaseInfo = '';
+    const chgRows = parsed.changes.rows || [];
+    for (let i = chgRows.length - 1; i >= 0; i--) {
+      const line = ewTrim(chgRows[i][0]);
+      if (isEwChangesDateHeader(line)) {
+        latestReleaseInfo = line;
+        break;
+      }
+    }
+
+    const { data: res, error } = await sb.rpc('upload_imds_ew', {
+      p_source_file_name: parsed.sourceFileName,
+      p_latest_release: latestReleaseInfo,
+      p_sc90_intro: parsed.sc90Intro || [],
+      p_summary: summaryObj,
+      p_general_rows: genRows,
+      p_sc90_sub_rows: parsed.sc90Subst.rows || [],
+      p_sc90_cla_rows: parsed.sc90Classif.rows || [],
+      p_changes_rows: chgRows
     });
-    const res = await resp.json();
+    if (error) throw error;
 
     if (res?.status === 'success') {
       const statePayload = {
         lastUpdated: res.lastUpdated || '',
         sourceFileName: res.sourceFileName || parsed.sourceFileName,
         sc90Intro: parsed.sc90Intro,
-        generalRows: parsed.general.rows,
+        generalRows: genRows,
         sc90SubstRows: parsed.sc90Subst.rows,
         sc90ClassifRows: parsed.sc90Classif.rows,
-        changesRows: parsed.changes.rows
+        changesRows: chgRows
       };
       await saveEwToDB(statePayload);
       applyEwPayloadToState(statePayload);
 
       ewPendingParsedPayload = null;
       if (submitBtn) submitBtn.style.display = 'none';
-      setEwUploadStatus('success', `DB updated and logged to EW_Upload_Log (${res.lastUpdated} KST).`);
+      setEwUploadStatus('success', `DB updated and logged to ws_imds_upload_logs (${res.lastUpdated} KST).`);
     } else {
       if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
       setEwUploadStatus('error', `Upload failed: ${res?.message || 'Unknown server error'}`);
@@ -1276,7 +1358,7 @@ async function submitEwParsedUpload() {
   } catch (err) {
     console.error('submitEwParsedUpload Error:', err);
     if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
-    setEwUploadStatus('error', `Network error during upload: ${err.message}`);
+    setEwUploadStatus('error', `Upload error: ${err.message}`);
   } finally {
     ewIsUploading = false;
     if (cancelBtn) cancelBtn.disabled = false;
