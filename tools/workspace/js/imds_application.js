@@ -13,14 +13,15 @@ const APP_LIGHT_HEADERS = [
   'Limit', 'After', 'Before', 'K-ELV_Before', 'Risk Level'
 ];
 
-let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [];
+let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [], appRowIds = [];
 let appTableFilters = [], appMultiSelectFilters = {}, appSelectedInsightCodes = new Set();
 let appShiftGroupsMap = {}, appKelvDiffList = [];
 let appCurrentPage = 1, appPageSize = 100, appFilteredIndices = [];
 let appCurrentLastUpdated = '', appFilterDebounceTimer = null;
 
-// On-demand Detail Session Cache
+// On-demand Detail Session Cache & Drawer Edit State
 const appDetailCache = new Map();
+let currentAppDrawerCtx = null; // { mode: 'view' | 'edit' | 'create', realIdx: number | null, dbId: number | null, detailMap: object }
 
 // Helpers & Cleaners (공란은 항상 빈 문자열 반환)
 const formatAppBlank = v => (v === undefined || v === null ? '' : String(v).trim());
@@ -108,10 +109,10 @@ async function copyAppIdToClipboard(id, el, ev) {
   }
 }
 
-// 2. IndexedDB Operations (Version 4 to resolve VersionError)
+// 2. IndexedDB Operations (Version 5: includes rowIds)
 const openAppDB = () => new Promise(res => {
   try {
-    const req = indexedDB.open(APP_DB_NAME, 4);
+    const req = indexedDB.open(APP_DB_NAME, 5);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (db.objectStoreNames.contains('applications')) db.deleteObjectStore('applications');
@@ -122,13 +123,13 @@ const openAppDB = () => new Promise(res => {
   } catch(e) { res(null); }
 });
 
-async function saveAppToDB(headers, rows, lastUpdated) {
+async function saveAppToDB(headers, rows, rowIds, lastUpdated) {
   try {
     const db = await openAppDB();
     if (!db) return;
     const tx = db.transaction('applications', 'readwrite');
     tx.objectStore('applications').clear();
-    tx.objectStore('applications').put({ id: 'all_data', headers, rows, lastUpdated });
+    tx.objectStore('applications').put({ id: 'all_data', headers, rows, rowIds, lastUpdated });
   } catch(e) {}
 }
 
@@ -161,11 +162,20 @@ async function clearAppIndexedDB() {
 }
 
 // 3. Initialization & Sync
+function updateAppAdminUI() {
+  const btnAdd = document.getElementById('btnAppAdminAdd');
+  if (!btnAdd) return;
+  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
+  btnAdd.style.display = isAdmin ? 'inline-flex' : 'none';
+}
+
 async function initApplicationModule() {
+  updateAppAdminUI();
   const cached = await loadAppFromDB();
-  if (cached?.rows?.length) {
+  if (cached?.rows?.length && Array.isArray(cached.rowIds) && cached.rowIds.length === cached.rows.length) {
     appRawHeaders = cached.headers?.length ? cached.headers : APP_LIGHT_HEADERS;
     applicationDataset = cached.rows || [];
+    appRowIds = cached.rowIds || [];
     appCurrentLastUpdated = cached.lastUpdated || '';
     setupAppHeadersAndBuildTable();
     if (appCurrentLastUpdated) {
@@ -180,6 +190,7 @@ async function initApplicationModule() {
 }
 
 async function fetchApplicationData(authOverride = '', forceReload = false) {
+  updateAppAdminUI();
   const sb = window.supabaseClient;
   if (!sb) return;
   const btnSync = document.getElementById('btnSyncCloudApp');
@@ -194,34 +205,40 @@ async function fetchApplicationData(authOverride = '', forceReload = false) {
     if (metaErr) throw metaErr;
 
     const serverLastUpdated = formatAppBlank(metaRow?.meta_value?.lastUpdated);
-    if (!forceReload && appCurrentLastUpdated && serverLastUpdated && appCurrentLastUpdated === serverLastUpdated && applicationDataset.length > 0) {
+    if (!forceReload && appCurrentLastUpdated && serverLastUpdated && appCurrentLastUpdated === serverLastUpdated && applicationDataset.length > 0 && appRowIds.length === applicationDataset.length) {
       return;
     }
 
     const { data: rowsData, error: rowsErr } = await sb
       .from('ws_imds_applications_light')
-      .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level')
+      .select('id, app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level')
       .order('sort_order', { ascending: true })
       .order('id', { ascending: true });
     if (rowsErr) throw rowsErr;
 
-    const mappedRows = (rowsData || []).map(r => [
-      formatAppBlank(r.app_id),
-      formatAppBlank(r.substance_group),
-      formatAppBlank(r.application),
-      formatAppBlank(r.status),
-      formatAppBlank(r.reg_reference),
-      formatAppBlank(r.limit_val),
-      formatAppBlank(r.after_date),
-      formatAppBlank(r.before_date),
-      formatAppBlank(r.k_elv_before),
-      formatAppBlank(r.risk_level)
-    ]);
+    const mappedRows = [];
+    const mappedIds = [];
+    (rowsData || []).forEach(r => {
+      mappedIds.push(r.id);
+      mappedRows.push([
+        formatAppBlank(r.app_id),
+        formatAppBlank(r.substance_group),
+        formatAppBlank(r.application),
+        formatAppBlank(r.status),
+        formatAppBlank(r.reg_reference),
+        formatAppBlank(r.limit_val),
+        formatAppBlank(r.after_date),
+        formatAppBlank(r.before_date),
+        formatAppBlank(r.k_elv_before),
+        formatAppBlank(r.risk_level)
+      ]);
+    });
 
     appRawHeaders = [...APP_LIGHT_HEADERS];
     applicationDataset = mappedRows;
+    appRowIds = mappedIds;
     appCurrentLastUpdated = serverLastUpdated;
-    await saveAppToDB(appRawHeaders, applicationDataset, appCurrentLastUpdated);
+    await saveAppToDB(appRawHeaders, applicationDataset, appRowIds, appCurrentLastUpdated);
     setupAppHeadersAndBuildTable();
     if (appCurrentLastUpdated) {
       const badge = document.getElementById('appLastModifiedBadge');
@@ -753,11 +770,133 @@ function resetAppFilters() {
 window.resetAppFilters = resetAppFilters;
 
 // =========================================================================
-// 5. ON-DEMAND APPLICATION DETAILS DRAWER (K열 이후 1건 서버 조회)
+// 5. ON-DEMAND APPLICATION DETAILS DRAWER & ADMIN EDITOR (A~Q열 17개 항목)
 // =========================================================================
+const APP_EXTENDED_HEADERS = [
+  'ELV Annex II (Conditions)',
+  'K-ELV_Enforcement Decree Art. 9(2)',
+  'K-ELV_Ref',
+  'Typical Uses & Products',
+  'Additional Notes',
+  'ELV OJ date',
+  'Amended by'
+];
+
+function syncAppDrawerFooterButtons(mode, hasDetailLoaded = true) {
+  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
+  const btnDel = document.getElementById('btnAppDrawerDelete');
+  const btnEdit = document.getElementById('btnAppDrawerEdit');
+  const btnCancel = document.getElementById('btnAppDrawerCancelEdit');
+  const btnSave = document.getElementById('btnAppDrawerSave');
+  const btnClose = document.getElementById('btnAppDrawerClose');
+
+  if (!isAdmin) {
+    if (btnDel) btnDel.style.display = 'none';
+    if (btnEdit) btnEdit.style.display = 'none';
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (btnSave) btnSave.style.display = 'none';
+    if (btnClose) btnClose.style.display = 'inline-flex';
+    return;
+  }
+
+  if (mode === 'view') {
+    if (btnDel) btnDel.style.display = 'inline-flex';
+    if (btnEdit) {
+      btnEdit.style.display = 'inline-flex';
+      btnEdit.disabled = !hasDetailLoaded;
+    }
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (btnSave) btnSave.style.display = 'none';
+    if (btnClose) btnClose.style.display = 'inline-flex';
+  } else if (mode === 'edit') {
+    if (btnDel) btnDel.style.display = 'inline-flex';
+    if (btnEdit) btnEdit.style.display = 'none';
+    if (btnCancel) btnCancel.style.display = 'inline-flex';
+    if (btnSave) {
+      btnSave.style.display = 'inline-flex';
+      btnSave.disabled = false;
+      btnSave.textContent = '💾 Save';
+    }
+    if (btnClose) btnClose.style.display = 'none';
+  } else if (mode === 'create') {
+    if (btnDel) btnDel.style.display = 'none';
+    if (btnEdit) btnEdit.style.display = 'none';
+    if (btnCancel) btnCancel.style.display = 'none';
+    if (btnSave) {
+      btnSave.style.display = 'inline-flex';
+      btnSave.disabled = false;
+      btnSave.textContent = '💾 Save';
+    }
+    if (btnClose) btnClose.style.display = 'inline-flex';
+  }
+}
+
+function renderAppDrawerEditForm(baseVals, detailMap) {
+  const titleEl = document.getElementById('appDrawerTitle');
+  const isCreate = currentAppDrawerCtx?.mode === 'create';
+  if (titleEl) {
+    titleEl.innerHTML = isCreate
+      ? '➕ Add New Application Code'
+      : `✏️ Edit App ID: <strong>${window.escapeHtml(baseVals.appId)}</strong>`;
+  }
+
+  const infoCard = document.getElementById('appDrawerInfoCard');
+  if (infoCard) {
+    const basicInputs = [
+      { id: 'editApp_appId', label: 'App ID *', val: baseVals.appId, placeholder: 'e.g. 1(a)' },
+      { id: 'editApp_substanceGroup', label: 'Substance Group', val: baseVals.substanceGroup, placeholder: 'e.g. Lead' },
+      { id: 'editApp_status', label: 'Status', val: baseVals.status, placeholder: 'e.g. Active / Expired' },
+      { id: 'editApp_limit', label: 'Limit', val: baseVals.limitVal, placeholder: 'e.g. 0.1% / 0.35%' },
+      { id: 'editApp_regRef', label: 'Reg. Reference', val: baseVals.regRef, placeholder: 'e.g. 2(c)(i)' },
+      { id: 'editApp_risk', label: 'Risk Level', val: baseVals.riskLevel, placeholder: 'High / Medium / Low' },
+      { id: 'editApp_after', label: 'After', val: baseVals.afterDate, placeholder: 'YYYY-MM-DD' },
+      { id: 'editApp_before', label: 'Before', val: baseVals.beforeDate, placeholder: 'YYYY-MM-DD' },
+      { id: 'editApp_kelvBefore', label: 'K-ELV_Before', val: baseVals.kelvBeforeDate, placeholder: 'YYYY-MM-DD' }
+    ];
+
+    const appNameRowHtml = `
+      <div class="drawer-info-row mb-1" style="grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 4px; border-bottom: 1px dashed var(--border-gray); padding-bottom: 10px;">
+        <span class="drawer-info-label">Application *</span>
+        <textarea id="editApp_application" class="tbl-textarea-details" style="min-height: 54px;" placeholder="Enter full application description...">${window.escapeHtml(baseVals.appName)}</textarea>
+      </div>`;
+
+    const gridInputsHtml = basicInputs.map(f => `
+      <div class="drawer-info-row" style="flex-direction: column; align-items: stretch; gap: 3px;">
+        <span class="drawer-info-label">${window.escapeHtml(f.label)}</span>
+        <input type="text" id="${f.id}" class="tbl-input-text" value="${window.escapeHtmlAttr(f.val)}" placeholder="${window.escapeHtmlAttr(f.placeholder)}">
+      </div>`).join('');
+
+    infoCard.innerHTML = appNameRowHtml + gridInputsHtml;
+  }
+
+  const extContainer = document.getElementById('appDrawerExtendedContainer');
+  if (extContainer) {
+    extContainer.style.display = 'block';
+    extContainer.style.height = 'auto';
+    extContainer.style.flex = 'none';
+    extContainer.style.marginBottom = 'auto';
+
+    const extRowsHtml = APP_EXTENDED_HEADERS.map((headerTitle, idx) => {
+      const rawVal = formatAppBlank(detailMap?.[headerTitle]);
+      const isShort = /date|oj|amended/i.test(headerTitle);
+      const fieldHtml = isShort
+        ? `<input type="text" id="editApp_ext_${idx}" class="tbl-input-text" value="${window.escapeHtmlAttr(rawVal)}">`
+        : `<textarea id="editApp_ext_${idx}" class="tbl-textarea-details" style="min-height: 56px;">${window.escapeHtml(rawVal)}</textarea>`;
+
+      return `<tr>
+        <td class="drawer-matrix-label">📝 ${window.escapeHtml(headerTitle)}</td>
+        <td class="drawer-matrix-val">${fieldHtml}</td>
+      </tr>`;
+    }).join('');
+
+    extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${extRowsHtml}</tbody></table></div>`;
+  }
+}
+
 async function openAppDetailsDrawer(realIdx) {
   const row = applicationDataset[realIdx];
   if (!row) return;
+  const dbId = appRowIds[realIdx] ?? null;
 
   const findVal = (keywords, isDate = false, isLimit = false) => {
     const kwList = Array.isArray(keywords) ? keywords : [keywords];
@@ -773,7 +912,6 @@ async function openAppDetailsDrawer(realIdx) {
 
   const appIdIdx = getAppHeaderIdx('appid');
   const appId = formatAppBlank(appIdIdx !== -1 ? row[appIdIdx] : row[0]) || '';
-
   const appName = findVal(['application', 'name']);
   const statusVal = findVal('status');
   const substanceGroup = findVal(['substan', 'group']);
@@ -788,6 +926,18 @@ async function openAppDetailsDrawer(realIdx) {
   const riskLevel = findVal(['risk', 'risklevel']);
   const regRef = findVal(['reference', 'ref', 'elvr', 'regref']);
 
+  currentAppDrawerCtx = {
+    mode: 'view',
+    realIdx,
+    dbId,
+    baseVals: {
+      appId, substanceGroup, appName, status: statusVal,
+      regRef, limitVal, afterDate, beforeDate, kelvBeforeDate, riskLevel
+    },
+    detailMap: null
+  };
+  syncAppDrawerFooterButtons('view', false);
+
   const sInfo = getStatusStyleInfo(statusVal);
   const rInfo = getRiskStyleInfo(riskLevel);
 
@@ -798,7 +948,6 @@ async function openAppDetailsDrawer(realIdx) {
       ${riskLevel ? `<span class="badge-tag-dp ${rInfo.cls}" style="margin-left:6px; font-size:0.8rem; padding:2px 8px; ${rInfo.style}">Risk: ${window.escapeHtml(riskLevel)}</span>` : ''}`;
   }
 
-  // 1. 상단 인포 카드: 3열 2행 6개 메타 항목 온전히 보존 및 이중 콜론(::) 제거
   const metaFields = [
     { label: 'Substance Group', val: substanceGroup },
     { label: 'Limit', val: limitVal },
@@ -839,11 +988,9 @@ async function openAppDetailsDrawer(realIdx) {
 
   document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'flex');
 
-  // 세션 캐시 확인
   let detailMap = appDetailCache.get(appId);
   let rateLimitMsg = '';
 
-  // 온디맨드 서버 요청 (K열 이후 1건만 조회 - Supabase RPC + Rate Limit)
   if (!detailMap) {
     try {
       const sb = window.supabaseClient;
@@ -875,18 +1022,12 @@ async function openAppDetailsDrawer(realIdx) {
     return;
   }
 
-  // 2. K~Q열 7개 고정 항목: Substance와 동일한 매트릭스 테이블 구조 적용 (1열 연회색 배경)
-  const targetHeaders = [
-    'ELV Annex II (Conditions)',
-    'K-ELV_Enforcement Decree Art. 9(2)',
-    'K-ELV_Ref',
-    'Typical Uses & Products',
-    'Additional Notes',
-    'ELV OJ date',
-    'Amended by'
-  ];
+  if (currentAppDrawerCtx) {
+    currentAppDrawerCtx.detailMap = detailMap;
+  }
+  syncAppDrawerFooterButtons('view', true);
 
-  const detailRowsHtml = targetHeaders.map(headerTitle => {
+  const detailRowsHtml = APP_EXTENDED_HEADERS.map(headerTitle => {
     let rawVal = detailMap[headerTitle] !== undefined ? detailMap[headerTitle] : '';
     let formattedVal = formatAppBlank(rawVal);
     if (/date|oj|after|before/i.test(headerTitle)) formattedVal = formatAppDateStr(formattedVal);
@@ -906,7 +1047,153 @@ async function openAppDetailsDrawer(realIdx) {
 }
 window.openAppDetailsDrawer = openAppDetailsDrawer;
 
-const closeAppDrawer = () => document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'none');
+function openNewAppDrawer() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  const emptyBase = {
+    appId: '', substanceGroup: '', appName: '', status: 'Active',
+    regRef: '', limitVal: '', afterDate: '', beforeDate: '', kelvBeforeDate: '', riskLevel: ''
+  };
+  const emptyDetail = {};
+  APP_EXTENDED_HEADERS.forEach(h => { emptyDetail[h] = ''; });
+
+  currentAppDrawerCtx = {
+    mode: 'create',
+    realIdx: null,
+    dbId: null,
+    baseVals: emptyBase,
+    detailMap: emptyDetail
+  };
+  syncAppDrawerFooterButtons('create', true);
+  renderAppDrawerEditForm(emptyBase, emptyDetail);
+  document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'flex');
+}
+window.openNewAppDrawer = openNewAppDrawer;
+
+function enterAppDrawerEditMode() {
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.mode !== 'view') return;
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  currentAppDrawerCtx.mode = 'edit';
+  syncAppDrawerFooterButtons('edit', true);
+  renderAppDrawerEditForm(currentAppDrawerCtx.baseVals, currentAppDrawerCtx.detailMap || {});
+}
+window.enterAppDrawerEditMode = enterAppDrawerEditMode;
+
+function cancelAppDrawerEditMode() {
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.realIdx === null) {
+    closeAppDrawer();
+    return;
+  }
+  openAppDetailsDrawer(currentAppDrawerCtx.realIdx);
+}
+window.cancelAppDrawerEditMode = cancelAppDrawerEditMode;
+
+async function saveAppDrawerForm() {
+  if (!currentAppDrawerCtx) return;
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+
+  const getVal = id => formatAppBlank(document.getElementById(id)?.value);
+  const appId = getVal('editApp_appId');
+  const application = getVal('editApp_application');
+
+  if (!appId && !application) {
+    alert('App ID 또는 Application 명칭을 입력해 주세요.');
+    return;
+  }
+
+  const btnSave = document.getElementById('btnAppDrawerSave');
+  if (btnSave) { btnSave.disabled = true; btnSave.textContent = 'Saving...'; }
+
+  try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
+    const payload = {
+      p_id: currentAppDrawerCtx.mode === 'edit' ? currentAppDrawerCtx.dbId : null,
+      p_app_id: appId,
+      p_substance_group: getVal('editApp_substanceGroup'),
+      p_application: application,
+      p_status: getVal('editApp_status'),
+      p_reg_reference: getVal('editApp_regRef'),
+      p_limit_val: getVal('editApp_limit'),
+      p_after_date: getVal('editApp_after'),
+      p_before_date: getVal('editApp_before'),
+      p_k_elv_before: getVal('editApp_kelvBefore'),
+      p_risk_level: getVal('editApp_risk'),
+      p_elv_annex_conditions: getVal('editApp_ext_0'),
+      p_kelv_decree_art9: getVal('editApp_ext_1'),
+      p_kelv_ref: getVal('editApp_ext_2'),
+      p_typical_uses: getVal('editApp_ext_3'),
+      p_additional_notes: getVal('editApp_ext_4'),
+      p_elv_oj_date: getVal('editApp_ext_5'),
+      p_amended_by: getVal('editApp_ext_6')
+    };
+
+    const { data: res, error } = await sb.rpc('upsert_imds_application', payload);
+    if (error) throw error;
+
+    if (res?.status === 'success') {
+      appDetailCache.clear();
+      await fetchApplicationData('', true);
+
+      const savedId = res.id;
+      const newIdx = appRowIds.indexOf(savedId);
+      if (newIdx !== -1) {
+        await openAppDetailsDrawer(newIdx);
+      } else {
+        closeAppDrawer();
+      }
+    } else {
+      throw new Error(res?.message || 'Save failed.');
+    }
+  } catch (err) {
+    console.error('saveAppDrawerForm Error:', err);
+    alert(`저장 실패: ${err.message}`);
+    if (btnSave) { btnSave.disabled = false; btnSave.textContent = '💾 Save'; }
+  }
+}
+window.saveAppDrawerForm = saveAppDrawerForm;
+
+async function deleteCurrentAppRecord() {
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.dbId === null) return;
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+
+  const targetAppId = currentAppDrawerCtx.baseVals?.appId || '';
+  if (!confirm(`App ID [${targetAppId}] 항목을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) {
+    return;
+  }
+
+  const btnDel = document.getElementById('btnAppDrawerDelete');
+  if (btnDel) { btnDel.disabled = true; btnDel.textContent = 'Deleting...'; }
+
+  try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
+    const { data: res, error } = await sb.rpc('delete_imds_application', {
+      p_id: currentAppDrawerCtx.dbId
+    });
+    if (error) throw error;
+
+    if (res?.status === 'success') {
+      appDetailCache.clear();
+      closeAppDrawer();
+      await fetchApplicationData('', true);
+    } else {
+      throw new Error(res?.message || 'Delete failed.');
+    }
+  } catch (err) {
+    console.error('deleteCurrentAppRecord Error:', err);
+    alert(`삭제 실패: ${err.message}`);
+  } finally {
+    if (btnDel) { btnDel.disabled = false; btnDel.textContent = '🗑️ Delete'; }
+  }
+}
+window.deleteCurrentAppRecord = deleteCurrentAppRecord;
+
+const closeAppDrawer = () => {
+  currentAppDrawerCtx = null;
+  document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'none');
+};
 window.closeAppDrawer = closeAppDrawer;
 
 // =========================================================================
