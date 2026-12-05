@@ -22,8 +22,7 @@ from openpyxl.cell.rich_text import TextBlock, CellRichText
 from openpyxl.cell.text import InlineFont
 from playwright.sync_api import sync_playwright
 
-# Google API Libraries
-import gspread
+# Google Drive API Libraries (원본 파일 백업용)
 from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -36,7 +35,6 @@ EMAIL_SENDER = os.environ.get("ALERT_EMAIL_SENDER", "")
 EMAIL_PASSWORD = os.environ.get("ALERT_EMAIL_PASSWORD", "")
 EMAIL_RECEIVER = os.environ.get("ALERT_EMAIL_RECEIVER", "")
 
-TARGET_SPREADSHEET_ID = os.environ.get("RMI_SPREADSHEET_ID") or os.environ.get("TARGET_SPREADSHEET_ID", "1u_fOmUwj1AdAif6sBVcWgMuR3vAcxGb6Bz1tY0Bz45Q")
 SA_KEY_STR = os.environ.get("GDRIVE_SA_KEY") or os.environ.get("SA_KEY") or os.environ.get("REG_SA_KEY", "")
 GDRIVE_FOLDER_ID = os.environ.get("GDRIVE_FOLDER_ID", "")
 
@@ -60,11 +58,8 @@ UUID_PATTERN = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-
 
 
 def get_google_credentials():
-    """Service Account Credentials 객체 생성"""
-    scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
-    ]
+    """Service Account Credentials 객체 생성 (Google Drive 백업 전용)"""
+    scopes = ["https://www.googleapis.com/auth/drive"]
     if SA_KEY_STR:
         try:
             key_data = json.loads(SA_KEY_STR)
@@ -84,66 +79,52 @@ def sanitize_traceback(tb_str: str) -> str:
     return sanitized
 
 
-def fetch_previous_summary_direct() -> dict:
-    """Google Sheet의 'Summary History' 시트 최신 행 데이터를 직접 읽어옵니다. (14열 체계)"""
+def fetch_previous_summary_from_supabase() -> dict:
+    """Supabase 'ws_smelter_summary_history' 테이블의 최신 1행 데이터를 조회합니다."""
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        print("ℹ [Previous Summary] Missing Supabase credentials. Proceeding without diff.")
+        return {}
+
     try:
-        creds = get_google_credentials()
-        gc = gspread.authorize(creds)
-        sh = gc.open_by_key(TARGET_SPREADSHEET_ID)
+        endpoint = f"{SUPABASE_URL}/rest/v1/ws_smelter_summary_history?select=*&order=logged_at.desc&limit=1"
+        req_headers = {
+            "apikey": SUPABASE_SECRET_KEY,
+            "Authorization": f"Bearer {SUPABASE_SECRET_KEY}"
+        }
+        resp = requests.get(endpoint, headers=req_headers, timeout=20)
+        if not resp.ok:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text}")
 
-        try:
-            ws = sh.worksheet("Summary History")
-        except gspread.exceptions.WorksheetNotFound:
-            print("ℹ [Previous Summary] 'Summary History' tab not found. Initial run.")
-            return {}
-
-        records = ws.get_all_values()
-        if len(records) <= 1:
+        rows = resp.json()
+        if not rows:
             print("ℹ [Previous Summary] No previous history rows found. Initial run.")
             return {}
 
-        last_row = records[-1]
+        d = rows[0]
         def to_int(val):
             try:
-                return int(str(val).replace(",", "").strip())
+                return int(val) if val is not None else 0
             except Exception:
                 return 0
 
-        d = {
-            "date": last_row[0] if len(last_row) > 0 else "",
-            "cmrt": to_int(last_row[1]) if len(last_row) > 1 else 0,
-            "emrt": to_int(last_row[2]) if len(last_row) > 2 else 0,
-            "amrt": to_int(last_row[3]) if len(last_row) > 3 else 0,
-            "revision": to_int(last_row[4]) if len(last_row) > 4 else 0,
-            "eligible": to_int(last_row[5]) if len(last_row) > 5 else 0,
-            "public": to_int(last_row[6]) if len(last_row) > 6 else 0,
-            "total": to_int(last_row[7]) if len(last_row) > 7 else 0,
-            "unique_id": to_int(last_row[8]) if len(last_row) > 8 else 0,
-            "conformant": to_int(last_row[9]) if len(last_row) > 9 else 0,
-            "active": to_int(last_row[10]) if len(last_row) > 10 else 0,
-            "identified": to_int(last_row[11]) if len(last_row) > 11 else 0,
-            "removed": to_int(last_row[12]) if len(last_row) > 12 else 0,
-            "others": to_int(last_row[13]) if len(last_row) > 13 else 0
-        }
-
-        print(f"📥 [Previous Summary Loaded]: Last record on {d.get('date')} (Total Unique: {d.get('unique_id')})")
+        print(f"📥 [Previous Summary Loaded]: Last record on {d.get('logged_at')} (Total Unique: {to_int(d.get('unique_id'))})")
         return {
             "raw_sources": {
-                "CMRT": d["cmrt"],
-                "EMRT": d["emrt"],
-                "AMRT": d["amrt"],
-                "Revision": d["revision"],
-                "Eligible": d["eligible"],
-                "Public": d["public"],
-                "total": d["total"]
+                "CMRT": to_int(d.get("cmrt")),
+                "EMRT": to_int(d.get("emrt")),
+                "AMRT": to_int(d.get("amrt")),
+                "Revision": to_int(d.get("revision")),
+                "Eligible": to_int(d.get("eligible")),
+                "Public": to_int(d.get("public")),
+                "total": to_int(d.get("total"))
             },
             "unique_status": {
-                "conformant": d["conformant"],
-                "active": d["active"],
-                "identified": d["identified"],
-                "removed": d["removed"],
-                "others": d["others"],
-                "total": d["unique_id"]
+                "conformant": to_int(d.get("conformant")),
+                "active": to_int(d.get("active")),
+                "identified": to_int(d.get("identified")),
+                "removed": to_int(d.get("removed")),
+                "others": to_int(d.get("others")),
+                "total": to_int(d.get("unique_id"))
             }
         }
     except Exception as e:
@@ -449,52 +430,47 @@ def format_date(val):
     return val_str
 
 
-def log_summary_to_sheets_direct(timestamp_log_str, original_source_counts, unique_id_count, unique_counts):
-    """Google Sheet 'Summary History' 시트에 A열 기준으로 안전하게 한 줄 직접 추가 (14열 체계)"""
-    try:
-        creds = get_google_credentials()
-        gc = gspread.authorize(creds)
-        sh = gc.open_by_key(TARGET_SPREADSHEET_ID)
+def log_summary_to_supabase(logged_at_iso, original_source_counts, unique_id_count, unique_counts):
+    """Supabase 'ws_smelter_summary_history' 테이블에 집계 수치 1행을 적재합니다."""
+    if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
+        print("   ⚠️ Missing Supabase credentials. Skipping summary history logging.")
+        return
 
-        try:
-            ws = sh.worksheet("Summary History")
-        except gspread.exceptions.WorksheetNotFound:
-            ws = sh.add_worksheet(title="Summary History", rows=100, cols=20)
-            headers = [
-                "Date", "CMRT", "EMRT", "AMRT", "Revision", "Eligible", "Public",
-                "Total Sources", "Unique CID Count",
-                "Conformant", "Active", "Identified", "Removed", "Others"
-            ]
-            ws.update(values=[headers], range_name="A1:N1")
+    try:
+        endpoint = f"{SUPABASE_URL}/rest/v1/ws_smelter_summary_history"
+        req_headers = {
+            "apikey": SUPABASE_SECRET_KEY,
+            "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal"
+        }
 
         total_sources_sum = sum(original_source_counts.values())
-        row_to_append = [
-            timestamp_log_str,
-            original_source_counts["CMRT"],
-            original_source_counts["EMRT"],
-            original_source_counts["AMRT"],
-            original_source_counts["Revision"],
-            original_source_counts["Eligible"],
-            original_source_counts["Public"],
-            total_sources_sum,
-            unique_id_count,
-            unique_counts["conformant"],
-            unique_counts["active"],
-            unique_counts["identified"],
-            unique_counts["removed"],
-            unique_counts["others"]
-        ]
+        payload = {
+            "logged_at": logged_at_iso,
+            "cmrt": int(original_source_counts["CMRT"]),
+            "emrt": int(original_source_counts["EMRT"]),
+            "amrt": int(original_source_counts["AMRT"]),
+            "revision": int(original_source_counts["Revision"]),
+            "eligible": int(original_source_counts["Eligible"]),
+            "public": int(original_source_counts["Public"]),
+            "total": int(total_sources_sum),
+            "unique_id": int(unique_id_count),
+            "conformant": int(unique_counts["conformant"]),
+            "active": int(unique_counts["active"]),
+            "identified": int(unique_counts["identified"]),
+            "removed": int(unique_counts["removed"]),
+            "others": int(unique_counts["others"]),
+            "remarks": None
+        }
 
-        # A열 데이터 개수 기준 다음 행 번호 계산 (P열 메모 등으로 인한 append_row 오작동 방지)
-        col_a_vals = ws.col_values(1)
-        next_row = len(col_a_vals) + 1
-        target_range = f"A{next_row}:N{next_row}"
+        resp = requests.post(endpoint, headers=req_headers, json=payload, timeout=20)
+        if not resp.ok:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text}")
 
-        ws.update(values=[row_to_append], range_name=target_range)
-        print(f"   -> 📈 [Summary History Logged]: Successfully updated row directly to {target_range} in 'Summary History'.")
+        print(f"   -> 📈 [Summary History Logged]: Successfully inserted row into 'ws_smelter_summary_history' ({logged_at_iso}).")
     except Exception as e:
-        print(f"   ⚠️ Could not record summary history to Sheets: {e}")
-
+        print(f"   ⚠️ Could not record summary history to Supabase: {e}")
 
 def consolidate_and_export(output_filename, timestamp_full_str, today_str):
     print("\n=========================================================")
@@ -1104,8 +1080,8 @@ def sync_to_supabase_smelter_log(headers, smelter_rows_data):
     if not SUPABASE_URL or not SUPABASE_SECRET_KEY:
         raise ValueError("SUPABASE_URL or SUPABASE_SECRET_KEY is not configured.")
 
-    print("\n   -> 🗄️ Syncing Master Data to Supabase ('smelter_log')...")
-    endpoint = f"{supabase_url}/rest/v1/ws_smelter_log"
+    print("\n   -> 🗄️ Syncing Master Data to Supabase ('ws_smelter_log')...")
+    endpoint = f"{SUPABASE_URL}/rest/v1/ws_smelter_log"
     req_headers = {
         "apikey": SUPABASE_SECRET_KEY,
         "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
@@ -1159,14 +1135,14 @@ if __name__ == "__main__":
     today_str = now_kst.strftime("%Y-%m-%d")
     today_file_tag = now_kst.strftime("%Y%m%d")
     timestamp_full_str = now_kst.strftime("%Y-%m-%d %H:%M:%S") + " KST (UTC+9)"
-    timestamp_log_str = now_kst.strftime("%Y-%m-%d %H:%M:%S KST")
+    timestamp_iso_kst = now_kst.strftime("%Y-%m-%d %H:%M:%S+09:00")
 
     base_name = f"{BASE_TITLE}_{today_file_tag}"
 
     print(f"\n=== RMI Facility & Smelter Sync Started at {timestamp_full_str} ===")
 
     try:
-        prev_summary = fetch_previous_summary_direct()
+        prev_summary = fetch_previous_summary_from_supabase()
         prev_raw = prev_summary.get("raw_sources", {})
         prev_unique = prev_summary.get("unique_status", {})
 
@@ -1176,7 +1152,7 @@ if __name__ == "__main__":
         )
 
         sync_to_google_services_direct(headers, smelter_rows_data)
-        log_summary_to_sheets_direct(timestamp_log_str, raw_counts, unique_id_count, unique_counts)
+        log_summary_to_supabase(timestamp_iso_kst, raw_counts, unique_id_count, unique_counts)
 
         total_sources_sum = sum(raw_counts.values())
         prev_total_sources = prev_raw.get("total")
@@ -1449,8 +1425,8 @@ if __name__ == "__main__":
 
             <!-- View Records Button Section -->
             <div style="margin-top: 24px; margin-bottom: 8px; text-align: center;">
-                <a href="https://docs.google.com/spreadsheets/d/{TARGET_SPREADSHEET_ID}/edit" target="_blank" class="btn-cta" style="display: inline-block; padding: 10px 24px; background-color: #16a34a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; letter-spacing: -0.2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);">
-                    View Records &rarr;
+                <a href="https://a2mds.com/workspace" target="_blank" class="btn-cta" style="display: inline-block; padding: 10px 24px; background-color: #16a34a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; letter-spacing: -0.2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);">
+                    Open a2MDS Workspace &rarr;
                 </a>
             </div>
 
