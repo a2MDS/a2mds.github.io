@@ -208,22 +208,17 @@ function bindDelegatedEvents() {
   }
 }
 
-function resolveLoginEmail(rawInput) {
-  const clean = String(rawInput || '').trim().toLowerCase();
-  if (clean.includes('@')) return clean;
-  if (clean === 'a2mds' || clean === 'jpahn') return 'jpahn@a2mds.com';
-  return `${clean}@a2mds.com`;
-}
-
 async function executeApaLogin() {
-  const rawId = ($('apaLoginId')?.value || '').trim();
+  const email = ($('apaLoginId')?.value || '').trim().toLowerCase();
   const pwInput = $('apaLoginPw');
   const password = pwInput?.value || '';
   const btn = $('btnApaLoginSubmit');
 
-  if (!rawId || !password) return showLoginError('Please enter both User ID / Email and Password.');
+  if (!email || !password) return showLoginError('Please enter both Email and Password.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return showLoginError('Please enter a valid email address.');
+  }
 
-  const email = resolveLoginEmail(rawId);
   $('apaLoginError').style.display = 'none';
   btn.disabled = true;
   btn.textContent = 'Authenticating...';
@@ -249,7 +244,7 @@ async function executeApaLogin() {
       apaState.token = res.access_token;
       apaState.refreshToken = res.refresh_token || '';
       apaState.role = apaRole;
-      apaState.userId = rawId.includes('@') ? rawId.split('@')[0] : rawId;
+      apaState.userId = email;
 
       sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
       sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
@@ -374,7 +369,6 @@ async function refreshSupabaseSession() {
 
 async function sbRestFetch(path, options = {}, retried = false) {
   if (!apaState.token) {
-    handleUnauthorizedSession();
     throw new Error('No active session.');
   }
 
@@ -393,12 +387,15 @@ async function sbRestFetch(path, options = {}, retried = false) {
   if (resp.status === 401 && !retried) {
     const refreshed = await refreshSupabaseSession();
     if (refreshed) return sbRestFetch(path, options, true);
+    const errBody = await resp.json().catch(() => ({}));
+    console.error('Supabase 401 detail:', path, errBody);
     handleUnauthorizedSession();
-    throw new Error('Session expired.');
+    throw new Error(`Session rejected (401): ${errBody.message || errBody.hint || 'Unauthorized'}`);
   }
 
   if (!resp.ok) {
     const errBody = await resp.json().catch(() => ({}));
+    console.error('Supabase REST error:', resp.status, path, errBody);
     throw new Error(errBody.message || `Database error (${resp.status})`);
   }
 
