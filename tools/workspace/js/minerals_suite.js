@@ -35,7 +35,6 @@ window.MineralsSuite = (function () {
     projects: [],
     submissions: [],
     vendors: [],
-    tenants: [], // [{ company_id, company_name }] for Admin selection
     activeProjectId: null,
     activeProjectData: null, // { snapshot, backupsBySlotId }
     activeProjectSubTab: 'slots', // 'slots' | 'allSmelters' | 'uniqueSmelters'
@@ -295,30 +294,22 @@ window.MineralsSuite = (function () {
     const ctx = getUserContext();
 
     try {
-      const queries = [
+      const [projRes, subSummaryRes, vndRes] = await Promise.all([
         sb.from('ws_minerals_projects')
           .select('id, company_id, project_name, scope, status, created_by, status_changed_at, remarks, created_at, updated_at')
+          .eq('company_id', ctx.companyId)
           .neq('status', 'Deleted')
           .order('created_at', { ascending: false }),
         sb.from('ws_minerals_submissions')
           .select('id, company_id, project_id, status')
+          .eq('company_id', ctx.companyId)
           .neq('status', 'Deleted'),
         sb.from('ws_minerals_vendors')
           .select('*')
+          .eq('company_id', ctx.companyId)
           .neq('status', 'Deleted')
           .order('vendor_name', { ascending: true })
-      ];
-
-      if (ctx.isAdmin) {
-        queries.push(
-          sb.from('ws_profiles')
-            .select('company_id, company_name')
-            .order('company_id', { ascending: true })
-        );
-      }
-
-      const results = await Promise.all(queries);
-      const [projRes, subSummaryRes, vndRes, profRes] = results;
+      ]);
 
       if (projRes.error) throw projRes.error;
       if (subSummaryRes.error) throw subSummaryRes.error;
@@ -333,19 +324,6 @@ window.MineralsSuite = (function () {
         .map(s => mapSubmissionRow(s, activeProjectMap.get(s.project_id)));
 
       state.vendors = (vndRes.data || []).map(mapVendorRow);
-
-      if (profRes && !profRes.error && Array.isArray(profRes.data)) {
-        const tenantMap = new Map();
-        profRes.data.forEach(p => {
-          const cid = String(p.company_id || '').trim();
-          if (cid && !tenantMap.has(cid)) {
-            tenantMap.set(cid, String(p.company_name || cid).trim());
-          }
-        });
-        state.tenants = Array.from(tenantMap.entries()).map(([company_id, company_name]) => ({ company_id, company_name }));
-      } else {
-        state.tenants = [{ company_id: ctx.companyId, company_name: ctx.companyName }];
-      }
 
       updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
       renderProjectsDirectory();
@@ -553,7 +531,6 @@ window.MineralsSuite = (function () {
     const tbody = document.getElementById('mineralsProjectsTableBody');
     if (!tbody) return;
 
-    const ctx = getUserContext();
     const f = state.filters.projects;
     const optScopes = new Set();
     const optStatuses = new Set();
@@ -633,7 +610,6 @@ window.MineralsSuite = (function () {
       const pStatusChanged = rawStatusChanged.length >= 10 ? rawStatusChanged.slice(0, 10) : '';
 
       const pId = proj['Project ID'];
-      const pCompId = proj['Company ID'] || '';
       const slots = state.submissions.filter(s => s['Project ID'] === pId && s['Status'] !== 'Deleted');
       const submitted = slots.filter(s => s['Status'] === 'Submitted').length;
       const total = slots.length;
@@ -664,10 +640,6 @@ window.MineralsSuite = (function () {
       else if (rawStatus === 'In Progress') statusHtml = '<span class="text-info">In Progress</span>';
       else if (rawStatus && rawStatus !== '-') statusHtml = `<span class="text-muted">${escHtml(rawStatus)}</span>`;
 
-      const tenantTag = (ctx.isAdmin && pCompId && pCompId !== ctx.companyId)
-        ? `<span class="font-mono text-xs text-muted" style="background:#f1f5f9; padding:1px 5px; border-radius:4px; margin-left:4px;">${escHtml(pCompId)}</span>`
-        : '';
-
       html += `
         <tr>
           <td class="data-cell cell-left cell-ellipsis" style="padding:8px 12px;">
@@ -679,7 +651,6 @@ window.MineralsSuite = (function () {
                title="${escHtml(pName)}">
               <span style="font-size:0.95rem;">📁</span>
               <span class="cell-ellipsis" style="max-width:200px;">${escHtml(pName)}</span>
-              ${tenantTag}
             </a>
           </td>
           <td class="data-cell cell-center">${progressHtml}</td>
@@ -2082,8 +2053,6 @@ window.MineralsSuite = (function () {
   }
 
   function openCreateProjectModal() {
-    const ctx = getUserContext();
-
     let modal = document.getElementById('modalMineralsCreateProject');
     if (!modal) {
       modal = document.createElement('div');
@@ -2096,10 +2065,6 @@ window.MineralsSuite = (function () {
             <button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsCreateProject').style.display='none'">&times;</button>
           </div>
           <div class="flex-col gap-3">
-            <div class="modal-field" id="wrapNewProjTenant" style="display:none;">
-              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Company (Company ID)</label>
-              <select id="selNewProjCompanyId" class="page-select" style="width:100%; height:36px; padding:6px 10px;"></select>
-            </div>
             <div class="modal-field">
               <label class="text-sm font-medium text-muted mb-1" style="display:block;">Project Name</label>
               <input type="text" id="inpNewProjName" class="auth-input-field" placeholder="e.g. Ford_Company Level" autofocus>
@@ -2126,16 +2091,6 @@ window.MineralsSuite = (function () {
       document.body.appendChild(modal);
     }
 
-    const tenantWrap = document.getElementById('wrapNewProjTenant');
-    const tenantSel = document.getElementById('selNewProjCompanyId');
-    if (ctx.isAdmin && tenantWrap && tenantSel) {
-      tenantWrap.style.display = 'block';
-      const list = state.tenants.length ? state.tenants : [{ company_id: ctx.companyId, company_name: ctx.companyName }];
-      tenantSel.innerHTML = list.map(t => `<option value="${escHtml(t.company_id)}" ${t.company_id === ctx.companyId ? 'selected' : ''}>${escHtml(t.company_name)} (${escHtml(t.company_id)})</option>`).join('');
-    } else if (tenantWrap) {
-      tenantWrap.style.display = 'none';
-    }
-
     document.getElementById('inpNewProjName').value = '';
     document.getElementById('selNewProjScope').value = 'CMRT';
     document.getElementById('inpNewProjRemarks').value = '';
@@ -2153,9 +2108,7 @@ window.MineralsSuite = (function () {
     }
 
     const ctx = getUserContext();
-    const selectedCompId = (ctx.isAdmin && document.getElementById('selNewProjCompanyId')?.value)
-      ? document.getElementById('selNewProjCompanyId').value.trim()
-      : ctx.companyId;
+    const selectedCompId = ctx.companyId;
 
     updateSyncBadge('Creating Project...');
     document.getElementById('modalMineralsCreateProject').style.display = 'none';
@@ -2624,6 +2577,7 @@ window.MineralsSuite = (function () {
       const { data: refreshed, error: refErr } = await sb
         .from('ws_minerals_vendors')
         .select('*')
+        .eq('company_id', targetCompanyId)
         .neq('status', 'Deleted')
         .order('vendor_name', { ascending: true });
 
@@ -2653,7 +2607,6 @@ window.MineralsSuite = (function () {
     const tbody = document.getElementById('mineralsVendorTableBody');
     if (!tbody) return;
 
-    const ctx = getUserContext();
     const f = state.filters.vendors;
     const optStatuses = new Set();
 
@@ -2680,7 +2633,6 @@ window.MineralsSuite = (function () {
 
     pagedVendors.forEach(v => {
       const vId = v['Vendor ID'];
-      const vCompId = v['Company ID'] || '';
       const vName = v['Vendor Name (Master)'] || v['Master Vendor Name'] || '';
       const vCode = v['Vendor Code (Internal)'] || v['Internal Code'] || '';
       const rawStatus = String(v['Status'] || '').trim();
@@ -2705,16 +2657,12 @@ window.MineralsSuite = (function () {
       else if (rawStatus === 'Inactive') statusHtml = '<span class="text-muted">Inactive</span>';
       else if (rawStatus && rawStatus !== '-') statusHtml = `<span class="text-muted">${escHtml(rawStatus)}</span>`;
 
-      const tenantTag = (ctx.isAdmin && vCompId && vCompId !== ctx.companyId)
-        ? `<span class="font-mono text-xs text-muted" style="background:#f1f5f9; padding:1px 5px; border-radius:4px; margin-left:4px;">${escHtml(vCompId)}</span>`
-        : '';
-
       const codeClean = (vCode && vCode !== '-') ? vCode : '';
       const remarksClean = (vRemarks && vRemarks !== '-') ? vRemarks : '';
 
       html += `
         <tr>
-          <td class="data-cell cell-left text-main" style="padding-left:12px;">${escHtml(vName)}${tenantTag}</td>
+          <td class="data-cell cell-left text-main" style="padding-left:12px;">${escHtml(vName)}</td>
           <td class="data-cell cell-center font-mono text-muted">${escHtml(codeClean)}</td>
           <td class="data-cell cell-center">${statusHtml}</td>
           <td class="data-cell cell-left">${contactsHtml}</td>
@@ -2776,7 +2724,6 @@ window.MineralsSuite = (function () {
 
   function openVendorFormModal(title, companyId, name, code, status, c1Name, c1Email, c2Name, c2Email, c3Name, c3Email, c4Name, c4Email, remarks) {
     const isEdit = Boolean(editingVendorId);
-    const ctx = getUserContext();
 
     let modal = document.getElementById('modalMineralsVendorForm');
     if (!modal) {
@@ -2791,11 +2738,6 @@ window.MineralsSuite = (function () {
           </div>
 
           <div style="overflow-y:auto; padding-right:4px; display:flex; flex-direction:column; gap:10px;">
-            <div class="modal-field" id="wrapVendorFormTenant" style="display:none;">
-              <label class="text-sm font-medium text-muted mb-1" style="display:block;">Company (Company ID)</label>
-              <select id="selVendorFormCompanyId" class="page-select" style="width:100%; height:34px; padding:4px 8px;"></select>
-            </div>
-
             <div class="flex-start gap-2">
               <div class="modal-field" style="flex:7;">
                 <div class="flex-between mb-1">
@@ -2859,17 +2801,6 @@ window.MineralsSuite = (function () {
 
     document.getElementById('lblVendorFormTitle').textContent = title;
 
-    const tenantWrap = document.getElementById('wrapVendorFormTenant');
-    const tenantSel = document.getElementById('selVendorFormCompanyId');
-    if (ctx.isAdmin && tenantWrap && tenantSel) {
-      tenantWrap.style.display = 'block';
-      const list = state.tenants.length ? state.tenants : [{ company_id: ctx.companyId, company_name: ctx.companyName }];
-      tenantSel.innerHTML = list.map(t => `<option value="${escHtml(t.company_id)}" ${t.company_id === companyId ? 'selected' : ''}>${escHtml(t.company_name)} (${escHtml(t.company_id)})</option>`).join('');
-      tenantSel.disabled = isEdit;
-    } else if (tenantWrap) {
-      tenantWrap.style.display = 'none';
-    }
-
     const inpName = document.getElementById('inpVendorFormName');
     const lockBadge = document.getElementById('badgeVendorNameLock');
     inpName.value = name;
@@ -2922,9 +2853,7 @@ window.MineralsSuite = (function () {
     }
 
     const ctx = getUserContext();
-    const targetCompanyId = (ctx.isAdmin && document.getElementById('selVendorFormCompanyId')?.value)
-      ? document.getElementById('selVendorFormCompanyId').value.trim()
-      : ctx.companyId;
+    const targetCompanyId = ctx.companyId;
     const vendorId = editingVendorId || (await allocateEntityIds('VND', 1))[0];
 
     // 동일 테넌트(company_id) 내 중복 검사 1순위: Vendor Code

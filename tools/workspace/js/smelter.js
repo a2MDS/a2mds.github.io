@@ -110,7 +110,7 @@ let currentSettingsInnerTab = 'cahra';
 let cahraSettingsFilters = { country: '', remarks: '' };
 let cahraSettingsMultiFilters = { scope: new Set(), type: new Set() };
 let socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' };
-let socsSettingsMultiFilters = { scope: new Set(), metal: new Set() };
+let socsSettingsMultiFilters = { scope: new Set(), ddStatus: new Set(), metal: new Set() };
 
 window.consolidatedDataStore = consolidatedDataStore;
 
@@ -169,6 +169,7 @@ function findMasterFacilityByCid(cid) {
   const row = consolidatedDataStore.find(r => String(r[idIdx] || '').trim().toUpperCase() === target);
   if (!row) return null;
   return {
+    ddStatus: cleanDisplayText(row._rmap || normalizeRmapStatus(row[getColIndex('rmap')])),
     metal: cleanDisplayText(row[getColIndex('metal')]),
     facilityName: cleanDisplayText(row[getColIndex('name')]),
     country: cleanDisplayText(row[getColIndex('country')])
@@ -470,11 +471,11 @@ function openCurrentSettingsAddModal() {
 function resetCurrentSettingsFilters() {
   if (currentSettingsInnerTab === 'socs') {
     socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' };
-    socsSettingsMultiFilters = { scope: new Set(), metal: new Set() };
+    socsSettingsMultiFilters = { scope: new Set(), ddStatus: new Set(), metal: new Set() };
     ['socsCfgFilterCid', 'socsCfgFilterName', 'socsCfgFilterCountry', 'socsCfgFilterRemarks'].forEach(id => {
       const el = document.getElementById(id); if (el) el.value = '';
     });
-    ['scope', 'metal'].forEach(k => {
+    ['scope', 'ddStatus', 'metal'].forEach(k => {
       const txt = document.getElementById(`socsCfgMsText_${k}`); if (txt) txt.textContent = 'All';
     });
     renderSocsUnifiedTable();
@@ -499,8 +500,8 @@ function downloadCurrentSettingsExcel() {
   if (currentSettingsInnerTab === 'socs') {
     const rows = getUnifiedSocsRows();
     if (!rows.length) return alert('No records to export.');
-    const headers = ['No.', 'Scope', 'CID', 'Metal', 'Standard Facility Name', 'Country', 'Remarks', 'Updated (KST)'];
-    const data = rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.cid, r.metal, r.facilityName, r.country, r.remarks, r.updated]);
+    const headers = ['No.', 'Scope', 'CID', 'DD Status', 'Metal', 'Standard Facility Name', 'Country', 'Remarks', 'Updated (KST)'];
+    const data = rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.cid, r.ddStatus, r.metal, r.facilityName, r.country, r.remarks, r.updated]);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...data]), 'SoCs');
     XLSX.writeFile(wb, `SoCs_List_${y}${m}${d}.xlsx`);
   } else {
@@ -525,9 +526,10 @@ function getUnifiedCahraRows() {
 function getUnifiedSocsRows() {
   const source = isSmelterAdmin() ? [...socsCommonRecords, ...socsUserRecords] : [...socsUserRecords];
   return source.map(r => {
-    const info = (!r.metal || !r.facilityName || !r.country) ? findMasterFacilityByCid(r.cid) : null;
+    const info = findMasterFacilityByCid(r.cid);
     return {
       ...r,
+      ddStatus: info?.ddStatus || '',
       metal: r.metal || info?.metal || '',
       facilityName: r.facilityName || info?.facilityName || '',
       country: r.country || info?.country || ''
@@ -685,6 +687,11 @@ function renderSocsUnifiedTable() {
   const filtered = allRows.filter(r => {
     const scopeLbl = scopeDisplayLabel(r.scope);
     if (socsSettingsMultiFilters.scope.size && !socsSettingsMultiFilters.scope.has(scopeLbl)) return false;
+    if (socsSettingsMultiFilters.ddStatus.size) {
+      const dd = r.ddStatus || '';
+      if (!dd && !socsSettingsMultiFilters.ddStatus.has('(blank)')) return false;
+      if (dd && !socsSettingsMultiFilters.ddStatus.has(dd)) return false;
+    }
     if (socsSettingsMultiFilters.metal.size) {
       const m = r.metal || '';
       if (!m && !socsSettingsMultiFilters.metal.has('(blank)')) return false;
@@ -698,7 +705,7 @@ function renderSocsUnifiedTable() {
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-state-row text-sm">No Smelters of Concern records found.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-state-row text-sm">No Smelters of Concern records found.</td></tr>`;
     return;
   }
 
@@ -710,6 +717,7 @@ function renderSocsUnifiedTable() {
          <button type="button" class="btn-row-action btn-del" onclick="deleteSocsRecord(${idArg})" title="Delete">🗑️</button>`
       : '';
     const escCid = escapeSmelterHtml(r.cid);
+    const escDdStatus = escapeSmelterHtml(r.ddStatus);
     const escMetal = escapeSmelterHtml(r.metal);
     const escName = escapeSmelterHtml(r.facilityName);
     const escCountry = escapeSmelterHtml(r.country);
@@ -722,6 +730,7 @@ function renderSocsUnifiedTable() {
         <td class="data-cell text-center font-mono text-sm" style="padding:6px 4px;">
           <span class="clickable-cid" onclick="copyTextToClipboard('${r.cid.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${escCid}</span>
         </td>
+        <td class="data-cell text-center cell-ellipsis text-sm" style="padding:6px 4px;" title="${escDdStatus}">${escDdStatus}</td>
         <td class="data-cell text-center cell-ellipsis text-sm" style="padding:6px 4px;" title="${escMetal}">${escMetal}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escName}">${escName}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escCountry}">${escCountry}</td>

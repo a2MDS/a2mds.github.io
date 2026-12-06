@@ -1542,9 +1542,10 @@
             <table class="data-table" id="socsUnifiedTable" style="table-layout: fixed; width: 100%;">
               <colgroup>
                 <col style="width: 3%;">
-                <col style="width: 10%;">
                 <col style="width: 9%;">
-                <col style="width: 8%;">
+                <col style="width: 8.5%;">
+                <col style="width: 8.5%;">
+                <col style="width: 7%;">
                 <col style="width: 15%;">
                 <col style="width: 10%;">
                 <col style="width: auto;">
@@ -1556,6 +1557,7 @@
                   <th class="data-table-th text-center">No.</th>
                   <th class="data-table-th text-center">Scope</th>
                   <th class="data-table-th text-center">CID</th>
+                  <th class="data-table-th text-center">DD Status</th>
                   <th class="data-table-th text-center">Metal</th>
                   <th class="data-table-th text-left">Standard Facility Name</th>
                   <th class="data-table-th text-left">Country</th>
@@ -1575,6 +1577,15 @@
                     </div>
                   </th>
                   <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCid" placeholder="CID..." oninput="onSocsSettingsFilterChange('cid', this.value)"></th>
+                  <th class="filter-th" style="padding:4px 2px;">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_ddStatus" onclick="toggleSettingsDropdown('socs', 'ddStatus')">
+                        <span class="multiselect-btn-text" id="socsCfgMsText_ddStatus">All</span>
+                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_ddStatus"></div>
+                    </div>
+                  </th>
                   <th class="filter-th" style="padding:4px 2px;">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="socsCfgMsBtn_metal" onclick="toggleSettingsDropdown('socs', 'metal')">
