@@ -1425,7 +1425,7 @@ if __name__ == "__main__":
 
             <!-- View Records Button Section -->
             <div style="margin-top: 24px; margin-bottom: 8px; text-align: center;">
-                <a href="https://a2mds.com/workspace" target="_blank" class="btn-cta" style="display: inline-block; padding: 10px 24px; background-color: #16a34a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; letter-spacing: -0.2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);">
+                <a href="https://a2mds.com/tools/workspace" target="_blank" class="btn-cta" style="display: inline-block; padding: 10px 24px; background-color: #16a34a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px; letter-spacing: -0.2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);">
                     Open a2MDS Workspace &rarr;
                 </a>
             </div>

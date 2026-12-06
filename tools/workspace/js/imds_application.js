@@ -49,8 +49,35 @@ window.toggleAppSummarySection = toggleAppSummarySection;
 function formatAppDateStr(val) {
   const s = formatAppBlank(val);
   if (!s || s === 'null' || s === '-') return '';
-  const m = s.match(/^(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})/);
-  if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+
+  // 1. YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
+  const isoMatch = s.match(/^(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})(?:[T\s].*)?$/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${String(isoMatch[2]).padStart(2, '0')}-${String(isoMatch[3]).padStart(2, '0')}`;
+  }
+
+  // 2. DD/MM/YYYY / DD-MM-YYYY / DD.MM.YYYY (EU Official Journal standard)
+  const euMatch = s.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})(?:[T\s].*)?$/);
+  if (euMatch) {
+    const p1 = parseInt(euMatch[1], 10);
+    const p2 = parseInt(euMatch[2], 10);
+    const yyyy = euMatch[3];
+    // p2가 12를 초과하면 MM/DD/YYYY로 보정, 그 외에는 EU 표기(DD/MM/YYYY) 우선 적용
+    const day = p2 > 12 ? p2 : p1;
+    const month = p2 > 12 ? p1 : p2;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${yyyy}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+  }
+
+  // 3. Excel Serial Date Number (e.g. 43075)
+  if (/^\d{5}$/.test(s)) {
+    const serial = parseInt(s, 10);
+    const utcMs = Math.round((serial - 25569) * 86400 * 1000);
+    const dSerial = new Date(utcMs);
+    if (!isNaN(dSerial.getTime())) return dSerial.toISOString().slice(0, 10);
+  }
+
   const d = new Date(s);
   return !isNaN(d.getTime()) && s.length >= 8 ? d.toISOString().slice(0, 10) : s;
 }
@@ -163,10 +190,11 @@ async function clearAppIndexedDB() {
 
 // 3. Initialization & Sync
 function updateAppAdminUI() {
-  const btnAdd = document.getElementById('btnAppAdminAdd');
-  if (!btnAdd) return;
   const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
-  btnAdd.style.display = isAdmin ? 'inline-flex' : 'none';
+  ['btnAppAdminAdd', 'btnAppAdminUpload', 'btnAppAdminDownload'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isAdmin ? 'inline-flex' : 'none';
+  });
 }
 
 async function initApplicationModule() {
@@ -1115,16 +1143,16 @@ async function saveAppDrawerForm() {
       p_status: getVal('editApp_status'),
       p_reg_reference: getVal('editApp_regRef'),
       p_limit_val: getVal('editApp_limit'),
-      p_after_date: getVal('editApp_after'),
-      p_before_date: getVal('editApp_before'),
-      p_k_elv_before: getVal('editApp_kelvBefore'),
+      p_after_date: formatAppDateStr(getVal('editApp_after')),
+      p_before_date: formatAppDateStr(getVal('editApp_before')),
+      p_k_elv_before: formatAppDateStr(getVal('editApp_kelvBefore')),
       p_risk_level: getVal('editApp_risk'),
       p_elv_annex_conditions: getVal('editApp_ext_0'),
       p_kelv_decree_art9: getVal('editApp_ext_1'),
       p_kelv_ref: getVal('editApp_ext_2'),
       p_typical_uses: getVal('editApp_ext_3'),
       p_additional_notes: getVal('editApp_ext_4'),
-      p_elv_oj_date: getVal('editApp_ext_5'),
+      p_elv_oj_date: formatAppDateStr(getVal('editApp_ext_5')),
       p_amended_by: getVal('editApp_ext_6')
     };
 
@@ -1195,6 +1223,327 @@ const closeAppDrawer = () => {
   document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'none');
 };
 window.closeAppDrawer = closeAppDrawer;
+
+// =========================================================================
+// 5-1. ADMIN BULK EXCEL DOWNLOAD & FULL REFRESH UPLOAD (17 COLUMNS)
+// =========================================================================
+const APP_FULL_EXCEL_HEADERS = [
+  ...APP_LIGHT_HEADERS,
+  ...APP_EXTENDED_HEADERS
+];
+
+function getKstNowStringForAppMeta() {
+  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  return kst.toISOString().replace('T', ' ').substring(0, 19);
+}
+
+async function downloadApplicationExcel() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) {
+    return alert('Admin permission required.');
+  }
+  if (typeof XLSX === 'undefined') {
+    return alert('Excel export library is not loaded.');
+  }
+
+  const btn = document.getElementById('btnAppAdminDownload');
+  const orgText = btn?.textContent || '📥 Download';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Exporting...'; }
+
+  try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
+    const { data, error } = await sb
+      .from('ws_imds_applications')
+      .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level, elv_annex_conditions, kelv_decree_art9, kelv_ref, typical_uses, additional_notes, elv_oj_date, amended_by')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+
+    const rows = (data || []).map(r => [
+      formatAppBlank(r.app_id),
+      formatAppBlank(r.substance_group),
+      formatAppBlank(r.application),
+      formatAppBlank(r.status),
+      formatAppBlank(r.reg_reference),
+      formatAppBlank(r.limit_val),
+      formatAppDateStr(r.after_date),
+      formatAppDateStr(r.before_date),
+      formatAppDateStr(r.k_elv_before),
+      formatAppBlank(r.risk_level),
+      formatAppBlank(r.elv_annex_conditions),
+      formatAppBlank(r.kelv_decree_art9),
+      formatAppBlank(r.kelv_ref),
+      formatAppBlank(r.typical_uses),
+      formatAppBlank(r.additional_notes),
+      formatAppDateStr(r.elv_oj_date),
+      formatAppBlank(r.amended_by)
+    ]);
+
+    if (!rows.length) {
+      return alert('No IMDS Application records found to export.');
+    }
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([APP_FULL_EXCEL_HEADERS, ...rows]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Applications');
+
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    XLSX.writeFile(wb, `IMDS_Applications_${y}${m}${d}.xlsx`);
+  } catch (err) {
+    console.error('downloadApplicationExcel Error:', err);
+    alert(`Download failed: ${err.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orgText; }
+  }
+}
+
+let parsedAppUploadRows = null;
+
+function openAppUploadModal() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) {
+    return alert('Admin permission required.');
+  }
+  parsedAppUploadRows = null;
+  const inp = document.getElementById('appExcelFileInput');
+  if (inp) inp.value = '';
+  const titleEl = document.getElementById('appDropZoneTitle');
+  if (titleEl) titleEl.innerHTML = 'Drag &amp; drop <code>IMDS_Applications_*.xlsx</code> here';
+  const subEl = document.getElementById('appDropZoneSub');
+  if (subEl) subEl.textContent = 'or click to browse file (uses the exact 17-column format exported by Download)';
+  const sumBox = document.getElementById('appUploadSummaryBox');
+  if (sumBox) { sumBox.innerHTML = ''; sumBox.style.display = 'none'; }
+  const statBox = document.getElementById('appUploadStatusBox');
+  if (statBox) { statBox.innerHTML = ''; statBox.style.display = 'none'; }
+  const subBtn = document.getElementById('btnAppUploadSubmit');
+  if (subBtn) { subBtn.style.display = 'none'; subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
+  document.getElementById('appUploadModal')?.style.setProperty('display', 'flex');
+}
+
+function closeAppUploadModal() {
+  parsedAppUploadRows = null;
+  document.getElementById('appUploadModal')?.style.setProperty('display', 'none');
+}
+
+function handleAppDragOver(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('appDropZone')?.classList.add('drag-over');
+}
+
+function handleAppDragLeave(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('appDropZone')?.classList.remove('drag-over');
+}
+
+function handleAppDrop(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('appDropZone')?.classList.remove('drag-over');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) parseAppUploadFile(file);
+}
+
+function handleAppExcelFileInput(e) {
+  const file = e.target?.files?.[0];
+  if (file) parseAppUploadFile(file);
+}
+
+function parseAppUploadFile(file) {
+  const sumBox = document.getElementById('appUploadSummaryBox');
+  const statBox = document.getElementById('appUploadStatusBox');
+  const subBtn = document.getElementById('btnAppUploadSubmit');
+  parsedAppUploadRows = null;
+  if (subBtn) subBtn.style.display = 'none';
+  if (statBox) statBox.style.display = 'none';
+
+  const showParseErr = msg => {
+    if (sumBox) {
+      sumBox.style.display = 'block';
+      sumBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">⚠️ ${window.escapeHtml(msg)}</span>`;
+    }
+  };
+
+  if (typeof XLSX === 'undefined') return showParseErr('Excel parser library is not loaded.');
+  if (!/\.xlsx$/i.test(file.name)) return showParseErr('Please upload a valid .xlsx file.');
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const sheetName = wb.SheetNames.includes('Applications') ? 'Applications' : wb.SheetNames[0];
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
+      if (!aoa.length) return showParseErr('The uploaded sheet is empty.');
+
+      let headerRowIdx = -1;
+      for (let i = 0; i < Math.min(aoa.length, 10); i++) {
+        const norm = aoa[i].map(c => cleanStr(c));
+        if (norm.includes('appid') && norm.includes('application')) {
+          headerRowIdx = i;
+          break;
+        }
+      }
+      if (headerRowIdx === -1) {
+        return showParseErr('Header row with "App ID" and "Application" columns was not found.');
+      }
+
+      const rawHeaderRow = aoa[headerRowIdx];
+      const findCol = kwList => {
+        for (const kw of kwList) {
+          const idx = rawHeaderRow.findIndex(h => cleanStr(h) === kw);
+          if (idx !== -1) return idx;
+        }
+        for (const kw of kwList) {
+          const idx = rawHeaderRow.findIndex(h => cleanStr(h).includes(kw));
+          if (idx !== -1) return idx;
+        }
+        return -1;
+      };
+
+      const colIdxMap = {
+        app_id: findCol(['appid']),
+        substance_group: findCol(['substancegroup']),
+        application: findCol(['application']),
+        status: findCol(['status']),
+        reg_reference: findCol(['regreference', 'reference']),
+        limit_val: findCol(['limit']),
+        after_date: findCol(['after']),
+        before_date: rawHeaderRow.findIndex(h => cleanStr(h).includes('before') && !cleanStr(h).includes('kelv')),
+        k_elv_before: rawHeaderRow.findIndex(h => cleanStr(h).includes('kelv') && cleanStr(h).includes('before')),
+        risk_level: findCol(['risklevel', 'risk']),
+        elv_annex_conditions: findCol(['elvannexiiconditions', 'elvannex']),
+        kelv_decree_art9: findCol(['kelvenforcementdecreeart92', 'decreeart9']),
+        kelv_ref: findCol(['kelvref']),
+        typical_uses: findCol(['typicalusesproducts', 'typicaluses']),
+        additional_notes: findCol(['additionalnotes']),
+        elv_oj_date: findCol(['elvojdate', 'ojdate']),
+        amended_by: findCol(['amendedby'])
+      };
+
+      const records = [];
+      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r];
+        if (!row || !row.length) continue;
+        const getCell = idx => (idx >= 0 && row[idx] !== undefined && row[idx] !== null) ? String(row[idx]).trim() : '';
+
+        const appId = getCell(colIdxMap.app_id);
+        const appName = getCell(colIdxMap.application);
+        if (!appId && !appName) continue;
+
+        records.push({
+          sort_order: records.length + 1,
+          app_id: appId,
+          substance_group: getCell(colIdxMap.substance_group),
+          application: appName,
+          status: getCell(colIdxMap.status),
+          reg_reference: getCell(colIdxMap.reg_reference),
+          limit_val: getCell(colIdxMap.limit_val),
+          after_date: formatAppDateStr(getCell(colIdxMap.after_date)),
+          before_date: formatAppDateStr(getCell(colIdxMap.before_date)),
+          k_elv_before: formatAppDateStr(getCell(colIdxMap.k_elv_before)),
+          risk_level: getCell(colIdxMap.risk_level),
+          elv_annex_conditions: getCell(colIdxMap.elv_annex_conditions),
+          kelv_decree_art9: getCell(colIdxMap.kelv_decree_art9),
+          kelv_ref: getCell(colIdxMap.kelv_ref),
+          typical_uses: getCell(colIdxMap.typical_uses),
+          additional_notes: getCell(colIdxMap.additional_notes),
+          elv_oj_date: formatAppDateStr(getCell(colIdxMap.elv_oj_date)),
+          amended_by: getCell(colIdxMap.amended_by)
+        });
+      }
+
+      if (!records.length) {
+        return showParseErr('No valid Application rows found in the uploaded file.');
+      }
+
+      parsedAppUploadRows = records;
+
+      const titleEl = document.getElementById('appDropZoneTitle');
+      if (titleEl) titleEl.innerHTML = `📄 <strong>${window.escapeHtml(file.name)}</strong>`;
+      const subEl = document.getElementById('appDropZoneSub');
+      if (subEl) subEl.textContent = `Sheet: "${sheetName}" — Ready to refresh`;
+
+      const activeCnt = records.filter(r => r.status.toLowerCase() === 'active').length;
+      if (sumBox) {
+        sumBox.style.display = 'block';
+        sumBox.innerHTML = `
+          <div style="font-weight:600; margin-bottom:4px;">Preview Summary</div>
+          • <strong>Target Table:</strong> Replace ${applicationDataset.length.toLocaleString()} existing → <strong>${records.length.toLocaleString()}</strong> new records<br>
+          • <strong>Status Breakdown:</strong> Active (${activeCnt.toLocaleString()}) / Others (${(records.length - activeCnt).toLocaleString()})
+        `;
+      }
+      if (subBtn) subBtn.style.display = 'inline-flex';
+    } catch (err) {
+      console.error('parseAppUploadFile Error:', err);
+      showParseErr(err?.message || 'Failed to parse Excel file.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function submitAppParsedUpload() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin()) || !parsedAppUploadRows?.length) return;
+  const sb = window.supabaseClient;
+  if (!sb) return alert('Supabase client is not initialized.');
+
+  const subBtn = document.getElementById('btnAppUploadSubmit');
+  const statBox = document.getElementById('appUploadStatusBox');
+  if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Refreshing...'; }
+  if (statBox) {
+    statBox.style.display = 'block';
+    statBox.innerHTML = 'Synchronizing IMDS Applications with database...';
+  }
+
+  try {
+    const { error: delErr } = await sb
+      .from('ws_imds_applications')
+      .delete()
+      .gt('id', 0);
+    if (delErr) throw delErr;
+
+    const BATCH_SIZE = 200;
+    for (let i = 0; i < parsedAppUploadRows.length; i += BATCH_SIZE) {
+      const chunk = parsedAppUploadRows.slice(i, i + BATCH_SIZE);
+      const { error: insErr } = await sb
+        .from('ws_imds_applications')
+        .insert(chunk);
+      if (insErr) throw insErr;
+    }
+
+    const nowKst = getKstNowStringForAppMeta();
+    const { error: metaErr } = await sb
+      .from('ws_imds_meta')
+      .upsert({
+        meta_key: 'application',
+        meta_value: { lastUpdated: nowKst }
+      }, { onConflict: 'meta_key' });
+    if (metaErr) console.warn('ws_imds_meta update warning:', metaErr);
+
+    appDetailCache.clear();
+    await fetchApplicationData('', true);
+    closeAppUploadModal();
+  } catch (err) {
+    console.error('submitAppParsedUpload Error:', err);
+    if (statBox) {
+      statBox.style.display = 'block';
+      statBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">❌ ${window.escapeHtml(err?.message || 'Upload failed.')}</span>`;
+    }
+    if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
+  }
+}
+
+window.downloadApplicationExcel = downloadApplicationExcel;
+window.openAppUploadModal = openAppUploadModal;
+window.closeAppUploadModal = closeAppUploadModal;
+window.handleAppDragOver = handleAppDragOver;
+window.handleAppDragLeave = handleAppDragLeave;
+window.handleAppDrop = handleAppDrop;
+window.handleAppExcelFileInput = handleAppExcelFileInput;
+window.submitAppParsedUpload = submitAppParsedUpload;
 
 // =========================================================================
 // 6. IMDS SUB-TAB CONTROLLER & GLOBAL WINDOW EXPORTS
