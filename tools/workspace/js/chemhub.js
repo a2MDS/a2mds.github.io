@@ -1,9 +1,8 @@
 /* =========================================================================
-   a2MDS WORKSPACE - SUBSTANCE LOG MODULE (Supabase Hybrid + On-Demand RPC)
+   a2MDS WORKSPACE - CHEMHUB MODULE (100% Supabase Architecture)
    ========================================================================= */
-const URL_SUBSTANCE = 'https://script.google.com/macros/s/AKfycbxiXjBrQd0PzxiTKjbo-xT9816xq31K444psq6jwDxy7Kcd_W8We3rwjRwICb1hLn2O/exec';
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
-const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || window.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
+const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
 const SUBST_DB_NAME = 'a2MDS_SubstanceLog_DB';
 
 // Master Dataset States
@@ -13,20 +12,20 @@ let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
 let substCurrentLastUpdated = '', substFilterDebounceTimer = null;
 
 // On-demand Cache (Proprietary Remarks & Notes)
-const substDetailCache = new Map();     // `${cas}___${name}` -> detail object
+const substDetailCache = new Map();
 
-// [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 0-based 고정 인덱스 (B~G: 0~5, N: 6, O: 7)
+// Master Index Maps
 let substMasterCasMap = new Map();
 let substMasterNameMap = new Map();
 let substIndicesConfig = {
-  casIdx: 0,         // B (0): CAS
-  nameImdsIdx: 1,    // C (1): Name
-  nameShortIdx: 2,   // D (2): Name (Alt)
-  gadslIdx: 3,       // E (3): GADSL/SVHC
-  gadslDetailIdx: 4, // F (4): GADSL Details (웹 테이블 5열 헤더: Additional Info)
-  imdsGroupsIdx: 5,  // G (5): Substance Group
-  emergingIdx: 6,    // N (6): Emerging
-  tagsIdx: 7         // O (7): Tags
+  casIdx: 0,
+  nameImdsIdx: 1,
+  nameShortIdx: 2,
+  gadslIdx: 3,
+  gadslDetailIdx: 4,
+  imdsGroupsIdx: 5,
+  emergingIdx: 6,
+  tagsIdx: 7
 };
 
 // Substance Checker States
@@ -35,12 +34,31 @@ let substCheckerFilters = {}, substCheckerMultiFilters = {};
 let activeSubstCheckerKpiFilterSet = new Set();
 let substCheckerFilterDebounceTimer = null;
 
-// Regulatory Milestones & Industry Updates States
+// Industry Updates States (Supabase: ws_industry_updates)
+let substIndustryUpdatesRawData = [];
+let substRegNewsRows = [];
+let substRegNewsFilteredRows = [];
+let substRegNewsFilters = {};
+let substRegNewsMultiFilters = {
+  status: new Set(),
+  jurisdiction: new Set(),
+  domain: new Set(),
+  category: new Set(),
+  subcategory: new Set()
+};
+let substRegNewsCurrentPage = 1;
+let substRegNewsPageSize = 50;
+
+// Compliance Milestones States (Supabase: ws_compliance_milestones)
 let substMilestonesRawData = [];
 let substMilestonesInitialScrolled = false;
-let substIndustryUpdatesRawData = [];
 
-// Helpers & Cleaners (Duplicate Safe)
+// Monitoring Channels States (Supabase: ws_monitoring_channels - Admin Only)
+let chemhubChannelsRows = [];
+let chemhubChannelsFilters = {};
+let chemhubChannelsMultiFilters = { region: new Set(), status: new Set() };
+
+// Helpers & Cleaners
 const formatSubstBlank = v => (v === undefined || v === null ? '' : String(v).trim());
 const formatSubstDateStr = val => {
   const s = formatSubstBlank(val);
@@ -50,11 +68,9 @@ const formatSubstDateStr = val => {
   const d = new Date(s);
   return !isNaN(d.getTime()) && s.length >= 8 ? d.toISOString().slice(0, 10) : s;
 };
-const getSubstAuthKey = () => (typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : (localStorage.getItem('a2mds_auth_token') || ''));
 const cleanSubstStr = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const normalizeSubstMatchKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-// 전역 중복 선언 방지
 window.renderClickableContent = window.renderClickableContent || (v => (!v || v === '-' ? '' : String(v).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration:underline;">$1</a>')));
 var renderClickableContent = window.renderClickableContent;
 
@@ -64,6 +80,45 @@ if (typeof window.escapeHtml !== 'function') {
 if (typeof window.escapeHtmlAttr !== 'function') {
   window.escapeHtmlAttr = s => window.escapeHtml(s).replace(/"/g, '&quot;');
 }
+
+function getChemhubSupabase() {
+  if (window.supabaseClient) return window.supabaseClient;
+  if (window.supabase && typeof window.supabase.createClient === 'function') {
+    window.supabaseClient = window.supabase.createClient(SUBST_SUPABASE_URL, SUBST_SUPABASE_KEY);
+    return window.supabaseClient;
+  }
+  return null;
+}
+
+// Admin UI Visibility Controller
+function updateChemhubAdminUI(userObj = null) {
+  const isAdmin = typeof isWorkspaceAdmin === 'function' ? isWorkspaceAdmin(userObj) : false;
+
+  const chTabBtn = document.getElementById('btnSubstTabChannels');
+  if (chTabBtn) {
+    chTabBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+  }
+
+  const btnIuAdd = document.getElementById('btnRegNewsAdminAdd');
+  if (btnIuAdd) {
+    btnIuAdd.style.display = isAdmin ? 'inline-flex' : 'none';
+  }
+
+  const btnMsAddDomain = document.getElementById('btnMilestonesAddDomain');
+  if (btnMsAddDomain) {
+    btnMsAddDomain.style.display = isAdmin ? 'inline-flex' : 'none';
+  }
+
+  const btnMsDelDomain = document.getElementById('btnMilestonesDeleteDomain');
+  if (btnMsDelDomain) {
+    btnMsDelDomain.style.display = isAdmin ? 'inline-flex' : 'none';
+  }
+
+  if (!isAdmin && document.getElementById('substSubPaneChannels')?.classList.contains('active')) {
+    switchSubstSubTab('master');
+  }
+}
+window.updateChemhubAdminUI = updateChemhubAdminUI;
 
 // 1. Intelligence Section Accordion Toggle
 function toggleSubstSummarySection() {
@@ -78,6 +133,10 @@ window.toggleSubstSummarySection = toggleSubstSummarySection;
 
 // 2. Sub-tab Switcher
 function switchSubstSubTab(tab, btnElem) {
+  if (tab === 'channels' && typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) {
+    return;
+  }
+
   document.querySelectorAll('#viewChemhub .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('#viewChemhub .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
@@ -94,34 +153,14 @@ function switchSubstSubTab(tab, btnElem) {
   if (tab === 'checker') {
     document.getElementById('substCheckerInput')?.focus();
   } else if (tab === 'regNews') {
-    renderSubstRegNewsTable();
+    loadAndRenderIndustryUpdates();
   } else if (tab === 'milestones') {
-    renderSubstMilestonesTable();
-    if (!substMilestonesInitialScrolled) {
-      requestAnimationFrame(() => requestAnimationFrame(() => scrollSubstMilestonesToCurrentYear()));
-    }
-  } else if (tab === 'gadsl') {
-    if (!gadslRevisionSummary.length && !gadslRevisionDetails.length) {
-      initGadslModule();
-    } else {
-      renderGadslAllViews();
-    }
+    loadAndRenderMilestones();
+  } else if (tab === 'channels') {
+    loadAndRenderChemhubChannels();
   }
 }
 window.switchSubstSubTab = switchSubstSubTab;
-
-function toggleSubstMilestonesSection() {
-  const body = document.getElementById('substMilestonesBody');
-  const icon = document.getElementById('substMilestonesToggleIcon');
-  if (!body) return;
-  const isHidden = body.style.display === 'none';
-  body.style.display = isHidden ? 'flex' : 'none';
-  if (icon) icon.textContent = isHidden ? '▲' : '▼';
-  if (isHidden && !substMilestonesInitialScrolled) {
-    requestAnimationFrame(() => requestAnimationFrame(() => scrollSubstMilestonesToCurrentYear()));
-  }
-}
-window.toggleSubstMilestonesSection = toggleSubstMilestonesSection;
 
 function renderGadslBadge(val) {
   if (!val || val === '-') return '';
@@ -131,18 +170,6 @@ function renderGadslBadge(val) {
   if (clean.includes('D')) return `<span class="badge-status-d">${safeVal}</span>`;
   return `<span>${safeVal}</span>`;
 }
-
-function renderGadslHeaderBox(val) {
-  if (!val || val === '-') return '';
-  const clean = String(val).trim().toUpperCase();
-  const safeVal = window.escapeHtml(val);
-  const style = clean.includes('P')
-    ? 'background:#fee2e2; color:#dc2626; border:1px solid #fca5a5;'
-    : (clean.includes('D') ? 'background:#e0f2fe; color:#0284c7; border:1px solid #bae6fd;' : 'background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;');
-  return `<span style="${style} padding:3px 8px; border-radius:6px; font-size:0.8rem; font-weight:700; margin-left:8px; display:inline-block;">${safeVal}</span>`;
-}
-
-const renderNameShortHeaderBox = val => (!val || val === '-' ? '' : `<span style="background:#f8fafc; color:#334155; border:1px solid #cbd5e1; padding:3px 8px; border-radius:6px; font-size:0.82rem; font-weight:600; margin-left:8px; display:inline-block;">${window.escapeHtml(val)}</span>`);
 
 async function copySubstCasToClipboard(cas, el, ev) {
   if (typeof window.copyTextToClipboard === 'function') {
@@ -167,7 +194,7 @@ async function copySubstCasToClipboard(cas, el, ev) {
       setTimeout(() => el.classList.remove('copy-success'), 900);
     }
   } catch (err) {
-    console.warn("Copy error:", err);
+    console.warn('Copy error:', err);
   }
 }
 
@@ -181,11 +208,11 @@ function openEchaChemSearch(cas, ev) {
 window.openEchaChemSearch = openEchaChemSearch;
 
 // =========================================================================
-// INDEXEDDB OPERATIONS
+// INDEXEDDB OPERATIONS (Substance Master Light Cache)
 // =========================================================================
 const openSubstDB = () => new Promise((res, rej) => {
   try {
-    const req = indexedDB.open(SUBST_DB_NAME, 8);
+    const req = indexedDB.open(SUBST_DB_NAME, 9);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (db.objectStoreNames.contains('substances')) db.deleteObjectStore('substances');
@@ -193,17 +220,17 @@ const openSubstDB = () => new Promise((res, rej) => {
     };
     req.onsuccess = () => res(req.result);
     req.onerror = () => rej(req.error);
-  } catch(e) { rej(e); }
+  } catch (e) { rej(e); }
 });
 
-async function saveSubstToDB(headers, rows, lastUpdated, milestones = [], industryUpdates = []) {
+async function saveSubstToDB(headers, rows, lastUpdated) {
   try {
     const db = await openSubstDB();
     const tx = db.transaction('substances', 'readwrite');
     tx.objectStore('substances').clear();
-    tx.objectStore('substances').put({ id: 'all_data', headers, rows, lastUpdated, milestones, industryUpdates });
-  } catch(e) {
-    console.error("IndexedDB Save Failed:", e);
+    tx.objectStore('substances').put({ id: 'all_data', headers, rows, lastUpdated });
+  } catch (e) {
+    console.error('IndexedDB Save Failed:', e);
   }
 }
 
@@ -215,8 +242,16 @@ async function loadSubstFromDB() {
       req.onsuccess = () => res(req.result?.rows?.length ? req.result : null);
       req.onerror = () => res(null);
     });
-  } catch(e) { return null; }
+  } catch (e) { return null; }
 }
+
+async function clearSubstIndexedDB() {
+  try {
+    const db = await openSubstDB();
+    if (db) db.transaction('substances', 'readwrite').objectStore('substances').clear();
+  } catch (e) {}
+}
+window.clearSubstIndexedDB = clearSubstIndexedDB;
 
 // =========================================================================
 // INDEX MAP BUILDER (O(1) Checker Cache)
@@ -225,7 +260,6 @@ function buildSubstanceIndexMaps() {
   substMasterCasMap.clear();
   substMasterNameMap.clear();
 
-  // [COL_MAP:SUBSTANCE_LOG] GAS 경량 페이로드 위치 고정
   substIndicesConfig.imdsGroupsIdx = 5;
   substIndicesConfig.emergingIdx = 6;
   substIndicesConfig.tagsIdx = 7;
@@ -245,27 +279,24 @@ function buildSubstanceIndexMaps() {
 }
 
 // =========================================================================
-// INITIALIZATION & SYNC
+// INITIALIZATION & SYNC (100% Supabase)
 // =========================================================================
 async function initSubstanceModule() {
   try {
+    updateChemhubAdminUI();
     const cached = await loadSubstFromDB();
     if (cached?.rows?.length) {
       substRawHeaders = cached.headers || [];
       substanceDataset = cached.rows || [];
+      window.substanceDataset = substanceDataset;
       substCurrentLastUpdated = cached.lastUpdated || '';
-      substMilestonesRawData = cached.milestones || [];
-      substIndustryUpdatesRawData = cached.industryUpdates || [];
       buildSubstanceIndexMaps();
       setupSubstHeadersAndBuildTable();
-      renderSubstMilestonesTable();
-      if (substCurrentLastUpdated) {
-        const badge = document.getElementById('substLastModifiedBadge');
-        if (badge) badge.textContent = `Last Modified: ${substCurrentLastUpdated} KST(UTC+9)`;
-      }
       filterSubstTableRows();
     }
-  } catch(e) { console.error("initSubstanceModule error:", e); }
+  } catch (e) {
+    console.error('initSubstanceModule error:', e);
+  }
 }
 
 function formatSupabaseIsoToKst(isoStr) {
@@ -293,7 +324,7 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000;
-  const pageCount = 5; // 최대 25,000건 병렬 조회
+  const pageCount = 5;
   const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name_imds,name_alt,gadsl_svhc,has_gadsl_detail,substance_group,emerging,tags,updated_at&order=row_no.asc`;
 
   const requests = Array.from({ length: pageCount }, (_, i) => {
@@ -336,83 +367,50 @@ async function fetchSupabaseSubstanceLightAll() {
   };
 }
 
-async function fetchSubstanceData(authOverride = '', forceReload = false) {
-  const key = authOverride || getSubstAuthKey();
+async function fetchSubstanceData(_authOverride = '', forceReload = false) {
   const countBadge = document.getElementById('substViewerBadgeCount');
+  updateChemhubAdminUI();
 
   try {
-    // 1. 1행 타임스탬프만 먼저 확인하여 IndexedDB 캐시가 최신이면 19,738건 재다운로드 생략
     const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
     const isMasterUpToDate = Boolean(
       substanceDataset.length > 0 &&
       remoteLatestTs &&
       substCurrentLastUpdated === remoteLatestTs
     );
-    const hasCachedAuxData = Boolean(substMilestonesRawData.length > 0 && substIndustryUpdatesRawData.length > 0);
 
-    if (isMasterUpToDate && !forceReload && hasCachedAuxData) {
+    if (isMasterUpToDate && !forceReload) {
       window.substanceDataset = substanceDataset;
       renderSubstCurrentPage();
-      return { status: 'not_modified', lastUpdated: substCurrentLastUpdated };
+    } else {
+      if (countBadge && !substanceDataset.length) {
+        countBadge.textContent = 'Syncing...';
+      }
+      const sbRes = await fetchSupabaseSubstanceLightAll();
+      if (sbRes?.data?.length) {
+        substRawHeaders = sbRes.headers;
+        substanceDataset = sbRes.data;
+        window.substanceDataset = substanceDataset;
+        substCurrentLastUpdated = sbRes.lastUpdated || remoteLatestTs || substCurrentLastUpdated;
+
+        await saveSubstToDB(substRawHeaders, substanceDataset, substCurrentLastUpdated);
+        buildSubstanceIndexMaps();
+        setupSubstHeadersAndBuildTable();
+        filterSubstTableRows();
+        updateSubstTopTags();
+      }
     }
 
-    if (!isMasterUpToDate && countBadge) {
-      countBadge.textContent = 'Syncing...';
-    }
-
-    const shouldFetchGas = Boolean(key) && (forceReload || !hasCachedAuxData);
-    const [sbRes, gasRes] = await Promise.all([
-      isMasterUpToDate ? Promise.resolve(null) : fetchSupabaseSubstanceLightAll(),
-      shouldFetchGas
-        ? fetch(URL_SUBSTANCE, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ auth: key, action: 'fetch_data', clientLastUpdated: 'skip_substance' })
-          }).then(r => r.json()).catch(() => null)
-        : Promise.resolve(null)
+    // 백그라운드로 Industry Updates 및 Milestones 최신화
+    await Promise.allSettled([
+      fetchIndustryUpdatesFromSupabase(),
+      fetchMilestonesFromSupabase(),
+      (typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) ? fetchChannelsFromSupabase() : Promise.resolve()
     ]);
 
-    let hasChanges = false;
-
-    if (sbRes?.data?.length) {
-      substRawHeaders = sbRes.headers;
-      substanceDataset = sbRes.data;
-      window.substanceDataset = substanceDataset;
-      substCurrentLastUpdated = sbRes.lastUpdated || remoteLatestTs || substCurrentLastUpdated;
-      hasChanges = true;
-    }
-
-    if (Array.isArray(gasRes?.milestones)) {
-      substMilestonesRawData = gasRes.milestones;
-      hasChanges = true;
-    }
-    if (Array.isArray(gasRes?.industryUpdates)) {
-      substIndustryUpdatesRawData = gasRes.industryUpdates;
-      hasChanges = true;
-    }
-
-    if (hasChanges && substanceDataset.length) {
-      await saveSubstToDB(substRawHeaders, substanceDataset, substCurrentLastUpdated, substMilestonesRawData, substIndustryUpdatesRawData);
-      buildSubstanceIndexMaps();
-      setupSubstHeadersAndBuildTable();
-      renderSubstMilestonesTable();
-      if (document.getElementById('substSubPaneRegNews')?.classList.contains('active')) {
-        renderSubstRegNewsTable();
-      }
-
-      if (substCurrentLastUpdated) {
-        const badge = document.getElementById('substLastModifiedBadge');
-        if (badge) badge.textContent = `Last Modified: ${substCurrentLastUpdated} KST(UTC+9)`;
-      }
-      filterSubstTableRows();
-      updateSubstTopTags();
-    } else if (substanceDataset.length) {
-      renderSubstCurrentPage();
-    }
-
-    return sbRes || { status: 'not_modified', lastUpdated: substCurrentLastUpdated };
+    return { status: 'success', lastUpdated: substCurrentLastUpdated };
   } catch (err) {
-    console.error("fetchSubstanceData Error:", err);
+    console.error('fetchSubstanceData Error:', err);
     if (countBadge && !substanceDataset.length) countBadge.textContent = 'Sync Failed';
   }
 }
@@ -437,10 +435,9 @@ function setupSubstHeadersAndBuildTable() {
   const filterRow = document.getElementById('substTableFilterRow');
   if (!headRow || !filterRow) return;
 
-  headRow.innerHTML = ''; 
+  headRow.innerHTML = '';
   filterRow.innerHTML = '';
 
-  // [COL_MAP:SUBSTANCE_LOG] 시트 1행 헤더명 그대로 표시 (단, 5열 View 버튼 컬럼만 고정)
   const SUBST_HEADER_OVERRIDES = {
     4: 'Additional Info'
   };
@@ -580,8 +577,8 @@ function onSubstTagChipClick(el) {
   if (isNaN(colIdx) || tagVal === null) return;
 
   if (!substMultiSelectFilters[colIdx]) substMultiSelectFilters[colIdx] = new Set();
-  substMultiSelectFilters[colIdx].has(tagVal) 
-    ? substMultiSelectFilters[colIdx].delete(tagVal) 
+  substMultiSelectFilters[colIdx].has(tagVal)
+    ? substMultiSelectFilters[colIdx].delete(tagVal)
     : substMultiSelectFilters[colIdx].add(tagVal);
 
   substCurrentPage = 1;
@@ -604,7 +601,6 @@ function getSubstAvailableRows(targetIdx = -1) {
       if (cellVal === '') {
         if (!selectedSet.has('(blank)')) return false;
       } else {
-        
         const splitRegex = (i === substIndicesConfig.imdsGroupsIdx) ? /[,;|\r\n]+/ : /[,;\r\n]+/;
         const cellTokens = cellVal.split(splitRegex).map(t => t.trim()).filter(Boolean);
         if (!Array.from(selectedSet).some(sel => cellTokens.includes(sel) || cellVal === sel)) return false;
@@ -650,7 +646,7 @@ function populateSingleSubstDropdown(targetIdx) {
   dd.innerHTML = `<label class="multiselect-item"><input type="checkbox" id="substChkAll_${targetIdx}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllSubstDropdown(${targetIdx}, this)"> <span>(Select All)</span></label><hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
     unique.map(val => {
       let displayLabel = window.escapeHtml(val);
-      if (val === '(blank)') displayLabel = '<span class="text-muted font-medium">(blank)</span>';
+      if (val === '(blank)') displayLabel = '<span style="color:#999;">(blank)</span>';
       else if (targetIdx === substIndicesConfig.gadslIdx) displayLabel = renderGadslBadge(val) || window.escapeHtml(val);
 
       const safeAttrVal = window.escapeHtmlAttr(val);
@@ -735,8 +731,8 @@ function filterSubstTableRows() {
           if (!selectedSet.has('(blank)')) return;
         } else {
           const splitRegex = (colIdx === substIndicesConfig.imdsGroupsIdx) ? /[,;|\r\n]+/ : /[,;\r\n]+/;
-        const cellTokens = cellVal.split(splitRegex).map(t => t.trim()).filter(Boolean);
-        if (!Array.from(selectedSet).some(sel => cellTokens.includes(sel) || cellVal === sel)) return false;
+          const cellTokens = cellVal.split(splitRegex).map(t => t.trim()).filter(Boolean);
+          if (!Array.from(selectedSet).some(sel => cellTokens.includes(sel) || cellVal === sel)) return false;
         }
       }
     }
@@ -845,6 +841,7 @@ function resetSubstanceFilters() {
 }
 window.resetSubstanceFilters = resetSubstanceFilters;
 window.resetSubstFilters = resetSubstanceFilters;
+
 // =========================================================================
 // 5. ON-DEMAND SUBSTANCE DETAILS DRAWER
 // =========================================================================
@@ -882,7 +879,7 @@ async function openSubstDetailsDrawer(realIdx) {
     const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(casVal);
     titleEl.innerHTML = `
       <div class="flex-start gap-2 flex-wrap" style="align-items:center;">
-        <span style="display:inline-flex; align-items:center; gap:6px;">🧪 CAS: ${casVal && casVal !== '-' ? `<span class="clickable-cid btn-action-soft text-xs" data-cas="${safeCasAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy" style="display:inline-flex; align-items:center; justify-content:center; height:24px; padding:0 8px; font-size:0.75rem; font-weight:700; font-family:inherit !important; line-height:1; cursor:pointer; box-sizing:border-box;">${safeCas}</span>` : '<strong>-</strong>'}</span>
+        <span style="display:inline-flex; align-items:center; gap:6px;">🧪 CAS: ${casVal && casVal !== '-' ? `<span class="clickable-cid btn-action-soft text-xs" data-cas="${safeCasAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy" style="display:inline-flex; align-items:center; justify-content:center; height:24px; padding:0 8px; font-size:0.75rem; font-weight:700; font-family:inherit !important; line-height:1; cursor:pointer; box-sizing:border-box;">${safeCas}</span>` : '-'}</span>
         ${isValidCas ? `<button type="button" onclick="openEchaChemSearch('${safeCasAttr}', event)" data-tooltip="Search in ECHACHEM" class="btn-action-soft text-xs" style="display:inline-flex; align-items:center; justify-content:center; height:24px; padding:0 8px; font-size:0.75rem; font-weight:600; line-height:1; box-sizing:border-box;">🔗 ECHACHEM</button>` : ''}
       </div>`;
   }
@@ -905,7 +902,6 @@ async function openSubstDetailsDrawer(realIdx) {
 
   document.getElementById('drawerOverlay')?.style.setProperty('display', 'flex');
 
-  // Check In-Memory Cache
   let detail = substDetailCache.get(cacheKey);
   let rateLimitMsg = '';
 
@@ -941,7 +937,6 @@ async function openSubstDetailsDrawer(realIdx) {
   const imdsGroupsVal = cleanDrawerVal(detail.imdsGroups);
   const kreachPopsVal = cleanDrawerVal(detail.kreachPops);
   const tagsVal = cleanDrawerVal(detail.tags);
-  // REACH SVHC 값 바인딩 (detail 객체 및 원본 시트 헤더 매핑 동시 지원)
   let reachSvhcVal = cleanDrawerVal(detail.reachSvhc || detail.svhc || detail['REACH SVHC']);
   if (!reachSvhcVal && Array.isArray(substRawHeaders)) {
     const svhcIdx = substRawHeaders.findIndex(h => cleanSubstStr(h) === 'reachsvhc' || cleanSubstStr(h) === 'svhc');
@@ -950,19 +945,17 @@ async function openSubstDetailsDrawer(realIdx) {
     }
   }
 
-  // 중간 3열 구조:
   const metaGridFields = [
     { label: 'GADSL', valHtml: cleanGadsl ? `<span style="font-weight:700 !important;" class="${cleanGadsl.toUpperCase().includes('P') ? 'badge-status-p' : (cleanGadsl.toUpperCase().includes('D') ? 'badge-status-d' : '')}">${window.escapeHtml(cleanGadsl)}</span>` : '' },
     { label: 'Name (Alt)', valHtml: window.escapeHtml(cleanNameShort) },
     { label: 'REACH SVHC', valHtml: window.escapeHtml(reachSvhcVal) },
-
     { label: 'REACH XIV', valHtml: window.escapeHtml(cleanDrawerVal(detail.reachXivE)) },
     { label: 'REACH XIV Sunset', valHtml: window.escapeHtml(formatSubstDateStr(detail.reachXivS)) },
     { label: 'REACH XVII', valHtml: window.escapeHtml(cleanDrawerVal(detail.reachXvii)) },
-
     { label: 'SC POPs', valHtml: window.escapeHtml(cleanDrawerVal(detail.scPops)) },
     { label: 'Emerging', valHtml: window.escapeHtml(cleanDrawerVal(detail.emerging)) }
   ];
+
   if (infoCard) {
     const gridRowsHtml = metaGridFields.map(f => `
       <div class="drawer-info-row">
@@ -970,7 +963,6 @@ async function openSubstDetailsDrawer(realIdx) {
         <span class="drawer-info-val" title="${window.escapeHtmlAttr(f.valHtml.replace(/<[^>]+>/g, ''))}">${f.valHtml}</span>
       </div>`).join('');
 
-    // 하단 1열 구조: Name | Substance Group | KREACH & POPs | Tags 순서
     const bottomFullRowsHtml = `
       <div class="drawer-info-row" style="grid-column: 1 / -1; align-items: flex-start; line-height: 1.45; border-top: 1px dashed var(--border-gray); padding-top: 8px; margin-top: 6px;">
         <span class="drawer-info-label" style="margin-top: 1px;">Name</span>
@@ -992,7 +984,6 @@ async function openSubstDetailsDrawer(realIdx) {
     infoCard.innerHTML = gridRowsHtml + bottomFullRowsHtml;
   }
 
-  // 하단 표 (상단으로 이동한 IMDS Groups, KREACH & POPs 제외)
   const detailRows = [
     { label: 'GADSL Details', val: detail.gadsl2026 },
     { label: 'Applications / Remarks', val: detail.remarks },
@@ -1162,7 +1153,7 @@ function renderSubstCheckerKpiBar() {
   kpiBar.innerHTML = actionChips.map(c => `
     <div class="smelter-analysis-kpi-chip insight-chip tag ${c.active ? 'active' : ''}" style="cursor:pointer;" onclick="toggleSubstCheckerKpiFilter('${c.key}')">
       <span style="${c.color && !c.active ? `color:${c.color};` : ''} font-weight:600;">${c.label}</span>
-      <strong style="${c.color && !c.active ? `color:${c.color};` : ''} font-weight:700;">${c.count}</strong>
+      <span style="${c.color && !c.active ? `color:${c.color};` : ''} font-weight:700;">${c.count}</span>
     </div>`).join('');
 }
 window.renderSubstCheckerKpiBar = renderSubstCheckerKpiBar;
@@ -1257,7 +1248,7 @@ function populateSingleSubstCheckerDropdown(key) {
   dd.innerHTML = `<label class="multiselect-item"><input type="checkbox" id="checkerChkAll_${key}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllSubstCheckerDropdown('${key}', this)"> <span>(Select All)</span></label><hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
     unique.map(v => {
       let displayLabel = window.escapeHtml(v);
-      if (v === '(blank)') displayLabel = '<span class="text-muted font-medium">(blank)</span>';
+      if (v === '(blank)') displayLabel = '<span style="color:#999;">(blank)</span>';
       else if (key === 'gadsl') displayLabel = renderGadslBadge(v) || window.escapeHtml(v);
       const safeAttrVal = window.escapeHtmlAttr(v);
       return `<label class="multiselect-item"><input type="checkbox" value="${safeAttrVal}" ${currentSet.has(v) ? 'checked' : ''} data-key="${key}" data-val="${safeAttrVal}" onchange="toggleSubstCheckerDropdownItemElement(this)"> <span>${displayLabel}</span></label>`;
@@ -1337,7 +1328,6 @@ function renderSubstCheckerTable() {
   }
 
   tbody.innerHTML = substCheckerFilteredRows.map((r, i) => {
-    // 3가지 항목(GADSL Details, Remarks, Notes) 중 실제 데이터 존재 여부 검사
     const cacheKey = `${r.cas}___${r.name}`;
     const cachedDetail = r.unmatched !== 'O' ? substDetailCache.get(cacheKey) : null;
     const hasGadslDetail = Boolean(r.gadslDetail && r.gadslDetail !== '-');
@@ -1410,7 +1400,6 @@ async function openSubstRemarksModal(filteredIdx) {
 
   modal?.style.setProperty('display', 'flex');
 
-  // Check In-Memory Cache
   const cacheKey = `${row.cas}___${row.name}`;
   let detail = substDetailCache.get(cacheKey);
   let rateLimitMsg = '';
@@ -1479,26 +1468,61 @@ async function copySubstCheckerTable() {
   try {
     await navigator.clipboard.writeText(tsv);
     if (btn) { btn.innerHTML = '✓ Copied!'; btn.style.color = '#16a34a'; setTimeout(() => { btn.innerHTML = orgHtml; btn.style.color = ''; }, 1500); }
-  } catch(e) { alert('Failed to copy table.'); }
+  } catch (e) { alert('Failed to copy table.'); }
 }
 window.copySubstCheckerTable = copySubstCheckerTable;
 
 // =========================================================================
-// 7. REG. NEWS ENGINE (Compliance Automated Feed 연동: In Progress & Completed)
+// 7. INDUSTRY UPDATES ENGINE (Supabase: ws_industry_updates + Admin CRUD)
 // =========================================================================
-let substRegNewsRows = [];
-let substRegNewsFilteredRows = [];
-let substRegNewsFilters = {};
-let substRegNewsMultiFilters = { jurisdiction: new Set(), domain: new Set(), category: new Set(), subcategory: new Set() };
-let substRegNewsCurrentPage = 1;
-let substRegNewsPageSize = 50;
+async function fetchIndustryUpdatesFromSupabase() {
+  const sb = getChemhubSupabase();
+  if (!sb) return [];
+
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
+  let query = sb
+    .from('ws_industry_updates')
+    .select('id, monitored_at, region, source_endpoint, source_url, published_date, title, link_url, jurisdiction, status, domain, category, regulation, summary, more_details_url, remarks')
+    .order('monitored_at', { ascending: false })
+    .order('id', { ascending: false });
+
+  if (!isAdmin) {
+    query = query.in('status', ['In Progress', 'in-progress', 'In-Progress', 'Completed', 'completed']);
+  } else {
+    query = query.limit(1000);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.error('fetchIndustryUpdatesFromSupabase error:', error);
+    return [];
+  }
+
+  substIndustryUpdatesRawData = Array.isArray(data) ? data : [];
+  if (document.getElementById('substSubPaneRegNews')?.classList.contains('active')) {
+    renderSubstRegNewsTable();
+  }
+  return substIndustryUpdatesRawData;
+}
+
+async function loadAndRenderIndustryUpdates(forceRefresh = false) {
+  if (forceRefresh || !substIndustryUpdatesRawData.length) {
+    await fetchIndustryUpdatesFromSupabase();
+  }
+  renderSubstRegNewsTable();
+}
+
+function reloadIndustryUpdates() {
+  loadAndRenderIndustryUpdates(true);
+}
+window.reloadIndustryUpdates = reloadIndustryUpdates;
 
 function getSubstRegNewsSummaryText(row) {
-  const rawSummary = String(row[12] || '').trim();
+  const rawSummary = String(row.summary || '').trim();
   if (rawSummary && rawSummary !== '-') {
     return { text: rawSummary, isPlaceholder: false };
   }
-  const stClean = String(row[8] || '').trim().toLowerCase().replace(/\s+/g, '-');
+  const stClean = String(row.status || '').trim().toLowerCase().replace(/\s+/g, '-');
   if (stClean === 'in-progress') {
     return { text: 'Under Review - To Be Updated Soon', isPlaceholder: true };
   }
@@ -1508,62 +1532,40 @@ function getSubstRegNewsSummaryText(row) {
   return { text: '', isPlaceholder: true };
 }
 
-async function getComplianceFeedRowsForSubst() {
-  if (Array.isArray(substIndustryUpdatesRawData) && substIndustryUpdatesRawData.length > 0) {
-    return substIndustryUpdatesRawData;
-  }
-  try {
-    const cached = await loadSubstFromDB();
-    if (cached?.industryUpdates?.length > 0) {
-      substIndustryUpdatesRawData = cached.industryUpdates;
-      return substIndustryUpdatesRawData;
-    }
-  } catch (e) {}
-  return [];
-}
-
-async function renderSubstRegNewsTable() {
+function renderSubstRegNewsTable() {
   const headRow = document.getElementById('substRegNewsHeadRow');
   const filterRow = document.getElementById('substRegNewsFilterRow');
   const tbody = document.getElementById('substRegNewsTableBody');
   const badge = document.getElementById('substRegNewsBadgeCount');
   if (!headRow || !filterRow || !tbody) return;
 
-  let rawRows = await getComplianceFeedRowsForSubst();
-  if (!rawRows.length) {
-    await fetchSubstanceData();
-    rawRows = substIndustryUpdatesRawData || [];
-  }
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
+  updateChemhubAdminUI();
 
-  substRegNewsRows = rawRows.filter(row => {
-    const stRaw = String(row[8] || '').trim();
-    if (!stRaw || stRaw === '-') return false;
-    const stClean = stRaw.toLowerCase().replace(/\s+/g, '-');
+  substRegNewsRows = (substIndustryUpdatesRawData || []).filter(row => {
+    if (isAdmin) return true;
+    const stClean = String(row.status || '').trim().toLowerCase().replace(/\s+/g, '-');
     return stClean === 'completed' || stClean === 'in-progress';
   });
 
   const columns = [
-    { label: 'No.', width: '3%', filterType: 'none' },
-    { label: 'Monitored', width: '6.5%', filterType: 'text', dataIdx: 0 },
-    { label: 'Source / Endpoint', width: '11%', filterType: 'text', dataIdx: 2 },
-    { label: 'Title', width: '15%', filterType: 'text', dataIdx: 5 },
-    { label: 'Jurisdiction', width: '7%', filterType: 'dropdown', key: 'jurisdiction' },
-    { label: 'Domain', width: '7%', filterType: 'dropdown', key: 'domain' },
-    { label: 'Category', width: '7%', filterType: 'dropdown', key: 'category' },
-    { label: 'Regulation', width: '8%', filterType: 'dropdown', key: 'subcategory' },
-    { label: 'Summary (* Click the link if available to view more details)', width: 'auto', filterType: 'text', dataIdx: 12 }
+    { label: 'No.', width: '3.5%', filterType: 'none' },
+    { label: 'Monitored', width: '6.5%', filterType: 'text', prop: 'monitored_at' },
+    { label: 'Source / Endpoint', width: '11%', filterType: 'text', prop: 'source_endpoint' },
+    { label: 'Title', width: isAdmin ? '14%' : '16%', filterType: 'text', prop: 'title' },
+    ...(isAdmin ? [{ label: 'Status', width: '7.5%', filterType: 'dropdown', key: 'status', prop: 'status' }] : []),
+    { label: 'Jurisdiction', width: '6.5%', filterType: 'dropdown', key: 'jurisdiction', prop: 'jurisdiction' },
+    { label: 'Domain', width: '6.5%', filterType: 'dropdown', key: 'domain', prop: 'domain' },
+    { label: 'Category', width: '6.5%', filterType: 'dropdown', key: 'category', prop: 'category' },
+    { label: 'Regulation', width: '7.5%', filterType: 'dropdown', key: 'subcategory', prop: 'regulation' },
+    { label: 'Summary', width: 'auto', filterType: 'text', prop: 'summary' },
+    ...(isAdmin ? [{ label: 'Action', width: '4.5%', filterType: 'none' }] : [])
   ];
 
-  if (!substRegNewsRows.length) {
-    headRow.innerHTML = columns.map(c => `<th class="data-table-th" style="width:${c.width};">${window.escapeHtml(c.label)}</th>`).join('');
-    filterRow.innerHTML = columns.map(c => `<th class="filter-th" style="width:${c.width};"></th>`).join('');
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No In-Scope Regulatory News Found.</td></tr>';
-    if (badge) badge.textContent = '0 items';
-    return;
-  }
+  const colCount = columns.length;
 
-  headRow.innerHTML = columns.map(c => 
-    `<th class="data-table-th text-sm" style="width:${c.width}; max-width:${c.width};">${window.escapeHtml(c.label)}</th>`
+  headRow.innerHTML = columns.map(c =>
+    `<th class="data-table-th text-sm" style="width:${c.width}; max-width:${c.width};" title="${window.escapeHtmlAttr(c.label)}">${window.escapeHtml(c.label)}</th>`
   ).join('');
 
   filterRow.innerHTML = columns.map(c => {
@@ -1584,12 +1586,18 @@ async function renderSubstRegNewsTable() {
           </div>
         </th>`;
     }
-    const curVal = substRegNewsFilters[c.dataIdx] || '';
+    const curVal = substRegNewsFilters[c.prop] || '';
     return `
       <th class="filter-th" style="width:${c.width}; padding:4px 3px; box-sizing:border-box;">
-        <input type="text" class="filter-input" placeholder="Filter..." value="${window.escapeHtmlAttr(curVal)}" oninput="onSubstRegNewsFilterChange(${c.dataIdx}, this.value)" style="width:100%; padding:3px 5px; font-size:0.75rem; box-sizing:border-box;">
+        <input type="text" class="filter-input" placeholder="Filter..." value="${window.escapeHtmlAttr(curVal)}" oninput="onSubstRegNewsFilterChange('${c.prop}', this.value)" style="width:100%; padding:3px 5px; font-size:0.75rem; box-sizing:border-box;">
       </th>`;
   }).join('');
+
+  if (!substRegNewsRows.length) {
+    tbody.innerHTML = `<tr><td colspan="${colCount}" class="empty-state-row text-sm">No Regulatory Updates Found.</td></tr>`;
+    if (badge) badge.textContent = '0 items';
+    return;
+  }
 
   filterSubstRegNewsRows();
 }
@@ -1597,26 +1605,29 @@ window.renderSubstRegNewsTable = renderSubstRegNewsTable;
 
 function getSubstRegNewsAvailableRows(excludeKey = '') {
   return substRegNewsRows.filter(row => {
+    if (excludeKey !== 'status' && substRegNewsMultiFilters.status?.size > 0) {
+      const st = String(row.status || '').trim();
+      if (!substRegNewsMultiFilters.status.has(st || '(blank)')) return false;
+    }
     if (excludeKey !== 'jurisdiction' && substRegNewsMultiFilters.jurisdiction?.size > 0) {
-      const jur = String(row[7] || '').trim();
+      const jur = String(row.jurisdiction || '').trim();
       if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
     }
     if (excludeKey !== 'domain' && substRegNewsMultiFilters.domain?.size > 0) {
-      const dom = String(row[9] || '').trim();
+      const dom = String(row.domain || '').trim();
       if (!substRegNewsMultiFilters.domain.has(dom || '(blank)')) return false;
     }
     if (excludeKey !== 'category' && substRegNewsMultiFilters.category?.size > 0) {
-      const cat = String(row[10] || '').trim();
+      const cat = String(row.category || '').trim();
       if (!substRegNewsMultiFilters.category.has(cat || '(blank)')) return false;
     }
     if (excludeKey !== 'subcategory' && substRegNewsMultiFilters.subcategory?.size > 0) {
-      const sub = String(row[11] || '').trim();
+      const sub = String(row.regulation || '').trim();
       if (!substRegNewsMultiFilters.subcategory.has(sub || '(blank)')) return false;
     }
-    for (const [colIdxStr, kw] of Object.entries(substRegNewsFilters)) {
+    for (const [prop, kw] of Object.entries(substRegNewsFilters)) {
       if (!kw) continue;
-      const c = parseInt(colIdxStr, 10);
-      const cellVal = (c === 12 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
+      const cellVal = (prop === 'summary' ? getSubstRegNewsSummaryText(row).text : String(row[prop] || '')).toLowerCase();
       if (!cellVal.includes(kw)) return false;
     }
     return true;
@@ -1627,15 +1638,21 @@ function populateSingleSubstRegNewsDropdown(key) {
   const dd = document.getElementById(`substNewsMsDropdown_${key}`);
   if (!dd) return;
 
-  const colIdxMap = { jurisdiction: 7, domain: 9, category: 10, subcategory: 11 };
-  const colIdx = colIdxMap[key];
+  const propMap = {
+    status: 'status',
+    jurisdiction: 'jurisdiction',
+    domain: 'domain',
+    category: 'category',
+    subcategory: 'regulation'
+  };
+  const prop = propMap[key];
   const availableRows = getSubstRegNewsAvailableRows(key);
   const currentSet = substRegNewsMultiFilters[key] || new Set();
   const uniqueSet = new Set();
   let hasEmptyCell = false;
 
   availableRows.forEach(row => {
-    const rawVal = String(row[colIdx] || '').trim();
+    const rawVal = String(row[prop] || '').trim();
     if (!rawVal) hasEmptyCell = true;
     else uniqueSet.add(rawVal);
   });
@@ -1659,7 +1676,7 @@ function populateSingleSubstRegNewsDropdown(key) {
     <hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
     unique.map(val => {
       let displayLabel = window.escapeHtml(val);
-      if (val === '(blank)') displayLabel = '<span class="text-muted font-medium">(blank)</span>';
+      if (val === '(blank)') displayLabel = '<span style="color:#999;">(blank)</span>';
       const safeAttrVal = window.escapeHtmlAttr(val);
       return `
         <label class="multiselect-item">
@@ -1719,8 +1736,8 @@ function toggleSubstRegNewsDropdownItem(key, val, checked) {
 }
 window.toggleSubstRegNewsDropdownItem = toggleSubstRegNewsDropdownItem;
 
-function onSubstRegNewsFilterChange(colIdx, val) {
-  substRegNewsFilters[colIdx] = val.toLowerCase().trim();
+function onSubstRegNewsFilterChange(prop, val) {
+  substRegNewsFilters[prop] = val.toLowerCase().trim();
   substRegNewsCurrentPage = 1;
   filterSubstRegNewsRows();
 }
@@ -1728,9 +1745,15 @@ window.onSubstRegNewsFilterChange = onSubstRegNewsFilterChange;
 
 function resetSubstRegNewsFilters() {
   substRegNewsFilters = {};
-  substRegNewsMultiFilters = { jurisdiction: new Set(), domain: new Set(), category: new Set(), subcategory: new Set() };
+  substRegNewsMultiFilters = {
+    status: new Set(),
+    jurisdiction: new Set(),
+    domain: new Set(),
+    category: new Set(),
+    subcategory: new Set()
+  };
   document.querySelectorAll('#substRegNewsFilterRow .filter-input').forEach(i => i.value = '');
-  ['jurisdiction', 'domain', 'category', 'subcategory'].forEach(key => {
+  ['status', 'jurisdiction', 'domain', 'category', 'subcategory'].forEach(key => {
     const textEl = document.getElementById(`substNewsMsText_${key}`);
     if (textEl) textEl.textContent = 'All';
     const chkAll = document.getElementById(`substNewsChkAll_${key}`);
@@ -1745,32 +1768,7 @@ function resetSubstRegNewsFilters() {
 window.resetSubstRegNewsFilters = resetSubstRegNewsFilters;
 
 function filterSubstRegNewsRows() {
-  substRegNewsFilteredRows = substRegNewsRows.filter(row => {
-    if (substRegNewsMultiFilters.jurisdiction?.size > 0) {
-      const jur = String(row[7] || '').trim();
-      if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
-    }
-    if (substRegNewsMultiFilters.domain?.size > 0) {
-      const dom = String(row[9] || '').trim();
-      if (!substRegNewsMultiFilters.domain.has(dom || '(blank)')) return false;
-    }
-    if (substRegNewsMultiFilters.category?.size > 0) {
-      const cat = String(row[10] || '').trim();
-      if (!substRegNewsMultiFilters.category.has(cat || '(blank)')) return false;
-    }
-    if (substRegNewsMultiFilters.subcategory?.size > 0) {
-      const sub = String(row[11] || '').trim();
-      if (!substRegNewsMultiFilters.subcategory.has(sub || '(blank)')) return false;
-    }
-    for (const [colIdxStr, kw] of Object.entries(substRegNewsFilters)) {
-      if (!kw) continue;
-      const c = parseInt(colIdxStr, 10);
-      const cellVal = (c === 12 ? getSubstRegNewsSummaryText(row).text : String(row[c] || '')).toLowerCase();
-      if (!cellVal.includes(kw)) return false;
-    }
-    return true;
-  });
-
+  substRegNewsFilteredRows = getSubstRegNewsAvailableRows('');
   renderSubstRegNewsCurrentPage();
 }
 window.filterSubstRegNewsRows = filterSubstRegNewsRows;
@@ -1779,6 +1777,9 @@ function renderSubstRegNewsCurrentPage() {
   const tbody = document.getElementById('substRegNewsTableBody');
   const badge = document.getElementById('substRegNewsBadgeCount');
   if (!tbody) return;
+
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
+  const colCount = isAdmin ? 11 : 9;
 
   const totalMatches = substRegNewsFilteredRows.length;
   const totalPages = Math.ceil(totalMatches / substRegNewsPageSize) || 1;
@@ -1795,7 +1796,7 @@ function renderSubstRegNewsCurrentPage() {
   if (next) next.disabled = substRegNewsCurrentPage >= totalPages;
 
   if (!totalMatches) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching regulatory news found.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colCount}" class="empty-state-row text-sm">No matching regulatory news found.</td></tr>`;
     return;
   }
 
@@ -1807,18 +1808,20 @@ function renderSubstRegNewsCurrentPage() {
   for (let i = start; i < end; i++) {
     const row = substRegNewsFilteredRows[i];
     const no = i + 1;
-    const rawExecTime = String(row[0] || '').trim();
+    const rawExecTime = String(row.monitored_at || '').trim();
     const execTime = rawExecTime.split(' ')[0] || '-';
-    const sourceEndpoint = String(row[2] || '').trim();
-    const sourceUrl = row[3] || (typeof getChannelSourceUrl === 'function' ? getChannelSourceUrl(sourceEndpoint) : '#');
-    const title = String(row[5] || '').trim();
-    const link = String(row[6] || '').trim();
-    const jurisdiction = String(row[7] || '').trim();
-    const domain = String(row[9] || '').trim();
-    const category = String(row[10] || '').trim();
-    const subcategory = String(row[11] || '').trim();
+    const sourceEndpoint = String(row.source_endpoint || '').trim();
+    const sourceUrl = String(row.source_url || '').trim();
+    const title = String(row.title || '').trim();
+    const link = String(row.link_url || '').trim();
+    const statusVal = String(row.status || '').trim();
+    const jurisdiction = String(row.jurisdiction || '').trim();
+    const domain = String(row.domain || '').trim();
+    const category = String(row.category || '').trim();
+    const subcategory = String(row.regulation || '').trim();
     const { text: summaryText, isPlaceholder: isSummaryPlaceholder } = getSubstRegNewsSummaryText(row);
-    const moreDetails = String(row[13] || '').trim();
+    const moreDetails = String(row.more_details_url || '').trim();
+    const remarksText = String(row.remarks || '').trim();
 
     const isSourceLink = /^https?:\/\//i.test(sourceUrl);
     const sourceHtml = isSourceLink
@@ -1842,17 +1845,30 @@ function renderSubstRegNewsCurrentPage() {
       }
     }
 
+    const adminStatusCell = isAdmin
+      ? `<td class="data-cell text-center text-xs text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(statusVal)}">${window.escapeHtml(statusVal)}</td>`
+      : '';
+
+    const editTooltip = remarksText ? `Edit (Remarks: ${remarksText})` : 'Edit item';
+    const adminActionCell = isAdmin
+      ? `<td class="data-cell text-center" style="white-space:nowrap;">
+          <button type="button" class="btn-row-action btn-edit" onclick="openIndustryUpdateModal(${row.id})" data-tooltip="${window.escapeHtmlAttr(editTooltip)}">✏️</button>
+         </td>`
+      : '';
+
     html += `
       <tr style="min-height:36px; border-bottom:1px solid #f1f5f9;">
         <td class="data-cell text-center text-muted text-sm font-normal" style="white-space:nowrap;">${no}</td>
         <td class="data-cell text-center font-mono text-xs text-muted font-normal" style="white-space:nowrap;" title="${window.escapeHtmlAttr(rawExecTime)}">${window.escapeHtml(execTime)}</td>
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${sourceHtml}</td>
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${titleHtml}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(jurisdiction)}">${window.escapeHtml(jurisdiction || '')}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(domain)}">${window.escapeHtml(domain || '')}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(category)}">${window.escapeHtml(category || '')}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(subcategory)}">${window.escapeHtml(subcategory || '')}</td>
+        ${adminStatusCell}
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(jurisdiction)}">${window.escapeHtml(jurisdiction)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(domain)}">${window.escapeHtml(domain)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(category)}">${window.escapeHtml(category)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(subcategory)}">${window.escapeHtml(subcategory)}</td>
         <td class="data-cell text-xs" style="vertical-align:middle;">${summaryHtml}</td>
+        ${adminActionCell}
       </tr>`;
   }
 
@@ -1873,179 +1889,344 @@ function changeSubstRegNewsPageSize(s) {
 }
 window.changeSubstRegNewsPageSize = changeSubstRegNewsPageSize;
 
-// DOMContentLoaded Event
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('substCheckerInput')?.addEventListener('input', e => {
-    const items = parseSubstInputItems(e.target.value);
-    document.getElementById('substCheckerCountLabel')?.replaceChildren(document.createTextNode(`${items.length} unique items detected`));
-  });
-});
+// Industry Updates Admin CRUD Modal Handlers
+function setIndustryUpdateFieldReadOnly(el, isReadOnly) {
+  if (!el) return;
+  el.readOnly = isReadOnly;
+  el.style.backgroundColor = isReadOnly ? '#f1f5f9' : '#ffffff';
+  el.style.color = isReadOnly ? '#64748b' : 'var(--text-main)';
+  el.style.cursor = isReadOnly ? 'not-allowed' : '';
+}
 
-window.reloadSubstanceData = () => {
-  const token = getSubstAuthKey();
-  if (token) fetchSubstanceData(token, true);
-};
+function openIndustryUpdateModal(id = null) {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
 
-// =========================================================================
-// 8. REGULATORY MILESTONES ENGINE (From Google Sheet 'Milestones' Tab)
-// =========================================================================
-function getMilestoneCellPlainText(cell) {
-  if (!cell) return '';
-  if (typeof cell === 'object' && Array.isArray(cell.runs)) {
-    return cell.runs.map(r => r.t || '').join('');
+  const modal = document.getElementById('industryUpdateModal');
+  if (!modal) return;
+
+  const titleEl = document.getElementById('iuModalTitle');
+  const delBtn = document.getElementById('btnIuModalDelete');
+  const idInput = document.getElementById('iuModalId');
+  const statusSel = document.getElementById('iuModalStatus');
+  const sourceIn = document.getElementById('iuModalSource');
+  const sourceUrlIn = document.getElementById('iuModalSourceUrl');
+  const itemTitleIn = document.getElementById('iuModalItemTitle');
+  const linkUrlIn = document.getElementById('iuModalLinkUrl');
+  const jurIn = document.getElementById('iuModalJurisdiction');
+  const domIn = document.getElementById('iuModalDomain');
+  const catIn = document.getElementById('iuModalCategory');
+  const regIn = document.getElementById('iuModalRegulation');
+  const sumIn = document.getElementById('iuModalSummary');
+  const moreUrlIn = document.getElementById('iuModalMoreDetailsUrl');
+  const remIn = document.getElementById('iuModalRemarks');
+
+  const record = id ? substIndustryUpdatesRawData.find(r => Number(r.id) === Number(id)) : null;
+  const isEditMode = Boolean(record);
+
+  [sourceIn, sourceUrlIn, itemTitleIn, linkUrlIn].forEach(el => setIndustryUpdateFieldReadOnly(el, isEditMode));
+
+  if (record) {
+    if (titleEl) titleEl.textContent = '📰 Edit Industry Update';
+    if (delBtn) delBtn.style.display = 'inline-flex';
+    idInput.value = record.id;
+    statusSel.value = record.status || 'New';
+    sourceIn.value = record.source_endpoint || '';
+    if (sourceUrlIn) sourceUrlIn.value = record.source_url || '';
+    itemTitleIn.value = record.title || '';
+    linkUrlIn.value = record.link_url || '';
+    jurIn.value = record.jurisdiction || '';
+    domIn.value = record.domain || '';
+    catIn.value = record.category || '';
+    regIn.value = record.regulation || '';
+    sumIn.value = record.summary || '';
+    moreUrlIn.value = record.more_details_url || '';
+    remIn.value = record.remarks || '';
+  } else {
+    if (titleEl) titleEl.textContent = '📰 Add Industry Update';
+    if (delBtn) delBtn.style.display = 'none';
+    idInput.value = '';
+    statusSel.value = 'In Progress';
+    sourceIn.value = 'Manual Entry';
+    if (sourceUrlIn) sourceUrlIn.value = '';
+    itemTitleIn.value = '';
+    linkUrlIn.value = '';
+    jurIn.value = '';
+    domIn.value = '';
+    catIn.value = '';
+    regIn.value = '';
+    sumIn.value = '';
+    moreUrlIn.value = '';
+    remIn.value = '';
   }
-  return String(cell);
+
+  modal.style.display = 'flex';
+}
+window.openIndustryUpdateModal = openIndustryUpdateModal;
+
+function closeIndustryUpdateModal() {
+  document.getElementById('industryUpdateModal')?.style.setProperty('display', 'none');
+}
+window.closeIndustryUpdateModal = closeIndustryUpdateModal;
+
+async function saveIndustryUpdateRecord() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const sb = getChemhubSupabase();
+  if (!sb) return alert('Database client unavailable.');
+
+  const idVal = document.getElementById('iuModalId')?.value.trim();
+  const statusVal = document.getElementById('iuModalStatus')?.value.trim() || 'In Progress';
+  const sourceVal = document.getElementById('iuModalSource')?.value.trim() || '';
+  const sourceUrlVal = document.getElementById('iuModalSourceUrl')?.value.trim() || '';
+  const titleVal = document.getElementById('iuModalItemTitle')?.value.trim() || '';
+  const linkUrlVal = document.getElementById('iuModalLinkUrl')?.value.trim() || '';
+  const jurVal = document.getElementById('iuModalJurisdiction')?.value.trim() || '';
+  const domVal = document.getElementById('iuModalDomain')?.value.trim() || '';
+  const catVal = document.getElementById('iuModalCategory')?.value.trim() || '';
+  const regVal = document.getElementById('iuModalRegulation')?.value.trim() || '';
+  const sumVal = document.getElementById('iuModalSummary')?.value.trim() || '';
+  const moreUrlVal = document.getElementById('iuModalMoreDetailsUrl')?.value.trim() || '';
+  const remVal = document.getElementById('iuModalRemarks')?.value.trim() || '';
+
+  if (!idVal && !titleVal) {
+    return alert('Title is required.');
+  }
+
+  const saveBtn = document.getElementById('btnIuModalSave');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+  }
+
+  try {
+    const payload = {
+      status: statusVal,
+      jurisdiction: jurVal,
+      domain: domVal,
+      category: catVal,
+      regulation: regVal,
+      summary: sumVal,
+      more_details_url: moreUrlVal,
+      remarks: remVal,
+      updated_at: new Date().toISOString()
+    };
+
+    if (idVal) {
+      const { error } = await sb.from('ws_industry_updates').update(payload).eq('id', Number(idVal));
+      if (error) throw error;
+    } else {
+      const nowKst = typeof getKstTimestamp === 'function'
+        ? getKstTimestamp().replace(/\s*KST$/i, '')
+        : new Date().toISOString().slice(0, 19).replace('T', ' ');
+      payload.unique_key = `MANUAL_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      payload.monitored_at = nowKst;
+      payload.region = jurVal || 'Global';
+      payload.source_endpoint = sourceVal;
+      payload.source_url = sourceUrlVal;
+      payload.published_date = nowKst.split(' ')[0];
+      payload.title = titleVal;
+      payload.link_url = linkUrlVal;
+
+      const { error } = await sb.from('ws_industry_updates').insert(payload);
+      if (error) throw error;
+    }
+    closeIndustryUpdateModal();
+    await loadAndRenderIndustryUpdates(true);
+  } catch (err) {
+    console.error('saveIndustryUpdateRecord error:', err);
+    alert(`Failed to save record: ${err.message || err}`);
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '💾 Save';
+    }
+  }
+}
+window.saveIndustryUpdateRecord = saveIndustryUpdateRecord;
+
+async function deleteIndustryUpdateRecord() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const idVal = document.getElementById('iuModalId')?.value.trim();
+  if (!idVal) return;
+  if (!confirm('Are you sure you want to delete this record?')) return;
+
+  const sb = getChemhubSupabase();
+  if (!sb) return;
+
+  try {
+    const { error } = await sb.from('ws_industry_updates').delete().eq('id', Number(idVal));
+    if (error) throw error;
+    closeIndustryUpdateModal();
+    await loadAndRenderIndustryUpdates(true);
+  } catch (err) {
+    console.error('deleteIndustryUpdateRecord error:', err);
+    alert(`Failed to delete record: ${err.message || err}`);
+  }
+}
+window.deleteIndustryUpdateRecord = deleteIndustryUpdateRecord;
+
+// =========================================================================
+// 8. COMPLIANCE MILESTONES ENGINE (Supabase: ws_compliance_milestones + Pivot)
+// =========================================================================
+const MILESTONE_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatYmToLabel(ym) {
+  const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) return String(ym || '');
+  const yr = m[1];
+  const moIdx = parseInt(m[2], 10) - 1;
+  if (moIdx < 0 || moIdx > 11) return String(ym || '');
+  return `${MILESTONE_MONTH_NAMES[moIdx]}, ${yr}`;
+}
+
+async function fetchMilestonesFromSupabase() {
+  const sb = getChemhubSupabase();
+  if (!sb) return [];
+
+  const { data, error } = await sb
+    .from('ws_compliance_milestones')
+    .select('id, domain, target_ym, title, link_url, domain_order')
+    .order('target_ym', { ascending: true })
+    .order('domain_order', { ascending: true })
+    .order('id', { ascending: true });
+
+  if (error) {
+    console.error('fetchMilestonesFromSupabase error:', error);
+    return [];
+  }
+
+  substMilestonesRawData = Array.isArray(data) ? data : [];
+  if (document.getElementById('substSubPaneMilestones')?.classList.contains('active')) {
+    renderSubstMilestonesTable();
+  }
+  return substMilestonesRawData;
+}
+
+async function loadAndRenderMilestones(forceRefresh = false) {
+  if (forceRefresh || !substMilestonesRawData.length) {
+    await fetchMilestonesFromSupabase();
+  }
+  renderSubstMilestonesTable();
+  if (!substMilestonesInitialScrolled) {
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollSubstMilestonesToCurrentYear()));
+  }
 }
 
 function renderSubstMilestonesTable() {
   const wrapper = document.getElementById('substTimelineWrapper');
+  const countBadge = document.getElementById('substMilestonesBadgeCount');
   if (!wrapper) return;
+
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
+  updateChemhubAdminUI();
+
+  if (countBadge) {
+    countBadge.textContent = `${substMilestonesRawData.length} items`;
+  }
+
   if (!substMilestonesRawData?.length) {
-    wrapper.innerHTML = '<div class="empty-state-row text-sm">No Regulatory Milestones available. Please sync data.</div>';
+    wrapper.innerHTML = '<div class="empty-state-row text-sm">No Regulatory Milestones available.</div>';
     return;
   }
 
-  // 1. 헤더 행 탐색 (연도/반기/분기 날짜 패턴 탐색)
-  let headerRowIdx = 0;
-  for (let r = 0; r < Math.min(substMilestonesRawData.length, 6); r++) {
-    const row = substMilestonesRawData[r] || [];
-    const dateCount = row.filter(cell => /\d{4}/.test(getMilestoneCellPlainText(cell))).length;
-    if (dateCount >= 1) {
-      headerRowIdx = r;
-      break;
+  // 1. 고유 월(YYYY-MM) 오름차순 컬럼 추출
+  const ymSet = new Set();
+  substMilestonesRawData.forEach(item => {
+    const ym = String(item.target_ym || '').trim();
+    if (/^\d{4}-\d{2}$/.test(ym)) ymSet.add(ym);
+  });
+  const sortedYms = Array.from(ymSet).sort((a, b) => a.localeCompare(b));
+
+  // 2. Domain 정렬 및 그룹화
+  const domainMetaMap = new Map();
+  const cellEventsMap = new Map(); // `${domain}|||${ym}` -> [eventObj, ...]
+
+  substMilestonesRawData.forEach(item => {
+    const dom = String(item.domain || '').trim();
+    const ym = String(item.target_ym || '').trim();
+    if (!dom || !ym) return;
+
+    const orderVal = Number(item.domain_order) || 9999;
+    if (!domainMetaMap.has(dom) || orderVal < domainMetaMap.get(dom).order) {
+      domainMetaMap.set(dom, { domain: dom, order: orderVal });
     }
+
+    const cellKey = `${dom}|||${ym}`;
+    if (!cellEventsMap.has(cellKey)) cellEventsMap.set(cellKey, []);
+    cellEventsMap.get(cellKey).push(item);
+  });
+
+  const sortedDomains = Array.from(domainMetaMap.values()).sort((a, b) => {
+    if (a.order !== b.order) return a.order - b.order;
+    return a.domain.localeCompare(b.domain);
+  });
+
+  // 3. 현재 연·월 기준 하이라이트 컬럼 결정
+  const nowDate = new Date();
+  const currentYmStr = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}`;
+  let targetYm = '';
+  for (const ym of sortedYms) {
+    if (ym <= currentYmStr) targetYm = ym;
+  }
+  if (!targetYm && sortedYms.length) {
+    targetYm = sortedYms[0];
   }
 
-  const headerRow = substMilestonesRawData[headerRowIdx] || [];
-  const dataRows = substMilestonesRawData.slice(headerRowIdx + 1);
-  const validColIndices = [];
-  let firstDateColIdx = 999;
-
-  headerRow.forEach((h, c) => {
-    const raw = getMilestoneCellPlainText(h).trim();
-    if (!raw) return;
-    if (/\d{4}|[12]H|Q[1-4]/i.test(raw)) {
-      validColIndices.push({ index: c, label: raw });
-      if (c < firstDateColIdx) firstDateColIdx = c;
-    }
-  });
-
-  const regNameColIdx = (firstDateColIdx > 0 && firstDateColIdx !== 999) ? (firstDateColIdx - 1) : 0;
-
-  // 연·월(MMM, YYYY) 기준 타겟 컬럼 탐색 (현재 연·월 또는 직전 최신 월, 없을 시 가장 가까운 미래 월 폴백)
-  const MONTH_MAP = {
-    jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-    jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12
-  };
-  const parseMilestoneYm = label => {
-    const m = String(label || '').match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,.-]*(\d{4})\b/i);
-    if (m) {
-      const mo = MONTH_MAP[m[1].toLowerCase().slice(0, 3)];
-      const yr = parseInt(m[2], 10);
-      if (mo && yr) return yr * 12 + mo;
-    }
-    const yOnly = String(label || '').match(/\b(20\d{2})\b/);
-    return yOnly ? parseInt(yOnly[1], 10) * 12 + 1 : null;
-  };
-
-  const nowDate = new Date();
-  const currentYm = nowDate.getFullYear() * 12 + (nowDate.getMonth() + 1);
-  let bestPastOrCurrent = null; // { index, ym }
-  let earliestFuture = null;    // { index, ym }
-
-  validColIndices.forEach(col => {
-    const ym = parseMilestoneYm(col.label);
-    if (ym === null) return;
-    if (ym <= currentYm) {
-      if (!bestPastOrCurrent || ym >= bestPastOrCurrent.ym) {
-        bestPastOrCurrent = { index: col.index, ym };
-      }
-    } else {
-      if (!earliestFuture || ym < earliestFuture.ym) {
-        earliestFuture = { index: col.index, ym };
-      }
-    }
-  });
-
-  const targetColIndex = bestPastOrCurrent
-    ? bestPastOrCurrent.index
-    : (earliestFuture ? earliestFuture.index : (validColIndices[0]?.index ?? -1));
-
-  // 시트 원문 하이퍼링크(runs) + 텍스트 URL 자동 링크 렌더링 헬퍼
-  const formatMilestoneCellHtml = (cell) => {
-    const linkColorStyle = 'color: #0284c7;';
-    const renderPlainWithRegex = str => {
-      const escaped = window.escapeHtml(str);
-      return escaped
-        .replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" target="_blank" rel="noopener noreferrer" class="link-anchor" style="${linkColorStyle} text-decoration:underline;">$1</a>`)
-        .replace(/\n/g, '<br>');
-    };
-
-    if (cell && typeof cell === 'object' && Array.isArray(cell.runs)) {
-      return cell.runs.map(run => {
-        const segText = String(run.t || '');
-        const segUrl = String(run.u || '').trim();
-        if (segUrl && /^https?:\/\//i.test(segUrl)) {
-          const safeUrl = window.escapeHtmlAttr(segUrl);
-          const safeText = window.escapeHtml(segText).replace(/\n/g, '<br>');
-          return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="link-anchor" style="${linkColorStyle} text-decoration:underline;">${safeText}</a>`;
-        }
-        return renderPlainWithRegex(segText);
-      }).join('');
-    }
-
-    return renderPlainWithRegex(String(cell || ''));
-  };
-
   let html = `
-    <table class="timeline-table" style="width:100%; min-width:1350px; border-collapse:separate; border-spacing:0;">
+    <table class="timeline-table" style="width:100%; min-width:${Math.max(900, 180 + sortedYms.length * 165)}px; border-collapse:separate; border-spacing:0;">
       <thead>
         <tr>
-          <th class="data-table-th reg-name-th font-bold" style="min-width:160px; padding:8px 12px; font-weight:700;">${String(headerRow[regNameColIdx] || 'Domain').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</th>
-          ${validColIndices.map(col => {
-            const isTargetCol = col.index === targetColIndex;
-            const highlightStyle = isTargetCol
+          <th class="data-table-th reg-name-th" style="min-width:170px; padding:8px 12px;">Domain</th>
+          ${sortedYms.map(ym => {
+            const isTarget = ym === targetYm;
+            const highlightStyle = isTarget
               ? 'background-color: var(--primary-green-subtle); border-bottom: 2px solid var(--primary-green); color: var(--primary-green-hover);'
               : '';
-            return `<th class="data-table-th text-center" ${isTargetCol ? 'data-target-year="true"' : ''} style="min-width:150px; padding:8px 10px; white-space:nowrap; font-weight:700 !important; ${highlightStyle}">${window.escapeHtml(col.label)}</th>`;
+            return `<th class="data-table-th text-center" ${isTarget ? 'data-target-year="true"' : ''} style="min-width:155px; padding:8px 10px; white-space:nowrap; ${highlightStyle}">${window.escapeHtml(formatYmToLabel(ym))}</th>`;
           }).join('')}
         </tr>
       </thead>
       <tbody>`;
 
-  let hasRows = false;
-  dataRows.forEach(row => {
-    let regCell = row[regNameColIdx];
-    let regName = getMilestoneCellPlainText(regCell).trim();
-    if (!regName) {
-      for (let c = 0; c < firstDateColIdx; c++) {
-        const v = getMilestoneCellPlainText(row[c]).trim();
-        if (v) {
-          regCell = row[c];
-          regName = v;
-          break;
-        }
-      }
-    }
-    if (!regName) return;
-    hasRows = true;
+  sortedDomains.forEach(dObj => {
+    const dom = dObj.domain;
+    const safeDomAttr = window.escapeHtmlAttr(dom);
+    const domainAddBtn = isAdmin
+      ? `<button type="button" class="btn-action-soft" data-domain="${safeDomAttr}" onclick="openMilestoneModal(null, 'add_to_domain', this.getAttribute('data-domain'))" data-tooltip="Add milestone to ${safeDomAttr}" style="padding:2px 6px; font-size:0.70rem; line-height:1.2; flex-shrink:0;">+ Add</button>`
+      : '';
 
-    html += `<tr><td class="data-cell reg-name-td font-semibold text-main" style="padding:8px 12px;">${formatMilestoneCellHtml(regCell, false)}</td>` +
-      validColIndices.map(col => {
-        const cell = row[col.index];
-        const plainVal = getMilestoneCellPlainText(cell).trim();
-        // 공란은 '-' 없이 빈 셀로 렌더링
-        if (!plainVal || plainVal === '-') {
+    html += `<tr><td class="data-cell reg-name-td text-main" style="padding:8px 10px;">
+        <div style="display:flex; flex-direction:column; align-items:flex-start; gap:4px;">
+          <span>${window.escapeHtml(dom)}</span>
+          ${domainAddBtn}
+        </div>
+      </td>` +
+      sortedYms.map(ym => {
+        const events = cellEventsMap.get(`${dom}|||${ym}`) || [];
+        if (!events.length) {
           return '<td class="data-cell text-center" style="padding:6px 8px;"></td>';
         }
-        return `<td class="data-cell text-center" style="padding:6px 8px;"><span class="milestone-badge">${formatMilestoneCellHtml(cell)}</span></td>`;
+
+        const eventsHtml = events.map(ev => {
+          const titleHtml = window.escapeHtml(ev.title || '').replace(/\n/g, '<br>');
+          const url = String(ev.link_url || '').trim();
+          const hasLink = /^https?:\/\//i.test(url);
+          const content = hasLink
+            ? `<a href="${window.escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer" class="link-anchor" style="color:#0284c7;">${titleHtml}</a>`
+            : `<span>${titleHtml}</span>`;
+
+          const editBtn = isAdmin
+            ? ` <button type="button" class="btn-row-action btn-edit" onclick="openMilestoneModal(${ev.id}, 'edit')" data-tooltip="Edit milestone" style="font-size:0.72rem; vertical-align:middle;">✏️</button>`
+            : '';
+
+          return `<div class="milestone-badge" style="display:block; margin:${events.length > 1 ? '4px 0' : '0'};">${content}${editBtn}</div>`;
+        }).join('');
+
+        return `<td class="data-cell text-center" style="padding:6px 8px;">${eventsHtml}</td>`;
       }).join('') + '</tr>';
   });
 
-  if (!hasRows) html += `<tr><td colspan="${validColIndices.length + 1}" class="empty-state-row">No Regulation entries found.</td></tr>`;
   html += '</tbody></table>';
 
-  // 백그라운드 재렌더링 시 기존 가로 스크롤 위치 보존
   const prevScrollLeft = wrapper.scrollLeft;
   wrapper.innerHTML = html;
 
@@ -2060,8 +2241,6 @@ window.renderSubstMilestonesTable = renderSubstMilestonesTable;
 function scrollSubstMilestonesToCurrentYear() {
   const wrapper = document.getElementById('substTimelineWrapper');
   if (!wrapper || wrapper.offsetParent === null) return;
-
-  // 가로 스크롤 영역이 아직 렌더링되지 않았으면 잠금 보류
   if (wrapper.scrollWidth <= wrapper.clientWidth) return;
 
   const targetTh = wrapper.querySelector('th[data-target-year="true"]');
@@ -2082,385 +2261,516 @@ function scrollSubstMilestonesToCurrentYear() {
 }
 window.scrollSubstMilestonesToCurrentYear = scrollSubstMilestonesToCurrentYear;
 
-// =========================================================================
-// 9. GADSL REVISIONS ENGINE (Unified ChemHub Endpoint Sync)
-// =========================================================================
-const GADSL_DB_NAME = 'a2MDS_GadslLog_DB';
-
-let gadslCasCount = 0;
-let gadslRawEntriesCount = 0;
-let gadslRevisionSummary = [];
-let gadslRevisionDetails = [];
-let gadslDocVersionStr = '';
-let gadslLatestRevDate = '';
-let gadslAnalyzedDateStr = '';
-
-let gadslFilteredRev = [];
-let gadslActiveClusterIndex = null;
-let gadslRevTableFilters = Array(9).fill('');
-let gadslRevCurrentPage = 1;
-let gadslRevPageSize = 100;
-let gadslRevFilterDebounceTimer = null;
-
-window.gadslRevisionDetails = gadslRevisionDetails;
-
-function openGadslDB() {
-  return new Promise(res => {
-    try {
-      const req = indexedDB.open(GADSL_DB_NAME, 11);
-      req.onupgradeneeded = e => {
-        const db = e.target.result;
-        if (db.objectStoreNames.contains('gadsl_data')) db.deleteObjectStore('gadsl_data');
-        db.createObjectStore('gadsl_data', { keyPath: 'id' });
-      };
-      req.onsuccess = () => res(req.result);
-      req.onerror = () => res(null);
-    } catch (e) { res(null); }
+// Compliance Milestones Admin CRUD Modal Handlers
+function getDomainOrderMap() {
+  const map = new Map();
+  let maxOrder = 0;
+  substMilestonesRawData.forEach(item => {
+    const d = String(item.domain || '').trim();
+    const ord = Number(item.domain_order) || 1;
+    if (ord > maxOrder) maxOrder = ord;
+    if (d && (!map.has(d) || ord < map.get(d))) {
+      map.set(d, ord);
+    }
   });
+  return { map, maxOrder };
 }
 
-async function saveGadslToDB(payload) {
-  try {
-    const db = await openGadslDB();
-    if (!db) return;
-    const tx = db.transaction('gadsl_data', 'readwrite');
-    tx.objectStore('gadsl_data').clear();
-    tx.objectStore('gadsl_data').put({ id: 'latest_state', ...payload });
-  } catch (e) {}
-}
+function openMilestoneModal(id = null, mode = 'add_to_domain', presetDomain = '') {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
 
-async function loadGadslFromDB() {
-  try {
-    const db = await openGadslDB();
-    if (!db) return null;
-    return new Promise(res => {
-      const req = db.transaction('gadsl_data', 'readonly').objectStore('gadsl_data').get('latest_state');
-      req.onsuccess = () => res(req.result || null);
-      req.onerror = () => res(null);
-    });
-  } catch (e) { return null; }
-}
+  const modal = document.getElementById('milestoneModal');
+  if (!modal) return;
 
-async function clearGadslIndexedDB() {
-  try {
-    const db = await openGadslDB();
-    if (db) db.transaction('gadsl_data', 'readwrite').objectStore('gadsl_data').clear();
-  } catch (e) {}
-}
-window.clearGadslIndexedDB = clearGadslIndexedDB;
+  const titleEl = document.getElementById('msModalTitle');
+  const delBtn = document.getElementById('btnMsModalDelete');
+  const idIn = document.getElementById('msModalId');
+  const modeIn = document.getElementById('msModalMode');
+  const domIn = document.getElementById('msModalDomain');
+  const ymIn = document.getElementById('msModalTargetYm');
+  const evTitleIn = document.getElementById('msModalEventTitle');
+  const linkIn = document.getElementById('msModalLinkUrl');
 
-function normalizeGadslDateStr(v) {
-  if (!v) return '';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  if (v instanceof Date) {
-    const safeDate = new Date(v.getTime() + 12 * 3600 * 1000);
-    return `${safeDate.getUTCDate()}-${months[safeDate.getUTCMonth()]}-${safeDate.getUTCFullYear()}`;
-  }
-  const s = String(v).trim();
-  if (!s || s === '-' || s === 'null') return '';
+  const record = id ? substMilestonesRawData.find(r => Number(r.id) === Number(id)) : null;
+  const now = new Date();
+  const defaultYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-  const numVal = (typeof v === 'number') ? v : (/^\d{4,5}(\.\d+)?$/.test(s) ? parseFloat(s) : null);
-  if (numVal !== null && numVal > 10000 && numVal < 90000) {
-    const excelEpoch = new Date(Date.UTC(1899, 11, 30));
-    const jsDate = new Date(excelEpoch.getTime() + Math.round(numVal * 86400 * 1000));
-    return `${jsDate.getUTCDate()}-${months[jsDate.getUTCMonth()]}-${jsDate.getUTCFullYear()}`;
-  }
-
-  const mStd = s.match(/^(\d{1,2})[-\/\s]([A-Za-z]{3})[-\/\s](\d{4})$/);
-  if (mStd) return `${parseInt(mStd[1], 10)}-${mStd[2].charAt(0).toUpperCase() + mStd[2].slice(1).toLowerCase()}-${mStd[3]}`;
-
-  const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (mIso) return `${parseInt(mIso[3], 10)}-${months[parseInt(mIso[2], 10) - 1]}-${parseInt(mIso[1], 10)}`;
-
-  return s;
-}
-
-async function initGadslModule() {
-  if (typeof canAccessTab === 'function' && !canAccessTab('chemhub')) return;
-  const cached = await loadGadslFromDB();
-  if (cached && (cached.revisionSummary?.length || cached.revisionDetails?.length)) {
-    gadslCasCount = Number(cached.casCount) || 0;
-    gadslRawEntriesCount = Number(cached.rawEntriesCount) || gadslCasCount;
-    gadslRevisionSummary = cached.revisionSummary || [];
-    gadslRevisionDetails = (cached.revisionDetails || []).map(r => ({
-      ...r,
-      cas: String(r.cas || '').trim(),
-      firstAdded: normalizeGadslDateStr(r.firstAdded),
-      lastRevised: normalizeGadslDateStr(r.lastRevised)
-    }));
-    window.gadslRevisionDetails = gadslRevisionDetails;
-    gadslDocVersionStr = cached.docVersionStr || '';
-    gadslLatestRevDate = cached.latestRevDate || '';
-    gadslAnalyzedDateStr = cached.analyzedDateStr || '';
-    renderGadslAllViews();
+  if (record) {
+    if (titleEl) titleEl.textContent = '🏷️ Edit Milestone';
+    if (delBtn) delBtn.style.display = 'inline-flex';
+    idIn.value = record.id;
+    modeIn.value = 'edit';
+    domIn.value = record.domain || '';
+    setIndustryUpdateFieldReadOnly(domIn, true);
+    ymIn.value = record.target_ym || defaultYm;
+    evTitleIn.value = record.title || '';
+    linkIn.value = record.link_url || '';
+  } else if (mode === 'new_domain') {
+    if (titleEl) titleEl.textContent = '🏷️ Add New Domain';
+    if (delBtn) delBtn.style.display = 'none';
+    idIn.value = '';
+    modeIn.value = 'new_domain';
+    domIn.value = '';
+    setIndustryUpdateFieldReadOnly(domIn, false);
+    ymIn.value = defaultYm;
+    evTitleIn.value = '';
+    linkIn.value = '';
   } else {
-    const key = getSubstAuthKey();
-    if (key) fetchGadslData(key);
+    if (titleEl) titleEl.textContent = `🏷️ Add Milestone (${presetDomain})`;
+    if (delBtn) delBtn.style.display = 'none';
+    idIn.value = '';
+    modeIn.value = 'add_to_domain';
+    domIn.value = presetDomain || '';
+    setIndustryUpdateFieldReadOnly(domIn, true);
+    ymIn.value = defaultYm;
+    evTitleIn.value = '';
+    linkIn.value = '';
   }
-}
-window.initGadslModule = initGadslModule;
 
-async function fetchGadslData(authOverride = '', forceReload = false) {
-  if (typeof canAccessTab === 'function' && !canAccessTab('chemhub')) return;
-  const key = authOverride || getSubstAuthKey();
-  if (!key) return;
+  modal.style.display = 'flex';
+}
+window.openMilestoneModal = openMilestoneModal;
+
+function closeMilestoneModal() {
+  document.getElementById('milestoneModal')?.style.setProperty('display', 'none');
+}
+window.closeMilestoneModal = closeMilestoneModal;
+
+async function saveMilestoneRecord() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const sb = getChemhubSupabase();
+  if (!sb) return alert('Database client unavailable.');
+
+  const idVal = document.getElementById('msModalId')?.value.trim();
+  const modeVal = document.getElementById('msModalMode')?.value.trim() || 'add_to_domain';
+  const domVal = document.getElementById('msModalDomain')?.value.trim() || '';
+  const ymVal = document.getElementById('msModalTargetYm')?.value.trim() || '';
+  const titleVal = document.getElementById('msModalEventTitle')?.value.trim() || '';
+  const linkVal = document.getElementById('msModalLinkUrl')?.value.trim() || '';
+
+  if (!domVal || !ymVal || !titleVal) {
+    return alert('Domain, Target Month, and Milestone Title are required.');
+  }
+
+  const { map: domainOrderMap, maxOrder } = getDomainOrderMap();
+  if (modeVal === 'new_domain' && Array.from(domainOrderMap.keys()).some(k => k.toLowerCase() === domVal.toLowerCase())) {
+    return alert(`Domain "${domVal}" already exists. Use "+ Add" inside that domain row.`);
+  }
+
+  const resolvedOrder = domainOrderMap.has(domVal) ? domainOrderMap.get(domVal) : (maxOrder + 1);
+
+  const saveBtn = document.getElementById('btnMsModalSave');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+  }
 
   try {
-    const resp = await fetch(URL_SUBSTANCE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        auth: key,
-        action: 'fetch_gadsl_data',
-        clientLastUpdated: forceReload ? '' : gadslAnalyzedDateStr
-      })
-    });
-    const res = await resp.json();
+    const payload = {
+      domain: domVal,
+      target_ym: ymVal,
+      domain_order: resolvedOrder,
+      title: titleVal,
+      link_url: linkVal,
+      updated_at: new Date().toISOString()
+    };
 
-    if (res?.status === 'not_modified') {
-      renderGadslAllViews();
-      return res;
+    if (idVal) {
+      const { error } = await sb.from('ws_compliance_milestones').update(payload).eq('id', Number(idVal));
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from('ws_compliance_milestones').insert(payload);
+      if (error) throw error;
     }
 
-    if (res?.status === 'success' && res.data) {
-      const d = res.data;
-      gadslCasCount = Number(d.casCount) || 0;
-      gadslRawEntriesCount = Number(d.rawEntriesCount) || gadslCasCount;
-      gadslRevisionSummary = d.revisionSummary || [];
-      gadslRevisionDetails = (d.revisionDetails || []).map(r => ({
-        ...r,
-        cas: String(r.cas || '').trim(),
-        firstAdded: normalizeGadslDateStr(r.firstAdded),
-        lastRevised: normalizeGadslDateStr(r.lastRevised)
-      }));
-      window.gadslRevisionDetails = gadslRevisionDetails;
-      gadslDocVersionStr = d.docVersionStr || 'Version Not Identified';
-      gadslLatestRevDate = normalizeGadslDateStr(d.latestRevDate) || '';
-      gadslAnalyzedDateStr = String(res.lastUpdated || d.analyzedDateStr || '').replace(/\s*KST$/i, '').trim();
-
-      await saveGadslToDB({
-        casCount: gadslCasCount,
-        rawEntriesCount: gadslRawEntriesCount,
-        revisionSummary: gadslRevisionSummary,
-        revisionDetails: gadslRevisionDetails,
-        docVersionStr: gadslDocVersionStr,
-        latestRevDate: gadslLatestRevDate,
-        analyzedDateStr: gadslAnalyzedDateStr
-      });
-      renderGadslAllViews();
+    closeMilestoneModal();
+    await loadAndRenderMilestones(true);
+  } catch (err) {
+    console.error('saveMilestoneRecord error:', err);
+    alert(`Failed to save milestone: ${err.message || err}`);
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = '💾 Save';
     }
-    return res;
-  } catch (e) {
-    console.warn('fetchGadslData error:', e);
   }
 }
-window.fetchGadslData = fetchGadslData;
+window.saveMilestoneRecord = saveMilestoneRecord;
 
-function switchGadslTab(tabId, btnElem) {
-  document.querySelectorAll('#substSubPaneGadsl .gadsl-sub-tab-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('#substSubPaneGadsl .gadsl-tab-pane').forEach(p => p.classList.remove('active'));
-  if (btnElem) btnElem.classList.add('active');
-  document.getElementById(tabId)?.classList.add('active');
+async function deleteMilestoneRecord() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const idVal = document.getElementById('msModalId')?.value.trim();
+  if (!idVal) return;
+  if (!confirm('Are you sure you want to delete this milestone?')) return;
+
+  const sb = getChemhubSupabase();
+  if (!sb) return;
+
+  try {
+    const { error } = await sb.from('ws_compliance_milestones').delete().eq('id', Number(idVal));
+    if (error) throw error;
+    closeMilestoneModal();
+    await loadAndRenderMilestones(true);
+  } catch (err) {
+    console.error('deleteMilestoneRecord error:', err);
+    alert(`Failed to delete milestone: ${err.message || err}`);
+  }
 }
-window.switchGadslTab = switchGadslTab;
+window.deleteMilestoneRecord = deleteMilestoneRecord;
 
-function filterRevByClusterIndex(clusterIdx) {
-  const cluster = gadslRevisionSummary[clusterIdx];
-  if (!cluster) return;
+// Delete Entire Domain Handlers
+function openDeleteDomainModal() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const modal = document.getElementById('deleteDomainModal');
+  const sel = document.getElementById('delDomainSelect');
+  if (!modal || !sel) return;
 
-  gadslActiveClusterIndex = clusterIdx;
-  switchGadslTab('gadslDetailTab', document.getElementById('btnGadslTabRev'));
+  const { map: domainOrderMap } = getDomainOrderMap();
+  const domains = Array.from(domainOrderMap.entries())
+    .sort((a, b) => a[1] - b[1])
+    .map(entry => entry[0]);
 
-  document.querySelectorAll('#revTableFilterRow .filter-input').forEach(inp => inp.value = '');
-  gadslRevTableFilters = Array(9).fill('');
-
-  const badgeWrap = document.getElementById('gadslActiveClusterFilter');
-  const nameEl = document.getElementById('gadslActiveClusterName');
-  const countEl = document.getElementById('gadslActiveClusterCount');
-  const clearBtn = document.getElementById('btnGadslClearCluster');
-  if (badgeWrap && nameEl && countEl) {
-    nameEl.textContent = cluster.title || '';
-    countEl.textContent = `${cluster.count} substances`;
-    if (clearBtn) clearBtn.textContent = `✕ Show All (${gadslRevisionDetails.length.toLocaleString()})`;
-    badgeWrap.style.display = 'flex';
+  if (!domains.length) {
+    return alert('No domains available to delete.');
   }
 
-  const rawCasList = cluster.casList || cluster.cas_list || cluster.cases || [];
-  if (Array.isArray(rawCasList) && rawCasList.length > 0) {
-    const targetCleanCas = new Set(rawCasList.map(c => String(c).replace(/[^0-9]/g, '')));
-    gadslFilteredRev = gadslRevisionDetails.filter(r => {
-      const cleanR = String(r.cas || '').replace(/[^0-9]/g, '');
-      return cleanR && targetCleanCas.has(cleanR);
-    });
-  } else {
-    const textPool = `${cluster.title || ''} ${cluster.source || ''}`.toLowerCase();
-    const keywords = textPool.match(/[a-z0-9\uAC00-\uD7A3]{3,}/g) || [];
-    const stopWords = new Set(['and', 'for', 'the', 'regulation', 'regulations', 'product', 'substances', 'act']);
-    const validKeywords = keywords.filter(w => !stopWords.has(w));
+  sel.innerHTML = domains
+    .map(d => `<option value="${window.escapeHtmlAttr(d)}">${window.escapeHtml(d)}</option>`)
+    .join('');
 
-    gadslFilteredRev = gadslRevisionDetails.filter(r => {
-      const rowText = `${r.source || ''} ${r.substance || ''}`.toLowerCase();
-      return validKeywords.some(kw => rowText.includes(kw));
-    });
+  modal.style.display = 'flex';
+}
+window.openDeleteDomainModal = openDeleteDomainModal;
+
+function closeDeleteDomainModal() {
+  document.getElementById('deleteDomainModal')?.style.setProperty('display', 'none');
+}
+window.closeDeleteDomainModal = closeDeleteDomainModal;
+
+async function executeDeleteDomain() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  const targetDomain = document.getElementById('delDomainSelect')?.value.trim();
+  if (!targetDomain) return;
+
+  if (!confirm(`Delete domain "${targetDomain}" and all of its milestones?`)) return;
+
+  const sb = getChemhubSupabase();
+  if (!sb) return alert('Database client unavailable.');
+
+  const btn = document.getElementById('btnConfirmDeleteDomain');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Deleting...';
   }
 
-  gadslRevCurrentPage = 1;
-  renderGadslRevisionPage();
+  try {
+    const { error } = await sb.from('ws_compliance_milestones').delete().eq('domain', targetDomain);
+    if (error) throw error;
+    closeDeleteDomainModal();
+    await loadAndRenderMilestones(true);
+  } catch (err) {
+    console.error('executeDeleteDomain error:', err);
+    alert(`Failed to delete domain: ${err.message || err}`);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🗑️ Delete Domain';
+    }
+  }
 }
-window.filterRevByClusterIndex = filterRevByClusterIndex;
+window.executeDeleteDomain = executeDeleteDomain;
 
-function clearGadslClusterFilter() {
-  gadslActiveClusterIndex = null;
-  const badgeWrap = document.getElementById('gadslActiveClusterFilter');
-  if (badgeWrap) badgeWrap.style.display = 'none';
+// =========================================================================
+// 9. MONITORING CHANNELS ENGINE (Supabase: ws_monitoring_channels - Admin Only)
+// =========================================================================
+async function fetchChannelsFromSupabase() {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return [];
+  const sb = getChemhubSupabase();
+  if (!sb) return [];
 
-  gadslFilteredRev = [...gadslRevisionDetails];
-  gadslRevCurrentPage = 1;
-  renderGadslRevisionPage();
-}
-window.clearGadslClusterFilter = clearGadslClusterFilter;
+  const { data, error } = await sb
+    .from('ws_monitoring_channels')
+    .select('id, region, source_endpoint, source_url, last_verified_at, status, sort_order')
+    .order('region', { ascending: true })
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true });
 
-function renderGadslAllViews(renderSummary = true) {
-  const revBadge = document.getElementById('revBadge');
-  if (revBadge) revBadge.textContent = gadslRevisionDetails.length.toLocaleString();
-
-  const metaVerEl = document.getElementById('gadslMetaVersion');
-  if (metaVerEl) metaVerEl.textContent = gadslDocVersionStr || 'Version Not Identified';
-
-  const metaDateEl = document.getElementById('gadslMetaDate');
-  if (metaDateEl) {
-    const cleanTime = String(gadslAnalyzedDateStr || '').replace(/\s*KST$/i, '').trim();
-    metaDateEl.textContent = cleanTime ? `${cleanTime} KST` : '-';
+  if (error) {
+    console.error('fetchChannelsFromSupabase error:', error);
+    return [];
   }
 
-  const clearBtn = document.getElementById('btnGadslClearCluster');
-  if (clearBtn) clearBtn.textContent = `✕ Show All (${gadslRevisionDetails.length.toLocaleString()})`;
-
-  if (renderSummary) renderGadslSummaryTab();
-
-  gadslFilteredRev = [...gadslRevisionDetails];
-  gadslRevCurrentPage = 1;
-  renderGadslRevisionPage();
+  chemhubChannelsRows = Array.isArray(data) ? data : [];
+  if (document.getElementById('substSubPaneChannels')?.classList.contains('active')) {
+    renderChemhubChannelsTable();
+  }
+  return chemhubChannelsRows;
 }
 
-function renderGadslSummaryTab() {
-  const regTbody = document.getElementById('regSummaryTableBody');
-  if (!regTbody) return;
+async function loadAndRenderChemhubChannels(forceRefresh = false) {
+  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
+  if (forceRefresh || !chemhubChannelsRows.length) {
+    await fetchChannelsFromSupabase();
+  }
+  renderChemhubChannelsTable();
+}
 
-  if (!gadslRevisionSummary.length) {
-    regTbody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm">No regulatory analysis summary available.</td></tr>';
+function renderChemhubChannelsTable() {
+  const headRow = document.getElementById('chemhubChannelsHeadRow');
+  const filterRow = document.getElementById('chemhubChannelsFilterRow');
+  const tbody = document.getElementById('chemhubChannelsTableBody');
+  const badge = document.getElementById('chemhubChannelsBadge');
+  const verifiedBadge = document.getElementById('chemhubChannelsLastVerifiedBadge');
+  if (!headRow || !filterRow || !tbody) return;
+
+  let latestVerified = '';
+  chemhubChannelsRows.forEach(r => {
+    const ts = String(r.last_verified_at || '').trim();
+    if (ts && ts > latestVerified) latestVerified = ts;
+  });
+  if (verifiedBadge) {
+    verifiedBadge.textContent = latestVerified
+      ? `Last Verified: ${latestVerified} KST(UTC+9)`
+      : 'Last Verified: -';
+  }
+
+  const columns = [
+    { label: 'No.', width: '4%', filterType: 'none' },
+    { label: 'Region', width: '8%', filterType: 'dropdown', key: 'region' },
+    { label: 'Source / Endpoint', width: 'auto', filterType: 'text', key: 'source' },
+    { label: 'Last Verified (KST)', width: '17%', filterType: 'text', key: 'verified' },
+    { label: 'Status', width: '10%', filterType: 'dropdown', key: 'status' }
+  ];
+
+  headRow.innerHTML = columns.map(c =>
+    `<th class="data-table-th text-center text-sm" style="width:${c.width}; max-width:${c.width}; padding:8px 8px;">${window.escapeHtml(c.label)}</th>`
+  ).join('');
+
+  filterRow.innerHTML = columns.map(c => {
+    if (c.filterType === 'none') {
+      return `<th class="filter-th" style="width:${c.width}; padding:4px 2px;"></th>`;
+    }
+    if (c.filterType === 'dropdown') {
+      const currentSet = chemhubChannelsMultiFilters[c.key] || new Set();
+      const btnText = !currentSet.size ? 'All' : `${currentSet.size} selected`;
+      return `
+        <th class="filter-th" style="width:${c.width}; padding:4px 2px; box-sizing:border-box;">
+          <div class="multiselect-container">
+            <button type="button" class="multiselect-btn" id="chChannelsMsBtn_${c.key}" onclick="toggleChemhubChannelsDropdown('${c.key}')" style="padding:3px 4px; font-size:0.75rem;">
+              <span class="multiselect-btn-text" id="chChannelsMsText_${c.key}">${btnText}</span>
+              <span style="font-size:0.6rem; color:#64748b;">▼</span>
+            </button>
+            <div class="multiselect-dropdown" id="chChannelsMsDropdown_${c.key}"></div>
+          </div>
+        </th>`;
+    }
+    const curVal = chemhubChannelsFilters[c.key] || '';
+    const placeholder = c.key === 'source' ? 'Search Source...' : 'Search Date...';
+    return `
+      <th class="filter-th" style="width:${c.width}; padding:4px 3px; box-sizing:border-box;">
+        <input type="text" id="filterChChannels_${c.key}" class="filter-input" placeholder="${placeholder}" value="${window.escapeHtmlAttr(curVal)}" oninput="onChemhubChannelsFilterChange('${c.key}', this.value)" style="width:100%; padding:3px 5px; font-size:0.75rem;">
+      </th>`;
+  }).join('');
+
+  if (!chemhubChannelsRows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No Channels Data Synchronized Yet.</td></tr>';
+    if (badge) badge.textContent = '0 channels';
     return;
   }
 
-  regTbody.innerHTML = gadslRevisionSummary.map((r, idx) => {
-    const bulletsList = (r.bullets && r.bullets.length) ? r.bullets : [r.desc || 'Regulatory requirements updated.'];
-    const bulletsHtml = `<ul class="gadsl-table-bullets">${bulletsList.map(b => `<li>${window.escapeHtml(b)}</li>`).join('')}</ul>`;
+  filterChemhubChannelsRows();
+}
+window.renderChemhubChannelsTable = renderChemhubChannelsTable;
+
+function getChemhubChannelsAvailableRows(excludeKey = '') {
+  return chemhubChannelsRows.filter(r => {
+    const region = String(r.region || '').trim();
+    const sourceEndpoint = String(r.source_endpoint || '').trim();
+    const verified = String(r.last_verified_at || '').trim();
+    const status = String(r.status || '').trim();
+
+    if (excludeKey !== 'region' && chemhubChannelsMultiFilters.region?.size > 0) {
+      if (!chemhubChannelsMultiFilters.region.has(region || '(blank)')) return false;
+    }
+    if (excludeKey !== 'status' && chemhubChannelsMultiFilters.status?.size > 0) {
+      if (!chemhubChannelsMultiFilters.status.has(status || '(blank)')) return false;
+    }
+    if (chemhubChannelsFilters.source && !sourceEndpoint.toLowerCase().includes(chemhubChannelsFilters.source.toLowerCase())) return false;
+    if (chemhubChannelsFilters.verified && !verified.toLowerCase().includes(chemhubChannelsFilters.verified.toLowerCase())) return false;
+
+    return true;
+  });
+}
+
+function populateSingleChemhubChannelsDropdown(key) {
+  const dd = document.getElementById(`chChannelsMsDropdown_${key}`);
+  if (!dd) return;
+
+  const prop = (key === 'region') ? 'region' : 'status';
+  const availableRows = getChemhubChannelsAvailableRows(key);
+  const currentSet = chemhubChannelsMultiFilters[key] || new Set();
+  const uniqueSet = new Set();
+  let hasEmptyCell = false;
+
+  availableRows.forEach(r => {
+    const rawVal = String(r[prop] || '').trim();
+    if (!rawVal) hasEmptyCell = true;
+    else uniqueSet.add(rawVal);
+  });
+
+  const unique = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
+  if (hasEmptyCell) unique.unshift('(blank)');
+
+  const validSet = new Set(unique);
+  for (const v of currentSet) {
+    if (!validSet.has(v)) currentSet.delete(v);
+  }
+
+  const msText = document.getElementById(`chChannelsMsText_${key}`);
+  if (msText) msText.textContent = !currentSet.size ? 'All' : `${currentSet.size} selected`;
+
+  dd.innerHTML = `
+    <label class="multiselect-item">
+      <input type="checkbox" id="chChannelsChkAll_${key}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllChemhubChannelsDropdown('${key}', this)">
+      <span>(Select All)</span>
+    </label>
+    <hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
+    unique.map(val => {
+      let displayLabel = window.escapeHtml(val);
+      if (val === '(blank)') displayLabel = '<span style="color:#999;">(blank)</span>';
+      const safeAttrVal = window.escapeHtmlAttr(val);
+      return `
+        <label class="multiselect-item">
+          <input type="checkbox" value="${safeAttrVal}" ${currentSet.has(val) ? 'checked' : ''} data-key="${key}" data-val="${safeAttrVal}" onchange="toggleChemhubChannelsDropdownItemElement(this)">
+          <span>${displayLabel}</span>
+        </label>`;
+    }).join('');
+}
+
+function toggleChemhubChannelsDropdown(key) {
+  const dd = document.getElementById(`chChannelsMsDropdown_${key}`);
+  const btn = document.getElementById(`chChannelsMsBtn_${key}`);
+  if (!dd || !btn) return;
+
+  const isShowing = dd.classList.contains('show');
+  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+
+  if (!isShowing) {
+    populateSingleChemhubChannelsDropdown(key);
+    const r = btn.getBoundingClientRect();
+    dd.style.top = `${r.bottom + 4}px`;
+    dd.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - 240))}px`;
+    dd.classList.add('show');
+  }
+}
+window.toggleChemhubChannelsDropdown = toggleChemhubChannelsDropdown;
+
+function selectAllChemhubChannelsDropdown(key, chk) {
+  if (!chemhubChannelsMultiFilters[key]) chemhubChannelsMultiFilters[key] = new Set();
+  chemhubChannelsMultiFilters[key].clear();
+  document.querySelectorAll(`#chChannelsMsDropdown_${key} input[type="checkbox"]`).forEach(c => {
+    if (c !== chk) c.checked = false;
+  });
+  const msText = document.getElementById(`chChannelsMsText_${key}`);
+  if (msText) msText.textContent = 'All';
+  filterChemhubChannelsRows();
+}
+window.selectAllChemhubChannelsDropdown = selectAllChemhubChannelsDropdown;
+
+function toggleChemhubChannelsDropdownItemElement(chk) {
+  if (!chk) return;
+  const key = chk.getAttribute('data-key');
+  const val = chk.getAttribute('data-val');
+  if (!chemhubChannelsMultiFilters[key]) chemhubChannelsMultiFilters[key] = new Set();
+  chk.checked ? chemhubChannelsMultiFilters[key].add(val) : chemhubChannelsMultiFilters[key].delete(val);
+  const cnt = chemhubChannelsMultiFilters[key].size;
+  const chkAll = document.getElementById(`chChannelsChkAll_${key}`);
+  if (chkAll) chkAll.checked = !cnt;
+  const msText = document.getElementById(`chChannelsMsText_${key}`);
+  if (msText) msText.textContent = !cnt ? 'All' : `${cnt} selected`;
+  filterChemhubChannelsRows();
+}
+window.toggleChemhubChannelsDropdownItemElement = toggleChemhubChannelsDropdownItemElement;
+
+function filterChemhubChannelsRows() {
+  const tbody = document.getElementById('chemhubChannelsTableBody');
+  const badge = document.getElementById('chemhubChannelsBadge');
+  if (!tbody) return;
+
+  const filtered = getChemhubChannelsAvailableRows('');
+  if (badge) badge.textContent = `${filtered.length} of ${chemhubChannelsRows.length} channels`;
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No matching channels found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, idx) => {
+    const no = idx + 1;
+    const region = String(r.region || '-').trim();
+    const sourceEndpoint = String(r.source_endpoint || '-').trim();
+    const sourceUrl = String(r.source_url || '').trim();
+    const lastVerified = String(r.last_verified_at || '-').trim();
+    const status = String(r.status || '-').trim();
+
+    const isLink = /^https?:\/\//i.test(sourceUrl);
+    const sourceHtml = isLink
+      ? `<a href="${window.escapeHtmlAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration:none;">${window.escapeHtml(sourceEndpoint)}</a>`
+      : window.escapeHtml(sourceEndpoint);
+
+    const isActive = status.toLowerCase() === 'active';
+    const statusBadge = isActive
+      ? `<span class="text-xs font-normal text-muted" style="display:inline-block; padding:2px 8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:4px;">Active</span>`
+      : `<span class="text-xs font-normal text-danger" style="display:inline-block; padding:2px 8px; background:#fef2f2; border:1px solid #fecaca; border-radius:4px;">${window.escapeHtml(status || '-')}</span>`;
 
     return `
-      <tr>
-        <td class="data-cell text-left" style="vertical-align:top; padding:12px 8px;">
-          <div class="text-main" style="font-size:0.86rem; line-height:1.4;">${window.escapeHtml(r.title)}</div>
-          <div class="text-muted text-xs" style="margin-top:3px;">Source: ${window.escapeHtml(r.source)}</div>
-        </td>
-        <td class="data-cell text-center" style="vertical-align:top; padding:12px 8px;">
-          <button type="button" onclick="filterRevByClusterIndex(${idx})" data-tooltip="Drill-down ${r.count} substances" style="background:#f0fdf4; border:1px solid #86efac; border-radius:6px; color:#16a34a; font-weight:700; font-size:0.92rem; padding:4px 10px; cursor:pointer; transition:all 0.15s ease;" onmouseover="this.style.background='#dcfce7'" onmouseout="this.style.background='#f0fdf4'">
-            ${r.count} ➔
-          </button>
-        </td>
-        <td class="data-cell text-left" style="vertical-align:top; padding:12px 8px;">
-          ${bulletsHtml}
-        </td>
-        <td class="data-cell text-left" style="vertical-align:top; padding:12px 8px; font-size:0.81rem; line-height:1.5;">
-          <div class="mb-2">
-            <div class="text-main" style="margin-bottom:2px;">Part Impact:</div>
-            <div class="text-body">${window.escapeHtml(r.impact)}</div>
-          </div>
-          <div>
-            <div class="text-main" style="margin-bottom:2px;">Action Points:</div>
-            <div class="text-body">${window.escapeHtml(r.notes)}</div>
-          </div>
-        </td>
+      <tr style="height:36px;">
+        <td class="data-cell text-center text-muted text-sm font-normal" style="white-space:nowrap;">${no}</td>
+        <td class="data-cell text-center text-sm text-body font-normal" style="padding:4px 6px; white-space:nowrap;">${window.escapeHtml(region)}</td>
+        <td class="data-cell text-sm font-normal cell-ellipsis" style="padding:4px 10px;" title="${window.escapeHtmlAttr(sourceEndpoint)}">${sourceHtml}</td>
+        <td class="data-cell text-center font-mono text-sm text-muted font-normal" style="padding:4px 6px; white-space:nowrap;">${window.escapeHtml(lastVerified)}</td>
+        <td class="data-cell text-center" style="padding:4px 6px; white-space:nowrap;">${statusBadge}</td>
       </tr>`;
   }).join('');
 }
+window.filterChemhubChannelsRows = filterChemhubChannelsRows;
 
-function renderGadslRevisionPage() {
-  const tbody = document.getElementById('revTableBody');
-  if (!tbody) return;
-
-  const totalMatches = gadslFilteredRev.length;
-  const totalPages = Math.ceil(totalMatches / gadslRevPageSize) || 1;
-  gadslRevCurrentPage = Math.max(1, Math.min(gadslRevCurrentPage, totalPages));
-
-  const start = (gadslRevCurrentPage - 1) * gadslRevPageSize;
-  const end = Math.min(start + gadslRevPageSize, totalMatches);
-
-  let html = '';
-  for (let i = start; i < end; i++) {
-    const r = gadslFilteredRev[i];
-    const safeCas = window.escapeHtml(r.cas || '');
-    const safeCasAttr = window.escapeHtmlAttr(r.cas || '');
-    html += `
-      <tr>
-        <td class="data-cell text-center text-sm" style="padding:6px;">${window.escapeHtml(r.ref)}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" style="padding:6px;" title="${window.escapeHtmlAttr(r.substance)}">${window.escapeHtml(r.substance)}</td>
-        <td class="data-cell text-center font-mono" style="padding:6px;">
-          ${r.cas && r.cas !== '-' ? `<span class="clickable-cid" data-cas="${safeCasAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeCas}</span>` : '-'}
-        </td>
-        <td class="data-cell text-center text-sm" style="padding:6px;"><span class="text-body text-xs">${window.escapeHtml(r.classification)}</span></td>
-        <td class="data-cell text-center text-sm" style="padding:6px;">${window.escapeHtml(r.reason)}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" style="padding:6px; line-height:1.4;" title="${window.escapeHtmlAttr(r.source)}">${window.escapeHtml(r.source)}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" style="padding:6px;" title="${window.escapeHtmlAttr(r.threshold)}">${window.escapeHtml(r.threshold)}</td>
-        <td class="data-cell text-center text-sm" style="padding:6px;">${window.escapeHtml(r.firstAdded)}</td>
-        <td class="data-cell text-center text-sm" style="padding:6px;">${window.escapeHtml(r.lastRevised)}</td>
-      </tr>`;
-  }
-
-  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No revision history matching filters.</td></tr>';
-
-  const pageInfo = document.getElementById('gadslRevPageInfo');
-  if (pageInfo) pageInfo.textContent = `Page ${gadslRevCurrentPage.toLocaleString()} of ${totalPages.toLocaleString()} (${totalMatches.toLocaleString()} items)`;
-
-  const btnPrev = document.getElementById('btnGadslRevPrev');
-  if (btnPrev) btnPrev.disabled = (gadslRevCurrentPage <= 1);
-
-  const btnNext = document.getElementById('btnGadslRevNext');
-  if (btnNext) btnNext.disabled = (gadslRevCurrentPage >= totalPages);
+function onChemhubChannelsFilterChange(colKey, val) {
+  chemhubChannelsFilters[colKey] = val.trim();
+  filterChemhubChannelsRows();
 }
+window.onChemhubChannelsFilterChange = onChemhubChannelsFilterChange;
 
-const goToGadslRevPage = page => { gadslRevCurrentPage = page; renderGadslRevisionPage(); };
-const changeGadslRevPageSize = size => { gadslRevPageSize = parseInt(size, 10); gadslRevCurrentPage = 1; renderGadslRevisionPage(); };
-window.goToGadslRevPage = goToGadslRevPage;
-window.changeGadslRevPageSize = changeGadslRevPageSize;
+function resetChemhubChannelsFilters() {
+  chemhubChannelsFilters = {};
+  chemhubChannelsMultiFilters = { region: new Set(), status: new Set() };
+  const srcIn = document.getElementById('filterChChannels_source');
+  const verIn = document.getElementById('filterChChannels_verified');
+  if (srcIn) srcIn.value = '';
+  if (verIn) verIn.value = '';
 
-function onGadslRevFilterChange(colIdx, val) {
-  gadslRevTableFilters[colIdx] = val.toLowerCase().trim();
-  clearTimeout(gadslRevFilterDebounceTimer);
-  gadslRevFilterDebounceTimer = setTimeout(() => {
-    if (gadslActiveClusterIndex !== null) {
-      gadslActiveClusterIndex = null;
-      const badgeWrap = document.getElementById('gadslActiveClusterFilter');
-      if (badgeWrap) badgeWrap.style.display = 'none';
-    }
-
-    gadslFilteredRev = gadslRevisionDetails.filter(r => {
-      const rowValues = [r.ref, r.substance, r.cas, r.classification, r.reason, r.source, r.threshold, r.firstAdded, r.lastRevised];
-      return gadslRevTableFilters.every((kw, idx) => {
-        if (!kw) return true;
-        const cellText = String(rowValues[idx] || '').toLowerCase();
-        return (idx === 2) ? (cellText.includes(kw) || cellText.replace(/-/g, '').includes(kw)) : cellText.includes(kw);
-      });
+  ['region', 'status'].forEach(key => {
+    const textEl = document.getElementById(`chChannelsMsText_${key}`);
+    if (textEl) textEl.textContent = 'All';
+    const chkAll = document.getElementById(`chChannelsChkAll_${key}`);
+    if (chkAll) chkAll.checked = true;
+    document.querySelectorAll(`#chChannelsMsDropdown_${key} input[type="checkbox"]`).forEach(c => {
+      if (c !== chkAll) c.checked = false;
     });
+  });
 
-    gadslRevCurrentPage = 1;
-    renderGadslRevisionPage();
-  }, 120);
+  filterChemhubChannelsRows();
 }
-window.onGadslRevFilterChange = onGadslRevFilterChange;
+window.resetChemhubChannelsFilters = resetChemhubChannelsFilters;
 
-function resetGadslAllFilters() {
-  document.querySelectorAll('#revTableFilterRow .filter-input').forEach(inp => inp.value = '');
-  gadslRevTableFilters = Array(9).fill('');
-  clearGadslClusterFilter();
-}
-window.resetGadslAllFilters = resetGadslAllFilters;
+// DOMContentLoaded Event
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('substCheckerInput')?.addEventListener('input', e => {
+    const items = parseSubstInputItems(e.target.value);
+    document.getElementById('substCheckerCountLabel')?.replaceChildren(document.createTextNode(`${items.length} unique items detected`));
+  });
+});
+
+window.reloadSubstanceData = () => {
+  fetchSubstanceData('', true);
+};

@@ -4,7 +4,6 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 import hashlib
-import json
 import os
 import re
 import smtplib
@@ -15,8 +14,6 @@ from urllib.parse import urljoin, urlparse
 import urllib3
 
 from bs4 import BeautifulSoup
-from google.oauth2.service_account import Credentials
-import gspread
 from playwright.sync_api import sync_playwright
 import requests
 
@@ -25,8 +22,13 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 # ==========================================
 # 0. Account & Environment Configuration
 # ==========================================
-SPREADSHEET_ID = "1Gar_Nx_XZIgvkxU652fStC1wx9q2pRADnBEtqInG3Bk"
-SERVICE_ACCOUNT_FILE = os.environ.get("SERVICE_ACCOUNT_FILE", "service_key.json")
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://vdsgczytxokselfcqwmu.supabase.co").rstrip("/")
+SUPABASE_SECRET_KEY = (
+    os.environ.get("SUPABASE_SECRET_KEY")
+    or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    or ""
+)
+WORKSPACE_URL = "https://a2mds.com/tools/workspace"
 
 SMTP_SERVER = os.environ.get("SMTP_SERVER", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", 465))
@@ -142,171 +144,105 @@ def parse_oj_date(date_text: str) -> str:
 
 
 # ==========================================
-# 1. Google Sheets Integration
+# 1. Supabase REST API Integration
 # ==========================================
-def init_gspread_client():
-    scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive",
+def get_supabase_headers(prefer: str = ""):
+    if not SUPABASE_SECRET_KEY:
+        raise ValueError("Environment variable SUPABASE_SECRET_KEY is missing.")
+    headers = {
+        "apikey": SUPABASE_SECRET_KEY,
+        "Authorization": f"Bearer {SUPABASE_SECRET_KEY}",
+        "Content-Type": "application/json",
+    }
+    if prefer:
+        headers["Prefer"] = prefer
+    return headers
+
+
+def get_existing_keys_supabase(scan_limit: int = 5000) -> set:
+    url = f"{SUPABASE_URL}/rest/v1/ws_industry_updates?select=unique_key&order=id.desc&limit={scan_limit}"
+    resp = requests.get(url, headers=get_supabase_headers(), timeout=25)
+    resp.raise_for_status()
+    rows = resp.json()
+    return {str(r.get("unique_key") or "").strip() for r in rows if r.get("unique_key")}
+
+
+def insert_new_industry_updates_supabase(records: list):
+    if not records:
+        print(">> No NEW items to insert into 'ws_industry_updates'.", flush=True)
+        return
+
+    url = f"{SUPABASE_URL}/rest/v1/ws_industry_updates?on_conflict=unique_key"
+    headers = get_supabase_headers(prefer="resolution=ignore-duplicates,return=minimal")
+    resp = requests.post(url, headers=headers, json=records, timeout=30)
+    if not resp.ok:
+        raise RuntimeError(f"Failed to insert into ws_industry_updates ({resp.status_code}): {resp.text}")
+    print(f">> Successfully inserted {len(records)} NEW row(s) into 'ws_industry_updates'.", flush=True)
+
+
+def sync_channels_supabase(region: str, display_rows: list, now_kst_str: str):
+    channel_status_map = {}
+    channel_url_map = {}
+    ordered_channel_names = []
+
+    for r in display_rows:
+        name = r.get("display_name", "").strip()
+        url = r.get("source_url", "").strip()
+        raw_st = r.get("status", "").strip()
+
+        if not name:
+            continue
+
+        if raw_st in ["NEW", "NO UPDATE"]:
+            norm_st = "Active"
+        elif raw_st == "MAINTENANCE":
+            norm_st = "Maintenance"
+        elif raw_st == "ERROR":
+            norm_st = "Error"
+        else:
+            norm_st = "Active"
+
+        if name not in channel_status_map:
+            ordered_channel_names.append(name)
+            channel_status_map[name] = norm_st
+            channel_url_map[name] = url
+        else:
+            if norm_st in ["Error", "Maintenance"]:
+                channel_status_map[name] = norm_st
+
+    if not ordered_channel_names:
+        return
+
+    payload = [
+        {
+            "region": region,
+            "source_endpoint": name,
+            "source_url": channel_url_map.get(name, ""),
+            "last_verified_at": now_kst_str,
+            "status": channel_status_map.get(name, "Active"),
+            "sort_order": idx,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        for idx, name in enumerate(ordered_channel_names, start=1)
     ]
 
-    sa_key_env = os.environ.get("SA_KEY") or os.environ.get("REG_SA_KEY")
-    if sa_key_env:
-        key_dict = json.loads(sa_key_env)
-        creds = Credentials.from_service_account_info(key_dict, scopes=scopes)
-    else:
-        creds = Credentials.from_service_account_file(SERVICE_ACCOUNT_FILE, scopes=scopes)
+    upsert_url = f"{SUPABASE_URL}/rest/v1/ws_monitoring_channels?on_conflict=region,source_endpoint"
+    headers = get_supabase_headers(prefer="resolution=merge-duplicates,return=minimal")
+    resp = requests.post(upsert_url, headers=headers, json=payload, timeout=30)
+    if not resp.ok:
+        raise RuntimeError(f"Failed to upsert ws_monitoring_channels ({resp.status_code}): {resp.text}")
 
-    return gspread.authorize(creds)
+    # 삭제된 엔드포인트 정리 (해당 region 내 현재 목록에 없는 항목만 제거)
+    existing_url = f"{SUPABASE_URL}/rest/v1/ws_monitoring_channels?select=id,source_endpoint&region=eq.{region}"
+    resp_get = requests.get(existing_url, headers=get_supabase_headers(), timeout=20)
+    if resp_get.ok:
+        active_set = set(ordered_channel_names)
+        stale_ids = [str(row["id"]) for row in resp_get.json() if row.get("source_endpoint") not in active_set]
+        if stale_ids:
+            del_url = f"{SUPABASE_URL}/rest/v1/ws_monitoring_channels?id=in.({','.join(stale_ids)})"
+            requests.delete(del_url, headers=get_supabase_headers(prefer="return=minimal"), timeout=20)
 
-
-def get_existing_keys(sheet, scan_limit=5000):
-    total_rows = len(sheet.col_values(5))
-    if total_rows <= 1:
-        return set()
-
-    start_row = max(2, total_rows - scan_limit + 1)
-    range_name = f"E{start_row}:E{total_rows}"
-    cell_values = sheet.get(range_name)
-    return set(row[0].strip() for row in cell_values if row and row[0].strip())
-
-
-def safe_append_rows(sheet, rows: list):
-    """필터 범위나 중간 빈 행에 의한 덮어쓰기를 방지하고 항상 실제 마지막 행 아래에 안전하게 기록"""
-    if not rows:
-        return
-    all_values = sheet.get_all_values()
-    next_row = len(all_values) + 1
-    required_rows = next_row + len(rows) - 1
-
-    if required_rows > sheet.row_count:
-        sheet.add_rows(required_rows - sheet.row_count + 50)
-
-    sheet.update(f"A{next_row}", rows, value_input_option="USER_ENTERED")
-
-
-def append_to_monitoring_feed(spreadsheet, display_rows):
-    target_sheet_name = "Monitoring Feed"
-    try:
-        try:
-            feed_sheet = spreadsheet.worksheet(target_sheet_name)
-        except Exception:
-            feed_sheet = spreadsheet.add_worksheet(title=target_sheet_name, rows="500", cols="10")
-
-        now_kst_str = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
-        new_feed_rows = []
-
-        for r in display_rows:
-            if r.get("status") == "NEW":
-                new_feed_rows.append([
-                    now_kst_str,
-                    "Global",
-                    r.get("display_name", ""),
-                    r.get("source_url", ""),   # D열: Source URL
-                    r.get("date", ""),         # E열: Date
-                    r.get("title", ""),        # F열: Latest Record / Title
-                    r.get("link_url", "")      # G열: Link
-                ])
-
-        if new_feed_rows:
-            safe_append_rows(feed_sheet, new_feed_rows)
-            print(f">> Successfully appended {len(new_feed_rows)} NEW rows to '{target_sheet_name}' sheet.", flush=True)
-        else:
-            print(f">> No NEW items to append to '{target_sheet_name}' sheet.", flush=True)
-
-    except Exception as ex:
-        print(f"!! Failed to append to '{target_sheet_name}' sheet: {str(ex)}", flush=True)
-        raise
-
-def sync_channels_tab(spreadsheet, region: str, display_rows: list, now_kst_str: str):
-    target_sheet_name = "Channels"
-    try:
-        try:
-            sheet = spreadsheet.worksheet(target_sheet_name)
-        except Exception:
-            sheet = spreadsheet.add_worksheet(title=target_sheet_name, rows="200", cols="10")
-
-        # 1. 고유 채널 목록 추출 및 상태 종합 (display_rows 기준 순서 유지)
-        channel_status_map = {}
-        channel_url_map = {}
-        ordered_channel_names = []
-
-        for r in display_rows:
-            name = r.get("display_name", "").strip()
-            url = r.get("source_url", "").strip()
-            raw_st = r.get("status", "").strip()
-
-            if not name:
-                continue
-
-            if raw_st in ["NEW", "NO UPDATE"]:
-                norm_st = "Active"
-            elif raw_st == "MAINTENANCE":
-                norm_st = "Maintenance"
-            elif raw_st == "ERROR":
-                norm_st = "Error"
-            else:
-                norm_st = "Active"
-
-            if name not in channel_status_map:
-                ordered_channel_names.append(name)
-                channel_status_map[name] = norm_st
-                channel_url_map[name] = url
-            else:
-                if norm_st in ["Error", "Maintenance"]:
-                    channel_status_map[name] = norm_st
-
-        # 2. 기존 Channels 시트 데이터 읽기
-        all_values = sheet.get_all_values()
-        header = ["Region", "Source / Endpoint", "Source URL", "Last Verified (KST)", "Status"]
-        existing_data = all_values[1:] if len(all_values) > 1 else []
-
-        # 3. 타 Region(Korea 등) 데이터 분리 보존
-        other_rows = []
-        for row in existing_data:
-            if not any(cell.strip() for cell in row):
-                continue
-
-            padded = row + [""] * max(0, 5 - len(row))
-
-            row_region = padded[0].strip()
-            row_name = padded[1].strip()
-
-            if not row_region and not row_name:
-                continue
-
-            if row_region.lower() != region.lower():
-                other_rows.append([padded[0], padded[1], padded[2], padded[3], padded[4]])
-
-        # 4. 현재 Region(Global) 최신 행 구성 (추가/유지/삭제 자동 반영)
-        updated_region_rows = []
-        for name in ordered_channel_names:
-            url = channel_url_map.get(name, "")
-            st = channel_status_map.get(name, "Active")
-            updated_region_rows.append([
-                region,
-                name,
-                url,
-                now_kst_str,
-                st
-            ])
-
-        # 5. Global 우선, Korea 순 정렬 결합
-        global_rows = updated_region_rows if region.lower() == "global" else [r for r in other_rows if r[0].lower() == "global"]
-        korea_rows = updated_region_rows if region.lower() == "korea" else [r for r in other_rows if r[0].lower() == "korea"]
-        misc_rows = [r for r in other_rows if r[0].lower() not in ["global", "korea"]]
-
-        combined_rows = global_rows + korea_rows + misc_rows
-
-        # 6. No 열 없이 5열 구조로 일괄 업데이트
-        final_table = [header] + combined_rows
-
-        sheet.clear()
-        sheet.update("A1", final_table)
-        print(f">> Successfully synced {len(updated_region_rows)} '{region}' channels to '{target_sheet_name}' sheet (Total: {len(combined_rows)}).", flush=True)
-
-    except Exception as ex:
-        print(f"!! Failed to sync '{target_sheet_name}' sheet: {str(ex)}", flush=True)
+    print(f">> Successfully synced {len(payload)} '{region}' channels to 'ws_monitoring_channels'.", flush=True)
 
 
 # ==========================================
@@ -1106,14 +1042,12 @@ def scrape_eu_cahra():
             "is_maintenance": True,
         }]
 
-    # 월 명칭 매핑 테이블
     month_map = {
         "january": 1, "february": 2, "march": 3, "april": 4,
         "may": 5, "june": 6, "july": 7, "august": 8,
         "september": 9, "october": 10, "november": 11, "december": 12,
     }
 
-    # 응답 본문 전체에서 '월 연도' 패턴(예: September 2026, June 2026 등) 전부 추출
     date_matches = re.findall(
         r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b",
         resp.text,
@@ -1122,13 +1056,11 @@ def scrape_eu_cahra():
 
     date_str = "N/A"
     if date_matches:
-        # 연도와 월을 기준으로 정렬하여 가장 최신 분기 날짜 확정
         latest_match = max(date_matches, key=lambda m: (int(m[1]), month_map.get(m[0].lower(), 0)))
         month_name = latest_match[0].capitalize()
         year_val = latest_match[1]
         date_str = f"{month_name} {year_val}"
     else:
-        # Fallback: ISO 날짜 포맷 (YYYY-MM-DD) 탐색
         iso_matches = re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", resp.text)
         if iso_matches:
             date_str = max(iso_matches)
@@ -1144,6 +1076,7 @@ def scrape_eu_cahra():
         "url": download_url,
         "source_url": web_url,
     }]
+
 
 # [16] ECHACHEM
 def scrape_echachem_api(errors_list):
@@ -1610,8 +1543,8 @@ def send_email_report(display_rows, total_new_count, errors):
         {errors_section}
 
         <div style="margin-top: 25px; text-align: center;">
-            <a href="https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit" target="_blank" class="btn-db" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px;">
-                <span style="color: #ffffff !important; text-decoration: none;">View Monitoring Records &rarr;</span>
+            <a href="{WORKSPACE_URL}" target="_blank" class="btn-db" style="display: inline-block; padding: 10px 20px; background-color: #16a34a; color: #ffffff !important; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 13px;">
+                <span style="color: #ffffff !important; text-decoration: none;">Open a2MDS Workspace &rarr;</span>
             </a>
         </div>
     </div>
@@ -1702,18 +1635,9 @@ def send_critical_crash_alert(error_detail):
 # 4. Main Controller
 # ==========================================
 def main():
-    print(">> Initializing Google Sheets Client...", flush=True)
-    client = init_gspread_client()
-
-    print(f">> Connecting to Unified Spreadsheet ({SPREADSHEET_ID[:8]}...)...", flush=True)
-    spreadsheet = client.open_by_key(SPREADSHEET_ID)
-    try:
-        history_sheet = spreadsheet.worksheet("History")
-    except Exception:
-        history_sheet = spreadsheet.get_worksheet(0)
-
-    existing_keys = get_existing_keys(history_sheet, scan_limit=5000)
-    print(f">> Loaded recent registered keys count in 'History' tab (Max 5000 limit): {len(existing_keys)}", flush=True)
+    print(">> Connecting to Supabase ('ws_industry_updates')...", flush=True)
+    existing_keys = get_existing_keys_supabase(scan_limit=5000)
+    print(f">> Loaded recent registered keys count in 'ws_industry_updates' (Max 5000 limit): {len(existing_keys)}", flush=True)
 
     channel_items = {
         "RMI News": [],
@@ -1896,11 +1820,11 @@ def main():
     ]
 
     now_kst_str = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
-    rows_to_append = []
+    new_supabase_records = []
     display_rows = []
     total_new_items_count = 0
 
-    print("\n>> Processing sheet entries & compiling expanded dashboard rows...", flush=True)
+    print("\n>> Processing entries & compiling expanded dashboard rows...", flush=True)
     for channel_name in desired_order:
         raw_items = channel_items.get(channel_name, [])
         items = [raw_items] if isinstance(raw_items, dict) else (raw_items or [])
@@ -1921,20 +1845,21 @@ def main():
                     if sub_item.get("is_placeholder") or sub_item.get("has_error") or sub_item.get("is_maintenance"):
                         continue
                     if sub_item["key"] not in existing_keys:
-                        row_data = [
-                            now_kst_str,
-                            sub_item.get("target_name", sub_item["channel"]),
-                            sub_item["date"],
-                            sub_item["title"],
-                            sub_item["key"],
-                            sub_item["url"],
-                            "",
-                        ]
-                        rows_to_append.append(row_data)
+                        new_supabase_records.append({
+                            "unique_key": sub_item["key"],
+                            "monitored_at": now_kst_str,
+                            "region": "Global",
+                            "source_endpoint": sub_item.get("target_name", sub_item["channel"]),
+                            "source_url": sub_item.get("source_url", ""),
+                            "published_date": sub_item["date"],
+                            "title": sub_item["title"],
+                            "link_url": sub_item["url"],
+                            "status": "New",
+                        })
                         existing_keys.add(sub_item["key"])
                         new_sub_items.append(sub_item)
                         total_new_items_count += 1
-                        print(f">> [NEW APPENDED] {t_name}: {sub_item['title'][:35]}...", flush=True)
+                        print(f">> [NEW QUEUED] {t_name}: {sub_item['title'][:35]}...", flush=True)
 
                 primary_item = sub_items[0] if sub_items else {}
 
@@ -1984,20 +1909,21 @@ def main():
                 if item.get("is_maintenance") or item.get("has_error"):
                     continue
                 if item["key"] not in existing_keys:
-                    row_data = [
-                        now_kst_str,
-                        item["channel"],
-                        item["date"],
-                        item["title"],
-                        item["key"],
-                        item["url"],
-                        "",
-                    ]
-                    rows_to_append.append(row_data)
+                    new_supabase_records.append({
+                        "unique_key": item["key"],
+                        "monitored_at": now_kst_str,
+                        "region": "Global",
+                        "source_endpoint": item["channel"],
+                        "source_url": item.get("source_url", CHANNEL_BASE_URLS.get(channel_name, "")),
+                        "published_date": item["date"],
+                        "title": item["title"],
+                        "link_url": item["url"],
+                        "status": "New",
+                    })
                     existing_keys.add(item["key"])
                     new_items_for_channel.append(item)
                     total_new_items_count += 1
-                    print(f">> [NEW APPENDED] {item['channel']}: {item['title'][:35]}...", flush=True)
+                    print(f">> [NEW QUEUED] {item['channel']}: {item['title'][:35]}...", flush=True)
 
             channel_source_url = CHANNEL_BASE_URLS.get(channel_name, "#")
             err_matched = [e for e in errors if e["channel"] == channel_name]
@@ -2054,17 +1980,11 @@ def main():
                     "source_url": channel_source_url,
                 })
 
-    print(f">> Appending NEW records to '{SPREADSHEET_ID[:8]}...' -> 'Monitoring Feed' tab...", flush=True)
-    append_to_monitoring_feed(spreadsheet, display_rows)
+    print(">> Inserting NEW records into Supabase 'ws_industry_updates'...", flush=True)
+    insert_new_industry_updates_supabase(new_supabase_records)
 
-    if rows_to_append:
-        safe_append_rows(history_sheet, rows_to_append)
-        print(f">> Successfully appended {len(rows_to_append)} rows to 'History' sheet.", flush=True)
-    else:
-        print(">> No new rows to append to 'History' sheet.", flush=True)
-
-    print(f">> Synchronizing active channels to '{SPREADSHEET_ID[:8]}...' -> 'Channels' tab...", flush=True)
-    sync_channels_tab(spreadsheet, "Global", display_rows, now_kst_str)
+    print(">> Synchronizing 'Global' channels to Supabase 'ws_monitoring_channels'...", flush=True)
+    sync_channels_supabase("Global", display_rows, now_kst_str)
 
     send_email_report(display_rows, total_new_items_count, errors)
     print(">> Monitoring process completed successfully.", flush=True)

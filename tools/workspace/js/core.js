@@ -230,7 +230,7 @@ function getNormalizedAllowedTabs(user) {
     .map(t => String(t).trim().toLowerCase()).filter(Boolean);
 }
 
-const ADMIN_ONLY_TABS = ['assets', 'cockpit', 'radar'];
+const ADMIN_ONLY_TABS = ['assets', 'cockpit'];
 
 function isWorkspaceAdmin(userObj = null) {
   const user = userObj || getStoredUserProfile();
@@ -345,7 +345,7 @@ async function executeLogout() {
 
   clearStoredAuthKey();
 
-  const dbs = ['clearCompIndexedDB', 'clearSubstIndexedDB', 'clearAppIndexedDB', 'clearSmelterIndexedDB', 'clearGadslIndexedDB'];
+  const dbs = ['clearSubstIndexedDB', 'clearAppIndexedDB', 'clearSmelterIndexedDB'];
   await Promise.allSettled(dbs.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
   window.location.reload();
 }
@@ -408,8 +408,10 @@ async function executeAuth() {
     enableAuthOverlayGuard();
     recordSupabaseLastLogin(data.user.id);
 
-    // 1. 미이관 탭용 GAS 토큰 선 확보 후 화면 권한 및 첫 탭 렌더링
-    await bridgeLegacyGasAuth(email, password, 1);
+    // 1. 미이관 탭(Assets/Cockpit)용 GAS 토큰은 관리자(Admin)에게만 선 확보
+    if (isWorkspaceAdmin(profile)) {
+      await bridgeLegacyGasAuth(email, password, 1);
+    }
     applyUserTabPermissions(profile);
     await initializeAuthorizedModules(profile);
     synchronizeAuthorizedData(getStoredAuthKey(), profile, true);
@@ -496,7 +498,6 @@ async function executePasswordChange() {
   if (errBox) errBox.style.display = 'none';
 
   try {
-    // 1. 현재 비밀번호 재검증
     const { error: verifyErr } = await supabaseClient.auth.signInWithPassword({
       email: user.email,
       password: currentPassword
@@ -508,7 +509,6 @@ async function executePasswordChange() {
       return;
     }
 
-    // 2. Supabase Auth 비밀번호 변경
     const { error: updErr } = await supabaseClient.auth.updateUser({
       password: newPassword
     });
@@ -518,7 +518,6 @@ async function executePasswordChange() {
       return;
     }
 
-    // 3. 미이관 GAS 시트 비밀번호 동기화 (Best-effort)
     const sessionId = getStoredSessionId();
     if (sessionId) {
       fetch(URL_CENTRAL_AUTH, {
@@ -574,7 +573,7 @@ function applyUserTabPermissions(user) {
     userBadge.style.display = 'inline-flex';
   }
 
-  if (typeof updateCompAdminUI === 'function') updateCompAdminUI();
+  if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI(user);
   renderGnbDbDropdown(firstVisibleTab);
   if (firstVisibleTab) switchView(firstVisibleTab);
 }
@@ -639,11 +638,8 @@ function toggleGnbDbDropdown(e) {
 
 async function initializeAuthorizedModules(profile) {
   const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
-  if (canAccessTab('chemhub', profile)) {
-    modules.push('initGadslModule');
-  }
   if (isWorkspaceAdmin(profile)) {
-    modules.push('initAssetsModule', 'initCockpitModule', 'initComplianceModule');
+    modules.push('initAssetsModule', 'initCockpitModule');
   }
   await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
 }
@@ -654,11 +650,9 @@ function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
 
   const syncMap = [
     { key: 'assets', fn: 'initAssetsModule', noToken: true, checkLoaded: () => Boolean(window.assetsDataset?.length) },
-    { key: 'radar', fn: 'fetchComplianceData', checkLoaded: () => Boolean(window.compDataset?.length) },
-    { key: 'chemhub', fn: 'syncSubstanceData', checkLoaded: () => Boolean(window.substanceDataset?.length) },
-    { key: 'chemhub', fn: 'fetchGadslData', checkLoaded: () => Boolean(window.gadslRevisionDetails?.length) },
-    { key: 'imds', fn: 'fetchApplicationData', checkLoaded: () => Boolean(window.applicationDataset?.length) },
-    { key: 'smelter', fn: 'fetchSmelterData', checkLoaded: () => Boolean(window.consolidatedDataStore?.length) },
+    { key: 'chemhub', fn: 'syncSubstanceData', noToken: true, checkLoaded: () => Boolean(window.substanceDataset?.length) },
+    { key: 'imds', fn: 'fetchApplicationData', noToken: true, checkLoaded: () => Boolean(window.applicationDataset?.length) },
+    { key: 'smelter', fn: 'fetchSmelterData', noToken: true, checkLoaded: () => Boolean(window.consolidatedDataStore?.length) },
   ];
 
   syncMap.forEach(m => {
@@ -695,25 +689,9 @@ function switchView(tabKey) {
   try {
     if (normalizedKey === 'assets') {
       if (typeof initAssetsModule === 'function') initAssetsModule();
-    } else if (normalizedKey === 'radar') {
-      if (typeof updateCompAdminUI === 'function') updateCompAdminUI();
-
-      const activeCompPane = document.querySelector('#viewRadar .smelter-sub-pane.active');
-      if (!activeCompPane) {
-        const firstCompTabBtn = document.getElementById('btnCompTabFeed');
-        if (typeof switchCompSubTab === 'function') {
-          switchCompSubTab('feed', firstCompTabBtn);
-        } else if (firstCompTabBtn) {
-          firstCompTabBtn.click();
-        }
-      }
-
-      if (!window.compDataset?.length && typeof fetchComplianceData === 'function' && token) {
-        fetchComplianceData(token);
-      } else if (typeof filterCompRows === 'function') {
-        filterCompRows();
-      }
     } else if (normalizedKey === 'chemhub') {
+      if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI();
+
       const activeSubstPane = document.querySelector('#viewChemhub .smelter-sub-pane.active');
       if (!activeSubstPane) {
         const firstSubstTabBtn = document.getElementById('btnSubstTabMaster');
@@ -724,12 +702,12 @@ function switchView(tabKey) {
         }
       }
 
-      if (!window.substanceDataset?.length && typeof syncSubstanceData === 'function' && token) {
-        syncSubstanceData(token);
+      if (typeof syncSubstanceData === 'function') {
+        syncSubstanceData('', !window.substanceDataset?.length);
       }
     } else if (normalizedKey === 'imds') {
-      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function' && token) {
-        fetchApplicationData(token);
+      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') {
+        fetchApplicationData();
       }
     } else if (normalizedKey === 'smelter') {
       const activeSmelterPane = document.querySelector('#viewSmelter .smelter-sub-pane.active');
@@ -748,7 +726,7 @@ function switchView(tabKey) {
       if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
 
       if (!window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
-        fetchSmelterData(token, true);
+        fetchSmelterData('', true);
       } else {
         if (typeof updateSmelterDashboardCounts === 'function') updateSmelterDashboardCounts();
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();

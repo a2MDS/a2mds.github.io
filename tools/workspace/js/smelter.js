@@ -7,25 +7,35 @@ function getSmelterSupabase() {
   return window.supabaseClient || null;
 }
 
+let smelterIsAdminCache = false;
+
+function isSmelterAdmin() {
+  if (typeof window.isAdminUser === 'function' && window.isAdminUser()) return true;
+  const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
+  const role = String(profile?.ws_role || profile?.role || '').trim().toLowerCase();
+  if (profile?.isAdmin === true || role === 'admin') return true;
+  return smelterIsAdminCache;
+}
+
 async function getSmelterCompanyContext() {
   const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
   let companyId = String(profile?.companyId || profile?.company_id || '').trim();
   let companyName = String(profile?.company || profile?.companyName || '').trim();
   let userId = String(profile?.userId || profile?.email || '').trim();
 
-  if (!companyId || !userId) {
-    const sb = getSmelterSupabase();
-    if (sb) {
-      try {
-        const { data } = await sb.auth.getUser();
-        const user = data?.user;
-        if (user) {
-          companyId = companyId || String(user.app_metadata?.company_id || '').trim();
-          companyName = companyName || String(user.app_metadata?.company || user.app_metadata?.company_name || '').trim();
-          userId = userId || String(user.email || '').trim();
-        }
-      } catch (e) {}
-    }
+  const sb = getSmelterSupabase();
+  if (sb && (!companyId || !userId || !smelterIsAdminCache)) {
+    try {
+      const { data } = await sb.auth.getUser();
+      const user = data?.user;
+      if (user) {
+        companyId = companyId || String(user.app_metadata?.company_id || '').trim();
+        companyName = companyName || String(user.app_metadata?.company || user.app_metadata?.company_name || '').trim();
+        userId = userId || String(user.email || '').trim();
+        const metaRole = String(user.app_metadata?.ws_role || user.app_metadata?.role || '').trim().toLowerCase();
+        if (metaRole === 'admin') smelterIsAdminCache = true;
+      }
+    } catch (e) {}
   }
   return { companyId, companyName, userId: userId || 'User' };
 }
@@ -36,6 +46,20 @@ function formatKstTimestamp(isoStr) {
   if (Number.isNaN(d.getTime())) return String(isoStr);
   const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
   return kst.toISOString().replace('T', ' ').substring(0, 19);
+}
+
+function escapeSmelterHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function cleanDisplayText(val) {
+  const s = String(val ?? '').trim();
+  return (!s || s === '-') ? '' : s;
 }
 
 // -------------------------------------------------------------------------
@@ -68,151 +92,117 @@ let smelterAnalysisRawRows = [], smelterAnalysisFilteredRows = [];
 let smelterAnalysisFilters = {}, smelterAnalysisMultiFilters = {};
 let activeAnalysisKpiFilterSet = new Set();
 
-// Master Data Sets
+// Master & User Data Stores (PK 포함 원본 레코드)
+let cahraCommonRecords = [], cahraUserRecords = [];
+let socsCommonRecords = [], socsUserRecords = [];
+
+// Analysis Engine Sets & Maps (Smelter Master / CID Checker / Minerals 호환)
 let masterEuCahraSet = new Set(), masterUsDoddFrankSet = new Set();
 let activeEuCahraSet = new Set(), activeUsDoddFrankSet = new Set();
-let socMasterHeaders = [], socMasterRows = [];
+let socMasterHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'], socMasterRows = [];
 let activeSocsSet = new Set();
 const cahraClassificationCache = new Map();
+let activeUserDefinedCahraMap = new Map();
+let activeUserDefinedSocsMap = new Map();
 
-// User Custom Map & Edit Tracker
-let activeUserDefinedCahraMap = new Map(), editingUserCahraCountry = null;
-let activeUserDefinedSocsMap = new Map(), editingUserSocCid = null;
-let currentCahraMasterViewTab = 'EU';
+// Settings Sub-Tab State
+let currentSettingsInnerTab = 'cahra';
+let cahraSettingsFilters = { country: '', remarks: '' };
+let cahraSettingsMultiFilters = { scope: new Set(), type: new Set() };
+let socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' };
+let socsSettingsMultiFilters = { scope: new Set(), metal: new Set() };
 
 window.consolidatedDataStore = consolidatedDataStore;
 
 // =========================================================================
-// 0. GENERIC USER CONFIGURATION ENGINE (CAHRA & SoCs 통합 관리)
+// 0. LOCAL STORAGE & MASTER LOOKUP HELPERS
 // =========================================================================
 const UserConfig = {
-  load(map, type) {
-    map.clear();
+  load(type) {
     try {
       const raw = localStorage.getItem(getUserStorageKey(type));
-      if (raw) {
-        JSON.parse(raw)?.forEach(i => {
-          const k = String(i?.country || i?.cid || '').trim().toUpperCase();
-          if (k) map.set(k, { userId: String(i.userId || '').trim(), remarks: String(i.remarks || '-').trim(), updated: i.updated || '' });
-        });
-      }
-    } catch(e) {}
-  },
-  save(map, type) {
-    try {
-      const arr = Array.from(map.entries()).map(([k, v]) => ({
-        [type === 'cahra' ? 'country' : 'cid']: k,
-        userId: v.userId, remarks: v.remarks, updated: v.updated
-      }));
-      localStorage.setItem(getUserStorageKey(type), JSON.stringify(arr));
-    } catch(e) {}
-  },
-  async persistMutation(type, op, payload = {}) {
-    const sb = getSmelterSupabase();
-    if (!sb) return;
-    const { companyId, companyName, userId } = await getSmelterCompanyContext();
-    if (!companyId) {
-      console.warn(`Supabase ${type} sync skipped: missing company_id`);
-      return;
-    }
-
-    const table = type === 'cahra' ? 'ws_smelter_cahra' : 'ws_smelter_socs';
-    const keyCol = type === 'cahra' ? 'country_name' : 'cid';
-    const nowIso = new Date().toISOString();
-
-    try {
-      if (op === 'insert' && Array.isArray(payload.rows) && payload.rows.length) {
-        const records = payload.rows.map(r => {
-          const base = {
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.map(i => {
+        if (type === 'cahra') {
+          const c = String(i?.country || '').trim().toUpperCase();
+          if (!c) return null;
+          return {
+            id: i.id ?? null,
             scope: 'company',
-            company_id: companyId,
-            company_name: companyName || null,
-            user_id: r.userId || userId,
-            [keyCol]: r.key,
-            remarks: r.remarks || '-',
-            updated_at: nowIso
+            type: 'User-defined',
+            country: c,
+            remarks: cleanDisplayText(i.remarks),
+            updated: i.updated || '',
+            userId: String(i.userId || '').trim()
           };
-          if (type === 'cahra') base.type = 'User-defined';
-          return base;
-        });
-        const { error } = await sb.from(table).insert(records);
-        if (error) throw error;
-      } else if (op === 'update' && payload.key) {
-        const { error } = await sb
-          .from(table)
-          .update({
-            remarks: payload.remarks || '-',
-            user_id: payload.userId || userId,
-            company_name: companyName || null,
-            updated_at: nowIso
-          })
-          .eq('scope', 'company')
-          .eq('company_id', companyId)
-          .eq(keyCol, payload.key);
-        if (error) throw error;
-      } else if (op === 'delete' && payload.key) {
-        const { error } = await sb
-          .from(table)
-          .delete()
-          .eq('scope', 'company')
-          .eq('company_id', companyId)
-          .eq(keyCol, payload.key);
-        if (error) throw error;
-      } else if (op === 'clear') {
-        const { error } = await sb
-          .from(table)
-          .delete()
-          .eq('scope', 'company')
-          .eq('company_id', companyId);
-        if (error) throw error;
-      }
-    } catch (e) {
-      console.error(`Supabase ${type} (${op}) error:`, e);
-    }
+        }
+        const cid = String(i?.cid || '').trim().toUpperCase();
+        if (!cid) return null;
+        return {
+          id: i.id ?? null,
+          scope: 'company',
+          cid,
+          metal: cleanDisplayText(i.metal),
+          facilityName: cleanDisplayText(i.facilityName),
+          country: cleanDisplayText(i.country),
+          remarks: cleanDisplayText(i.remarks),
+          updated: i.updated || '',
+          userId: String(i.userId || '').trim()
+        };
+      }).filter(Boolean);
+    } catch (e) { return []; }
   },
-  exportExcel(map, type, fileNamePrefix, sheetName, extraSheets = []) {
-    if (typeof XLSX === 'undefined') return alert('Excel export library is not loaded.');
-    if (!map.size && !extraSheets.length) return alert('No records to export.');
-
-    const wb = XLSX.utils.book_new();
-    const headers = ['User ID', type === 'cahra' ? 'Country' : 'CID', 'Remarks', 'Updated (KST)'];
-    const rows = Array.from(map.entries()).map(([k, v]) => [v.userId || '-', k, v.remarks || '-', v.updated || '-']);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows]), sheetName);
-
-    extraSheets.forEach(s => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([s.headers, ...s.rows]), s.sheetName));
-    const now = new Date(), y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0'), d = String(now.getDate()).padStart(2, '0');
-    XLSX.writeFile(wb, `${fileNamePrefix}_${y}${m}${d}.xlsx`);
-  },
-  renderTable(tbodyId, map, editFnName, removeFnName, colAlign = 'left', isMono = false) {
-    const tbody = document.getElementById(tbodyId);
-    if (!tbody) return;
-    if (!map.size) {
-      tbody.innerHTML = `<tr><td colspan="6" class="empty-state-row text-sm">No records registered yet.</td></tr>`;
-      return;
-    }
-    const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
-    const compName = String(profile?.company || profile?.companyName || '-').trim();
-    const monoCls = isMono ? "font-mono" : "";
-
-    tbody.innerHTML = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([k, data]) => `
-      <tr style="border-bottom: 1px solid #f1f5f9;">
-        <td class="data-cell cell-left cell-ellipsis font-semibold text-main text-xs" title="${compName}">${compName}</td>
-        <td class="data-cell cell-center font-medium text-muted text-xs">${data.userId || '-'}</td>
-        <td class="data-cell cell-${colAlign} cell-ellipsis font-semibold text-info ${monoCls}">
-          <span class="clickable-cid" onclick="copyTextToClipboard('${k}', this, event)" data-tooltip="Click to copy">${k}</span>
-        </td>
-        <td class="data-cell cell-left cell-remarks" title="${data.remarks}">${data.remarks || '-'}</td>
-        <td class="data-cell cell-center text-muted text-xs">${data.updated || '-'}</td>
-        <td class="data-cell cell-center" style="white-space:nowrap;">
-          <button type="button" class="btn-row-action btn-edit" onclick="${editFnName}('${k.replace(/'/g, "\\'")}')" title="Edit Remarks">✏️</button>
-          <button type="button" class="btn-row-action btn-del" onclick="${removeFnName}('${k.replace(/'/g, "\\'")}')" title="Delete">🗑️</button>
-        </td>
-      </tr>`).join('');
+  save(records, type) {
+    try {
+      localStorage.setItem(getUserStorageKey(type), JSON.stringify(records));
+    } catch (e) {}
   }
 };
 
+function findMasterFacilityByCid(cid) {
+  if (!cid || !consolidatedDataStore.length) return null;
+  const target = String(cid).trim().toUpperCase();
+  const idIdx = getColIndex('cid');
+  if (idIdx < 0) return null;
+  const row = consolidatedDataStore.find(r => String(r[idIdx] || '').trim().toUpperCase() === target);
+  if (!row) return null;
+  return {
+    metal: cleanDisplayText(row[getColIndex('metal')]),
+    facilityName: cleanDisplayText(row[getColIndex('name')]),
+    country: cleanDisplayText(row[getColIndex('country')])
+  };
+}
+
+function normalizeCahraTypeLabel(rawType, scope) {
+  if (scope === 'company') return 'User-defined';
+  const up = String(rawType || '').trim().toUpperCase();
+  if (up.includes('US') || up.includes('DODD')) return 'US Dodd-Frank';
+  if (up.includes('EU') || up.includes('CAHRA')) return 'EU CAHRA';
+  return String(rawType || '').trim() || 'EU CAHRA';
+}
+
+function scopeDisplayLabel(scope) {
+  return scope === 'common' ? 'Common' : 'User-Defined';
+}
+
+async function updateSmelterSettingsCacheInDB() {
+  try {
+    const db = await openSmelterDB();
+    if (!db) return;
+    const tx = db.transaction(['socs', 'cahra'], 'readwrite');
+    const stSoc = tx.objectStore('socs');
+    stSoc.clear();
+    stSoc.put({ id: 'soc_data', headers: socMasterHeaders, rows: socMasterRows, records: socsCommonRecords });
+    const stCahra = tx.objectStore('cahra');
+    stCahra.clear();
+    stCahra.put({ id: 'cahra_common_data', rows: cahraCommonRecords });
+  } catch (e) {}
+}
+
 // =========================================================================
-// 1. CAHRA CLASSIFICATION & CONFIGURATION
+// 1. CAHRA CLASSIFICATION & DATA ENGINE
 // =========================================================================
 function clearCahraCache() {
   cahraClassificationCache.clear();
@@ -222,40 +212,62 @@ function clearCahraCache() {
   }
 }
 
-const loadSavedCahraConfig = () => { UserConfig.load(activeUserDefinedCahraMap, 'cahra'); clearCahraCache(); };
-const saveUserCahraLocally = () => UserConfig.save(activeUserDefinedCahraMap, 'cahra');
-const refreshCahraLocalState = () => {
-  saveUserCahraLocally();
-  clearCahraCache();
-  updateCahraModalUI();
-  filterSmelterTableRows();
-};
-
-function processCahraCommonData(rows = []) {
-  masterEuCahraSet.clear(); masterUsDoddFrankSet.clear();
-  if (Array.isArray(rows)) {
-    rows.forEach(item => {
-      const type = String(item.type || '').trim().toUpperCase(), c = String(item.country || '').trim().toUpperCase();
-      if (!c) return;
-      if (type.includes('US') || type.includes('DODD')) masterUsDoddFrankSet.add(c);
-      else if (type.includes('EU') || type.includes('CAHRA')) masterEuCahraSet.add(c);
-    });
-  }
+function rebuildCahraAnalysisSets() {
+  masterEuCahraSet.clear();
+  masterUsDoddFrankSet.clear();
+  cahraCommonRecords.forEach(rec => {
+    const c = String(rec.country || '').trim().toUpperCase();
+    if (!c) return;
+    const t = String(rec.type || '').toUpperCase();
+    if (t.includes('US') || t.includes('DODD')) masterUsDoddFrankSet.add(c);
+    else if (t.includes('EU') || t.includes('CAHRA')) masterEuCahraSet.add(c);
+  });
   activeEuCahraSet = new Set(masterEuCahraSet);
   activeUsDoddFrankSet = new Set(masterUsDoddFrankSet);
-  clearCahraCache(); updateCahraModalUI();
+
+  activeUserDefinedCahraMap.clear();
+  cahraUserRecords.forEach(rec => {
+    const c = String(rec.country || '').trim().toUpperCase();
+    if (c) activeUserDefinedCahraMap.set(c, { id: rec.id, userId: rec.userId, remarks: rec.remarks || '-', updated: rec.updated || '' });
+  });
+  clearCahraCache();
+}
+
+const loadSavedCahraConfig = () => {
+  cahraUserRecords = UserConfig.load('cahra');
+  rebuildCahraAnalysisSets();
+};
+
+const saveUserCahraLocally = () => UserConfig.save(cahraUserRecords, 'cahra');
+
+function processCahraCommonData(rows = []) {
+  cahraCommonRecords = (Array.isArray(rows) ? rows : []).map(item => ({
+    id: item.id ?? null,
+    scope: 'common',
+    type: normalizeCahraTypeLabel(item.type, 'common'),
+    country: String(item.country || item.country_name || '').trim().toUpperCase(),
+    remarks: cleanDisplayText(item.remarks),
+    updated: item.updated || (item.updated_at ? formatKstTimestamp(item.updated_at) : ''),
+    userId: String(item.userId || item.user_id || '').trim()
+  })).filter(r => r.country);
+  rebuildCahraAnalysisSets();
+  updateCahraModalUI();
 }
 
 function processUserCahraData(items = []) {
-  activeUserDefinedCahraMap.clear();
   const defUid = (typeof getStoredUserProfile === 'function' ? getStoredUserProfile()?.userId : null) || 'User';
-  if (Array.isArray(items)) {
-    items.forEach(i => {
-      const c = String(i.country || '').trim().toUpperCase();
-      if (c) activeUserDefinedCahraMap.set(c, { userId: String(i.userId || defUid).trim(), remarks: String(i.remarks || '-').trim(), updated: i.updated || '' });
-    });
-  }
-  saveUserCahraLocally(); clearCahraCache(); updateCahraModalUI();
+  cahraUserRecords = (Array.isArray(items) ? items : []).map(i => ({
+    id: i.id ?? null,
+    scope: 'company',
+    type: 'User-defined',
+    country: String(i.country || i.country_name || '').trim().toUpperCase(),
+    remarks: cleanDisplayText(i.remarks),
+    updated: i.updated || (i.updated_at ? formatKstTimestamp(i.updated_at) : ''),
+    userId: String(i.userId || i.user_id || defUid).trim()
+  })).filter(r => r.country);
+  saveUserCahraLocally();
+  rebuildCahraAnalysisSets();
+  updateCahraModalUI();
 }
 
 function determineCahraClassification(countryName) {
@@ -287,180 +299,60 @@ const getStatusBadge = st => {
   return `<span class="text-body font-normal">${s}</span>`;
 };
 
-// Modal Open/Close Controls
-const openCahraModal = () => { cancelUserCahraEdit(); closeCahraMasterPopover(); updateCahraModalUI(); document.getElementById('cahraModal')?.style.setProperty('display', 'flex'); };
-const closeCahraModal = () => { cancelUserCahraEdit(); closeCahraMasterPopover(); document.getElementById('cahraModal')?.style.setProperty('display', 'none'); };
-const openSocsModal = () => { cancelUserSocEdit(); renderSocsModalTable(); renderUserSocsModalTable(); document.getElementById('socsModal')?.style.setProperty('display', 'flex'); };
-const closeSocsModal = () => { cancelUserSocEdit(); document.getElementById('socsModal')?.style.setProperty('display', 'none'); };
-const openManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'flex');
-const closeManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'none');
-
-function toggleCahraMasterPopover(tab, btnElem) {
-  const popover = document.getElementById('cahraMasterPopover');
-  if (!popover) return;
-  if (btnElem?.classList.contains('active') && popover.style.display === 'block') { closeCahraMasterPopover(); return; }
-
-  currentCahraMasterViewTab = tab;
-  document.querySelectorAll('#cahraModal .cahra-preset-btn').forEach(b => b.classList.remove('active'));
-  btnElem?.classList.add('active');
-
-  const isUs = (tab === 'US');
-  const label = isUs ? 'US Dodd-Frank' : 'EU CAHRA';
-  const titleEl = document.getElementById('cahraPopoverTitle');
-  if (titleEl) titleEl.textContent = `${label} Country List (${isUs ? masterUsDoddFrankSet.size : masterEuCahraSet.size})`;
-
-  renderCahraMasterChips();
-  popover.style.display = 'block';
-}
-
-function closeCahraMasterPopover() {
-  const popover = document.getElementById('cahraMasterPopover');
-  if (popover) popover.style.display = 'none';
-  document.querySelectorAll('#cahraModal .cahra-preset-btn').forEach(b => b.classList.remove('active'));
-}
-
-const downloadUserCahraExcel = () => UserConfig.exportExcel(activeUserDefinedCahraMap, 'cahra', 'User_Target_Countries', 'User-Defined Countries');
-const renderUserCahraModalTable = () => UserConfig.renderTable('cahraUserTableBody', activeUserDefinedCahraMap, 'editUserCahra', 'removeUserCahraCountry', 'left');
-
-function renderCahraMasterChips() {
-  const container = document.getElementById('cahraPresetViewContainer');
-  if (!container) return;
-  const isUs = (currentCahraMasterViewTab === 'US');
-  const targetSet = isUs ? masterUsDoddFrankSet : masterEuCahraSet, label = isUs ? 'US' : 'EU';
-  const sorted = Array.from(targetSet).sort();
-
-  container.innerHTML = sorted.length ? sorted.map(c => `
-    <span class="cahra-tag-chip bg-slate" style="border-color:#e2e8f0; cursor:default;">
-      <strong>${c}</strong> <small class="text-muted text-xs">[${label}]</small>
-    </span>`).join('') : `<span class="text-sm text-muted p-2">No countries registered in ${label}.</span>`;
-}
-
 function updateCahraModalUI() {
-  const total = new Set([...masterEuCahraSet, ...masterUsDoddFrankSet, ...activeUserDefinedCahraMap.keys()]).size;
-  const b = document.getElementById('btnCahraCountBadge'); if (b) b.textContent = total;
-  const u = document.getElementById('cahraUserCount'); if (u) u.textContent = activeUserDefinedCahraMap.size;
-  const eu = document.getElementById('lblCahraCountEu'); if (eu) eu.textContent = `EU CAHRA (${masterEuCahraSet.size})`;
-  const us = document.getElementById('lblCahraCountUs'); if (us) us.textContent = `US Dodd-Frank (${masterUsDoddFrankSet.size})`;
-  renderCahraMasterChips();
-  renderUserCahraModalTable();
+  const isAdmin = isSmelterAdmin();
+  const totalCount = isAdmin ? (cahraCommonRecords.length + cahraUserRecords.length) : cahraUserRecords.length;
+  const badge = document.getElementById('settingsCahraCountBadge');
+  if (badge) badge.textContent = totalCount;
+  const uploadBtn = document.getElementById('btnCahraAdminUpload');
+  if (uploadBtn) uploadBtn.style.display = (isAdmin && currentSettingsInnerTab === 'cahra') ? 'inline-flex' : 'none';
+  renderCahraUnifiedTable();
 }
 
-async function addCahraCountryFromInput() {
-  const countryInp = document.getElementById('inputNewCahraCountry');
-  const remarksInp = document.getElementById('inputNewCahraRemarks');
-  const feedback = document.getElementById('userCahraFeedbackMsg');
-  const rawCountry = countryInp?.value || '';
-  const inputRemarks = remarksInp ? remarksInp.value.trim() : '';
-
-  if (!rawCountry.trim()) { if (feedback) feedback.textContent = 'Please enter country name.'; return; }
-
-  const { userId: uid } = await getSmelterCompanyContext();
-  const now = formatKstTimestamp(new Date().toISOString());
-
-  if (editingUserCahraCountry) {
-    const target = editingUserCahraCountry.toUpperCase();
-    const rem = inputRemarks || '-';
-    activeUserDefinedCahraMap.set(target, { userId: uid, remarks: rem, updated: now });
-    cancelUserCahraEdit();
-    refreshCahraLocalState();
-    await UserConfig.persistMutation('cahra', 'update', { key: target, remarks: rem, userId: uid });
-    if (feedback) { feedback.textContent = `Updated ${target} successfully.`; feedback.style.color = '#16a34a'; }
-    return;
+async function syncAfterCahraMutation() {
+  saveUserCahraLocally();
+  rebuildCahraAnalysisSets();
+  updateCahraModalUI();
+  await updateSmelterSettingsCacheInDB();
+  if (consolidatedDataStore.length) filterSmelterTableRows();
+  if (smelterAnalysisRawRows.length) {
+    smelterAnalysisRawRows.forEach(r => { r.cahra = determineCahraClassification(r.country); });
+    filterSmelterAnalysisRows();
   }
+}
 
-  const toInsert = [];
-  const toUpdate = [];
-  let count = 0;
+// =========================================================================
+// 2. SoCs (Smelters of Concern) DATA ENGINE
+// =========================================================================
+function rebuildSocsDerivedStores() {
+  socMasterRows = socsCommonRecords.map(r => [
+    r.cid, r.metal || '-', r.facilityName || '-', r.country || '-', r.remarks || '-'
+  ]);
 
-  rawCountry.split(/[\r\n]+/).forEach(l => {
-    if (!l.trim()) return;
-    const parts = l.split('\t');
-    const c = String(parts[0] || '').trim().toUpperCase();
-    if (!c) return;
-    const rem = parts[1] ? parts[1].trim() : (inputRemarks || '-');
-    const existed = activeUserDefinedCahraMap.has(c);
-    activeUserDefinedCahraMap.set(c, { userId: uid, remarks: rem, updated: now });
-    if (existed) toUpdate.push({ key: c, remarks: rem, userId: uid });
-    else toInsert.push({ key: c, remarks: rem, userId: uid });
-    count++;
+  activeUserDefinedSocsMap.clear();
+  socsUserRecords.forEach(r => {
+    const cid = String(r.cid || '').trim().toUpperCase();
+    if (cid) activeUserDefinedSocsMap.set(cid, { id: r.id, userId: r.userId, remarks: r.remarks || '-', updated: r.updated || '' });
   });
-
-  if (countryInp) countryInp.value = '';
-  if (remarksInp) remarksInp.value = '';
-  refreshCahraLocalState();
-
-  if (toInsert.length) await UserConfig.persistMutation('cahra', 'insert', { rows: toInsert });
-  for (const item of toUpdate) await UserConfig.persistMutation('cahra', 'update', item);
-
-  if (feedback) { feedback.textContent = `Added ${count} country record(s).`; feedback.style.color = '#16a34a'; }
 }
 
-function editUserCahra(country) {
-  const data = activeUserDefinedCahraMap.get(country);
-  if (!data) return;
-  editingUserCahraCountry = country;
-  const cInp = document.getElementById('inputNewCahraCountry');
-  const rInp = document.getElementById('inputNewCahraRemarks');
-  const sBtn = document.getElementById('btnSubmitUserCahra');
-  const cBtn = document.getElementById('btnCancelUserCahraEdit');
-
-  if (cInp) { cInp.value = country; cInp.readOnly = true; cInp.style.backgroundColor = '#f1f5f9'; }
-  if (rInp) { rInp.value = data.remarks === '-' ? '' : data.remarks; rInp.focus(); }
-  if (sBtn) { sBtn.textContent = '✏️ Update'; sBtn.style.backgroundColor = '#0284c7'; }
-  if (cBtn) cBtn.style.display = 'inline-block';
-}
-
-function cancelUserCahraEdit() {
-  editingUserCahraCountry = null;
-  const cInp = document.getElementById('inputNewCahraCountry');
-  const rInp = document.getElementById('inputNewCahraRemarks');
-  const sBtn = document.getElementById('btnSubmitUserCahra');
-  const cBtn = document.getElementById('btnCancelUserCahraEdit');
-
-  if (cInp) { cInp.value = ''; cInp.readOnly = false; cInp.style.backgroundColor = '#ffffff'; }
-  if (rInp) rInp.value = '';
-  if (sBtn) { sBtn.textContent = '+ Add'; sBtn.style.backgroundColor = '#1e293b'; }
-  if (cBtn) cBtn.style.display = 'none';
-}
-
-async function removeUserCahraCountry(c) {
-  const target = c.toUpperCase();
-  if (editingUserCahraCountry === c) cancelUserCahraEdit();
-  activeUserDefinedCahraMap.delete(target);
-  refreshCahraLocalState();
-  await UserConfig.persistMutation('cahra', 'delete', { key: target });
-}
-
-async function clearAllUserCahraCountries() {
-  if (!activeUserDefinedCahraMap.size) return;
-  cancelUserCahraEdit();
-  activeUserDefinedCahraMap.clear();
-  refreshCahraLocalState();
-  await UserConfig.persistMutation('cahra', 'clear');
-  const feedback = document.getElementById('userCahraFeedbackMsg');
-  if (feedback) { feedback.textContent = 'All user-defined countries cleared.'; feedback.style.color = '#dc2626'; }
-}
-
-// =========================================================================
-// 2. SoCs (Smelters of Concern) ENGINE
-// =========================================================================
-const loadSavedUserSocsConfig = () => UserConfig.load(activeUserDefinedSocsMap, 'socs');
-const saveUserSocsLocally = () => UserConfig.save(activeUserDefinedSocsMap, 'socs');
-const refreshSocsLocalState = () => {
-  saveUserSocsLocally();
-  updateMergedSocsSet();
+const loadSavedUserSocsConfig = () => {
+  socsUserRecords = UserConfig.load('socs');
+  rebuildSocsDerivedStores();
 };
 
+const saveUserSocsLocally = () => UserConfig.save(socsUserRecords, 'socs');
+
 function updateMergedSocsSet() {
-  const masterIds = socMasterRows.map(r => String(r[0] || '').trim().toUpperCase()).filter(Boolean);
+  rebuildSocsDerivedStores();
+  const masterIds = socsCommonRecords.map(r => r.cid).filter(Boolean);
   const userIds = Array.from(activeUserDefinedSocsMap.keys());
   activeSocsSet = new Set([...masterIds, ...userIds]);
 
-  const b = document.getElementById('btnSocsCountBadge'); if (b) b.textContent = activeSocsSet.size;
-  const cb = document.getElementById('socsModalCountBadge'); if (cb) cb.textContent = `Common: ${socMasterRows.length} | User: ${activeUserDefinedSocsMap.size}`;
-  const uc = document.getElementById('socsUserCount'); if (uc) uc.textContent = activeUserDefinedSocsMap.size;
+  const badge = document.getElementById('settingsSocsCountBadge');
+  if (badge) badge.textContent = isSmelterAdmin() ? (socsCommonRecords.length + socsUserRecords.length) : socsUserRecords.length;
 
-  renderUserSocsModalTable();
+  renderSocsUnifiedTable();
 
   if (consolidatedDataStore.length) {
     const idCol = getColIndex('cid');
@@ -474,7 +366,7 @@ function updateMergedSocsSet() {
 
   if (smelterAnalysisRawRows.length) {
     const mSet = new Set(masterIds);
-    const mRemarks = new Map(socMasterRows.map(r => [String(r[0] || '').trim().toUpperCase(), String(r[4] || '').trim()]));
+    const mRemarks = new Map(socsCommonRecords.map(r => [r.cid, r.remarks || '-']));
     smelterAnalysisRawRows.forEach(r => {
       if (mSet.has(r.smelterId)) {
         r.userSoc = 'Y (Common)'; r.remarks = mRemarks.get(r.smelterId) || '-';
@@ -489,163 +381,1103 @@ function updateMergedSocsSet() {
   }
 }
 
-async function addUserSocFromInputs() {
-  const cidInp = document.getElementById('inputNewUserSocId');
-  const remInp = document.getElementById('inputNewUserSocRemarks');
-  const feedback = document.getElementById('userSocFeedbackMsg');
-  const rawCid = cidInp?.value.trim() || '';
-  const inputRemarks = remInp?.value.trim() || '';
-
-  if (!rawCid) { if (feedback) feedback.textContent = 'Please enter or paste at least one CID.'; return; }
-
-  const { userId: uid } = await getSmelterCompanyContext();
-  const masterIdsSet = new Set(socMasterRows.map(r => String(r[0] || '').trim().toUpperCase()).filter(Boolean));
-  const now = formatKstTimestamp(new Date().toISOString());
-
-  if (editingUserSocCid) {
-    const target = editingUserSocCid.toUpperCase();
-    const rem = inputRemarks || '-';
-    activeUserDefinedSocsMap.set(target, { userId: uid, remarks: rem, updated: now });
-    cancelUserSocEdit();
-    refreshSocsLocalState();
-    await UserConfig.persistMutation('socs', 'update', { key: target, remarks: rem, userId: uid });
-    if (feedback) { feedback.textContent = `Updated ${target} successfully.`; feedback.style.color = '#16a34a'; }
-    return;
+function processSoCsData(headers = [], rows = [], records = null) {
+  socMasterHeaders = (Array.isArray(headers) && headers.length) ? headers : ['CID', 'Metal', 'Name', 'Country', 'Remarks'];
+  if (Array.isArray(records) && records.length) {
+    socsCommonRecords = records.map(r => ({
+      id: r.id ?? null,
+      scope: 'common',
+      cid: String(r.cid || '').trim().toUpperCase(),
+      metal: cleanDisplayText(r.metal),
+      facilityName: cleanDisplayText(r.facilityName || r.facility_name),
+      country: cleanDisplayText(r.country),
+      remarks: cleanDisplayText(r.remarks),
+      updated: r.updated || (r.updated_at ? formatKstTimestamp(r.updated_at) : ''),
+      userId: String(r.userId || r.user_id || '').trim()
+    })).filter(r => r.cid);
+  } else if (Array.isArray(rows)) {
+    socsCommonRecords = rows.map(r => ({
+      id: null,
+      scope: 'common',
+      cid: String(r[0] || '').trim().toUpperCase(),
+      metal: cleanDisplayText(r[1]),
+      facilityName: cleanDisplayText(r[2]),
+      country: cleanDisplayText(r[3]),
+      remarks: cleanDisplayText(r[4]),
+      updated: '',
+      userId: ''
+    })).filter(r => r.cid);
+  } else {
+    socsCommonRecords = [];
   }
-
-  const toInsert = [];
-  const toUpdate = [];
-  let count = 0, skipped = 0;
-
-  rawCid.split(/[\r\n]+/).forEach(l => {
-    const parts = l.split('\t');
-    const cid = String(parts[0] || '').trim().toUpperCase();
-    if (!cid) return;
-    if (masterIdsSet.has(cid)) { skipped++; }
-    else {
-      const rem = parts[1] ? parts[1].trim() : (inputRemarks || '-');
-      const existed = activeUserDefinedSocsMap.has(cid);
-      activeUserDefinedSocsMap.set(cid, { userId: uid, remarks: rem, updated: now });
-      if (existed) toUpdate.push({ key: cid, remarks: rem, userId: uid });
-      else toInsert.push({ key: cid, remarks: rem, userId: uid });
-      count++;
-    }
-  });
-
-  if (cidInp) cidInp.value = '';
-  if (remInp) remInp.value = '';
-  refreshSocsLocalState();
-
-  if (toInsert.length) await UserConfig.persistMutation('socs', 'insert', { rows: toInsert });
-  for (const item of toUpdate) await UserConfig.persistMutation('socs', 'update', item);
-
-  let msg = `Saved ${count} CID(s) to Cloud DB.`;
-  if (skipped > 0) msg += ` (${skipped} already exist in Common list)`;
-  if (feedback) { feedback.textContent = msg; feedback.style.color = count > 0 ? '#16a34a' : '#d97706'; }
-}
-
-function editUserSoc(cid) {
-  const data = activeUserDefinedSocsMap.get(cid);
-  if (!data) return;
-  editingUserSocCid = cid;
-  const cInp = document.getElementById('inputNewUserSocId');
-  const rInp = document.getElementById('inputNewUserSocRemarks');
-  const sBtn = document.getElementById('btnSubmitUserSoc');
-  const cBtn = document.getElementById('btnCancelUserSocEdit');
-  const ind = document.getElementById('userSocEditModeIndicator');
-
-  if (cInp) { cInp.value = cid; cInp.readOnly = true; cInp.style.backgroundColor = '#f1f5f9'; }
-  if (rInp) { rInp.value = data.remarks === '-' ? '' : data.remarks; rInp.focus(); }
-  if (sBtn) { sBtn.textContent = '✏️ Update'; sBtn.style.backgroundColor = '#0284c7'; }
-  if (cBtn) cBtn.style.display = 'inline-block';
-  if (ind) ind.style.display = 'inline-block';
-}
-
-function cancelUserSocEdit() {
-  editingUserSocCid = null;
-  const cInp = document.getElementById('inputNewUserSocId');
-  const rInp = document.getElementById('inputNewUserSocRemarks');
-  const sBtn = document.getElementById('btnSubmitUserSoc');
-  const cBtn = document.getElementById('btnCancelUserSocEdit');
-  const ind = document.getElementById('userSocEditModeIndicator');
-
-  if (cInp) { cInp.value = ''; cInp.readOnly = false; cInp.style.backgroundColor = '#ffffff'; }
-  if (rInp) rInp.value = '';
-  if (sBtn) { sBtn.textContent = '+ Add'; sBtn.style.backgroundColor = '#1e293b'; }
-  if (cBtn) cBtn.style.display = 'none';
-  if (ind) ind.style.display = 'none';
-}
-
-async function removeUserSoc(id) {
-  const target = id.toUpperCase();
-  if (editingUserSocCid === id) cancelUserSocEdit();
-  activeUserDefinedSocsMap.delete(target);
-  refreshSocsLocalState();
-  await UserConfig.persistMutation('socs', 'delete', { key: target });
-}
-
-async function clearAllUserSocs() {
-  if (!activeUserDefinedSocsMap.size) return;
-  cancelUserSocEdit();
-  activeUserDefinedSocsMap.clear();
-  refreshSocsLocalState();
-  await UserConfig.persistMutation('socs', 'clear');
-  const feedback = document.getElementById('userSocFeedbackMsg');
-  if (feedback) { feedback.textContent = 'All user-defined CIDs cleared from Cloud DB.'; feedback.style.color = '#dc2626'; }
-}
-
-function renderSocsModalTable() {
-  const thead = document.getElementById('socsModalTableHead');
-  const tbody = document.getElementById('socsModalTableBody');
-  if (!thead || !tbody) return;
-
-  const headers = [
-    { title: 'CID', align: 'center' }, { title: 'Metal', align: 'left' }, { title: 'Name', align: 'left' },
-    { title: 'Country', align: 'left' }, { title: 'Remarks', align: 'left' }
-  ];
-  thead.innerHTML = `<tr>${headers.map(h => `<th class="data-table-th text-${h.align}" style="padding:6px 6px; font-size:0.76rem; white-space:nowrap;">${h.title}</th>`).join('')}</tr>`;
-
-  if (!socMasterRows.length) {
-    tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-state-row text-sm">No Smelters of Concern records registered in Common table.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = socMasterRows.map(r => `
-    <tr>
-      <td class="data-cell text-center font-mono text-danger" style="padding:5px 4px;">
-        <span class="clickable-cid" onclick="copyTextToClipboard('${r[0]}', this, event)" data-tooltip="Click to copy">${r[0] || '-'}</span>
-      </td>
-      <td class="data-cell text-left text-sm" style="padding:5px 8px;">${r[1] || '-'}</td>
-      <td class="data-cell text-left cell-ellipsis text-sm" style="padding:5px 8px;" title="${r[2] || '-'}">${r[2] || '-'}</td>
-      <td class="data-cell text-left cell-ellipsis text-sm" style="padding:5px 8px;" title="${r[3] || '-'}">${r[3] || '-'}</td>
-      <td class="data-cell text-left cell-remarks text-sm text-danger" style="padding:5px 8px;" title="${r[4] || '-'}">${r[4] || '-'}</td>
-    </tr>`).join('');
-}
-
-const renderUserSocsModalTable = () => UserConfig.renderTable('socsUserTableBody', activeUserDefinedSocsMap, 'editUserSoc', 'removeUserSoc', 'center', true);
-
-const downloadSocsExcel = () => {
-  const masterHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'];
-  const masterRows = (socMasterRows || []).map(r => [r[0] || '-', r[1] || '-', r[2] || '-', r[3] || '-', r[4] || '-']);
-  UserConfig.exportExcel(activeUserDefinedSocsMap, 'socs', 'SoCs_List', 'User-Defined', [{ headers: masterHeaders, rows: masterRows, sheetName: 'Master SoCs' }]);
-};
-
-function processSoCsData(headers = [], rows = []) {
-  socMasterHeaders = Array.isArray(headers) ? headers : [];
-  socMasterRows = Array.isArray(rows) ? rows : [];
   updateMergedSocsSet();
 }
 
 function processUserSoCsData(items = []) {
-  activeUserDefinedSocsMap.clear();
   const defUid = (typeof getStoredUserProfile === 'function' ? getStoredUserProfile()?.userId : null) || 'User';
-  if (Array.isArray(items)) {
-    items.forEach(i => {
-      const cid = String(i.cid || '').trim().toUpperCase();
-      if (cid) activeUserDefinedSocsMap.set(cid, { userId: String(i.userId || defUid).trim(), remarks: String(i.remarks || '-').trim(), updated: i.updated || '' });
+  socsUserRecords = (Array.isArray(items) ? items : []).map(i => ({
+    id: i.id ?? null,
+    scope: 'company',
+    cid: String(i.cid || '').trim().toUpperCase(),
+    metal: cleanDisplayText(i.metal),
+    facilityName: cleanDisplayText(i.facilityName || i.facility_name),
+    country: cleanDisplayText(i.country),
+    remarks: cleanDisplayText(i.remarks),
+    updated: i.updated || (i.updated_at ? formatKstTimestamp(i.updated_at) : ''),
+    userId: String(i.userId || i.user_id || defUid).trim()
+  })).filter(r => r.cid);
+  saveUserSocsLocally();
+  updateMergedSocsSet();
+}
+
+async function syncAfterSocsMutation() {
+  saveUserSocsLocally();
+  updateMergedSocsSet();
+  await updateSmelterSettingsCacheInDB();
+}
+
+// =========================================================================
+// 2-A. UNIFIED SETTINGS SUB-TAB (CAHRAs & SoCs) UI & FILTERS
+// =========================================================================
+const openManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'flex');
+const closeManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'none');
+
+function switchSettingsInnerTab(tab, btnElem) {
+  currentSettingsInnerTab = tab === 'socs' ? 'socs' : 'cahra';
+  document.querySelectorAll('#smelterSubPaneSettings .gadsl-sub-tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#smelterSubPaneSettings .gadsl-tab-pane').forEach(p => p.classList.remove('active'));
+
+  const isCahra = currentSettingsInnerTab === 'cahra';
+  (btnElem || document.getElementById(isCahra ? 'btnSettingsTabCahra' : 'btnSettingsTabSocs'))?.classList.add('active');
+  document.getElementById(isCahra ? 'settingsInnerPaneCahra' : 'settingsInnerPaneSocs')?.classList.add('active');
+
+  const uploadBtn = document.getElementById('btnCahraAdminUpload');
+  if (uploadBtn) uploadBtn.style.display = (isCahra && isSmelterAdmin()) ? 'inline-flex' : 'none';
+
+  renderCurrentSettingsTable();
+}
+
+function renderCurrentSettingsTable() {
+  if (currentSettingsInnerTab === 'socs') renderSocsUnifiedTable();
+  else renderCahraUnifiedTable();
+}
+
+function openCurrentSettingsAddModal() {
+  if (currentSettingsInnerTab === 'socs') openSocsEditModal(null);
+  else openCahraEditModal(null);
+}
+
+function resetCurrentSettingsFilters() {
+  if (currentSettingsInnerTab === 'socs') {
+    socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' };
+    socsSettingsMultiFilters = { scope: new Set(), metal: new Set() };
+    ['socsCfgFilterCid', 'socsCfgFilterName', 'socsCfgFilterCountry', 'socsCfgFilterRemarks'].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = '';
     });
+    ['scope', 'metal'].forEach(k => {
+      const txt = document.getElementById(`socsCfgMsText_${k}`); if (txt) txt.textContent = 'All';
+    });
+    renderSocsUnifiedTable();
+  } else {
+    cahraSettingsFilters = { country: '', remarks: '' };
+    cahraSettingsMultiFilters = { scope: new Set(), type: new Set() };
+    ['cahraCfgFilterCountry', 'cahraCfgFilterRemarks'].forEach(id => {
+      const el = document.getElementById(id); if (el) el.value = '';
+    });
+    ['scope', 'type'].forEach(k => {
+      const txt = document.getElementById(`cahraCfgMsText_${k}`); if (txt) txt.textContent = 'All';
+    });
+    renderCahraUnifiedTable();
   }
-  saveUserSocsLocally(); updateMergedSocsSet();
+}
+
+function downloadCurrentSettingsExcel() {
+  if (typeof XLSX === 'undefined') return alert('Excel export library is not loaded.');
+  const now = new Date(), y = now.getFullYear(), m = String(now.getMonth() + 1).padStart(2, '0'), d = String(now.getDate()).padStart(2, '0');
+  const wb = XLSX.utils.book_new();
+
+  if (currentSettingsInnerTab === 'socs') {
+    const rows = getUnifiedSocsRows();
+    if (!rows.length) return alert('No records to export.');
+    const headers = ['No.', 'Scope', 'CID', 'Metal', 'Standard Facility Name', 'Country', 'Remarks', 'Updated (KST)'];
+    const data = rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.cid, r.metal, r.facilityName, r.country, r.remarks, r.updated]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...data]), 'SoCs');
+    XLSX.writeFile(wb, `SoCs_List_${y}${m}${d}.xlsx`);
+  } else {
+    const rows = getUnifiedCahraRows();
+    if (!rows.length) return alert('No records to export.');
+    const headers = ['No.', 'Scope', 'Type', 'Country', 'Remarks', 'Updated (KST)'];
+    const data = rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.type, r.country, r.remarks, r.updated]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...data]), 'CAHRAs');
+    XLSX.writeFile(wb, `CAHRA_List_${y}${m}${d}.xlsx`);
+  }
+}
+
+function getUnifiedCahraRows() {
+  const source = isSmelterAdmin() ? [...cahraCommonRecords, ...cahraUserRecords] : [...cahraUserRecords];
+  return source.sort((a, b) => {
+    if (a.scope !== b.scope) return a.scope === 'common' ? -1 : 1;
+    if (a.type !== b.type) return a.type.localeCompare(b.type);
+    return a.country.localeCompare(b.country);
+  });
+}
+
+function getUnifiedSocsRows() {
+  const source = isSmelterAdmin() ? [...socsCommonRecords, ...socsUserRecords] : [...socsUserRecords];
+  return source.map(r => {
+    const info = (!r.metal || !r.facilityName || !r.country) ? findMasterFacilityByCid(r.cid) : null;
+    return {
+      ...r,
+      metal: r.metal || info?.metal || '',
+      facilityName: r.facilityName || info?.facilityName || '',
+      country: r.country || info?.country || ''
+    };
+  }).sort((a, b) => {
+    if (a.scope !== b.scope) return a.scope === 'common' ? -1 : 1;
+    return a.cid.localeCompare(b.cid);
+  });
+}
+
+function onCahraSettingsFilterChange(key, val) {
+  cahraSettingsFilters[key] = String(val || '').trim().toLowerCase();
+  renderCahraUnifiedTable();
+}
+
+function onSocsSettingsFilterChange(key, val) {
+  socsSettingsFilters[key] = String(val || '').trim().toLowerCase();
+  renderSocsUnifiedTable();
+}
+
+function toggleSettingsDropdown(target, key) {
+  const prefix = target === 'socs' ? 'socsCfg' : 'cahraCfg';
+  const dd = document.getElementById(`${prefix}MsDropdown_${key}`);
+  const btn = document.getElementById(`${prefix}MsBtn_${key}`);
+  if (!dd || !btn) return;
+
+  const isShowing = dd.classList.contains('show');
+  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+
+  if (!isShowing) {
+    populateSettingsDropdown(target, key);
+    const r = btn.getBoundingClientRect();
+    const top = (r.bottom + 2 + 250 > window.innerHeight && r.top > 250) ? r.top - 252 : r.bottom + 2;
+    const left = (r.left + 220 > window.innerWidth) ? Math.max(10, window.innerWidth - 230) : r.left;
+    dd.style.top = `${top}px`;
+    dd.style.left = `${left}px`;
+    dd.classList.add('show');
+  }
+}
+
+function populateSettingsDropdown(target, key) {
+  const isSocs = target === 'socs';
+  const prefix = isSocs ? 'socsCfg' : 'cahraCfg';
+  const dd = document.getElementById(`${prefix}MsDropdown_${key}`);
+  if (!dd) return;
+
+  const allRows = isSocs ? getUnifiedSocsRows() : getUnifiedCahraRows();
+  const multiMap = isSocs ? socsSettingsMultiFilters : cahraSettingsMultiFilters;
+  const currentSet = multiMap[key] || new Set();
+
+  const uniqueSet = new Set();
+  let hasEmpty = false;
+  allRows.forEach(r => {
+    const val = key === 'scope' ? scopeDisplayLabel(r.scope) : cleanDisplayText(r[key]);
+    if (!val) hasEmpty = true;
+    else uniqueSet.add(val);
+  });
+
+  const unique = Array.from(uniqueSet).sort();
+  if (hasEmpty) unique.unshift('(blank)');
+
+  for (const v of Array.from(currentSet)) {
+    if (v === '(blank)' && !hasEmpty) currentSet.delete(v);
+    else if (v !== '(blank)' && !uniqueSet.has(v)) currentSet.delete(v);
+  }
+
+  const txt = document.getElementById(`${prefix}MsText_${key}`);
+  if (txt) txt.textContent = currentSet.size ? `${currentSet.size} selected` : 'All';
+
+  dd.innerHTML = `<label class="multiselect-item"><input type="checkbox" id="${prefix}ChkAll_${key}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllSettingsDropdown('${target}', '${key}', this)"> <span>(Select All)</span></label><hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
+    unique.map(v => {
+      const lbl = v === '(blank)' ? '<span style="color:#888;">(blank)</span>' : escapeSmelterHtml(v);
+      const safeVal = v.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return `<label class="multiselect-item"><input type="checkbox" value="${escapeSmelterHtml(v)}" ${currentSet.has(v) ? 'checked' : ''} onchange="toggleSettingsDropdownItem('${target}', '${key}', '${safeVal}', this.checked)"> <span>${lbl}</span></label>`;
+    }).join('');
+}
+
+function selectAllSettingsDropdown(target, key, chk) {
+  const isSocs = target === 'socs';
+  const prefix = isSocs ? 'socsCfg' : 'cahraCfg';
+  const multiMap = isSocs ? socsSettingsMultiFilters : cahraSettingsMultiFilters;
+  if (!multiMap[key]) multiMap[key] = new Set();
+  multiMap[key].clear();
+  document.querySelectorAll(`#${prefix}MsDropdown_${key} input[type="checkbox"]`).forEach(c => { if (c !== chk) c.checked = false; });
+  const txt = document.getElementById(`${prefix}MsText_${key}`); if (txt) txt.textContent = 'All';
+  renderCurrentSettingsTable();
+}
+
+function toggleSettingsDropdownItem(target, key, val, checked) {
+  const isSocs = target === 'socs';
+  const prefix = isSocs ? 'socsCfg' : 'cahraCfg';
+  const multiMap = isSocs ? socsSettingsMultiFilters : cahraSettingsMultiFilters;
+  if (!multiMap[key]) multiMap[key] = new Set();
+  checked ? multiMap[key].add(val) : multiMap[key].delete(val);
+  const all = document.getElementById(`${prefix}ChkAll_${key}`); if (all) all.checked = !multiMap[key].size;
+  const txt = document.getElementById(`${prefix}MsText_${key}`); if (txt) txt.textContent = multiMap[key].size ? `${multiMap[key].size} selected` : 'All';
+  renderCurrentSettingsTable();
+}
+
+function renderCahraUnifiedTable() {
+  const tbody = document.getElementById('cahraUnifiedTableBody');
+  if (!tbody) return;
+
+  const isAdmin = isSmelterAdmin();
+  const allRows = getUnifiedCahraRows();
+  const filtered = allRows.filter(r => {
+    const scopeLbl = scopeDisplayLabel(r.scope);
+    if (cahraSettingsMultiFilters.scope.size && !cahraSettingsMultiFilters.scope.has(scopeLbl)) return false;
+    if (cahraSettingsMultiFilters.type.size) {
+      const t = r.type || '';
+      if (!t && !cahraSettingsMultiFilters.type.has('(blank)')) return false;
+      if (t && !cahraSettingsMultiFilters.type.has(t)) return false;
+    }
+    if (cahraSettingsFilters.country && !r.country.toLowerCase().includes(cahraSettingsFilters.country)) return false;
+    if (cahraSettingsFilters.remarks && !r.remarks.toLowerCase().includes(cahraSettingsFilters.remarks)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state-row text-sm">No CAHRA records found.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, i) => {
+    const canEdit = isAdmin || r.scope === 'company';
+    const idArg = r.id !== null && r.id !== undefined ? `'${String(r.id).replace(/'/g, "\\'")}'` : 'null';
+    const actionHtml = (canEdit && r.id !== null && r.id !== undefined)
+      ? `<button type="button" class="btn-row-action btn-edit" onclick="openCahraEditModal(${idArg})" title="Edit">✏️</button>
+         <button type="button" class="btn-row-action btn-del" onclick="deleteCahraRecord(${idArg})" title="Delete">🗑️</button>`
+      : '';
+    const escCountry = escapeSmelterHtml(r.country);
+    const escRemarks = escapeSmelterHtml(r.remarks);
+    const escUpdated = escapeSmelterHtml(r.updated);
+    return `
+      <tr>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${i + 1}</td>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${scopeDisplayLabel(r.scope)}</td>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${escapeSmelterHtml(r.type)}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escCountry}">
+          <span class="clickable-cid" onclick="copyTextToClipboard('${r.country.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${escCountry}</span>
+        </td>
+        <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escRemarks}">${escRemarks}</td>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${escUpdated}</td>
+        <td class="data-cell text-center" style="padding:6px 4px; white-space:nowrap;">${actionHtml}</td>
+      </tr>`;
+  }).join('');
+}
+
+function renderSocsUnifiedTable() {
+  const tbody = document.getElementById('socsUnifiedTableBody');
+  if (!tbody) return;
+
+  const isAdmin = isSmelterAdmin();
+  const allRows = getUnifiedSocsRows();
+  const filtered = allRows.filter(r => {
+    const scopeLbl = scopeDisplayLabel(r.scope);
+    if (socsSettingsMultiFilters.scope.size && !socsSettingsMultiFilters.scope.has(scopeLbl)) return false;
+    if (socsSettingsMultiFilters.metal.size) {
+      const m = r.metal || '';
+      if (!m && !socsSettingsMultiFilters.metal.has('(blank)')) return false;
+      if (m && !socsSettingsMultiFilters.metal.has(m)) return false;
+    }
+    if (socsSettingsFilters.cid && !r.cid.toLowerCase().includes(socsSettingsFilters.cid)) return false;
+    if (socsSettingsFilters.facilityName && !r.facilityName.toLowerCase().includes(socsSettingsFilters.facilityName)) return false;
+    if (socsSettingsFilters.country && !r.country.toLowerCase().includes(socsSettingsFilters.country)) return false;
+    if (socsSettingsFilters.remarks && !r.remarks.toLowerCase().includes(socsSettingsFilters.remarks)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state-row text-sm">No Smelters of Concern records found.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, i) => {
+    const canEdit = isAdmin || r.scope === 'company';
+    const idArg = r.id !== null && r.id !== undefined ? `'${String(r.id).replace(/'/g, "\\'")}'` : 'null';
+    const actionHtml = (canEdit && r.id !== null && r.id !== undefined)
+      ? `<button type="button" class="btn-row-action btn-edit" onclick="openSocsEditModal(${idArg})" title="Edit">✏️</button>
+         <button type="button" class="btn-row-action btn-del" onclick="deleteSocsRecord(${idArg})" title="Delete">🗑️</button>`
+      : '';
+    const escCid = escapeSmelterHtml(r.cid);
+    const escMetal = escapeSmelterHtml(r.metal);
+    const escName = escapeSmelterHtml(r.facilityName);
+    const escCountry = escapeSmelterHtml(r.country);
+    const escRemarks = escapeSmelterHtml(r.remarks);
+    const escUpdated = escapeSmelterHtml(r.updated);
+    return `
+      <tr>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${i + 1}</td>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${scopeDisplayLabel(r.scope)}</td>
+        <td class="data-cell text-center font-mono text-sm" style="padding:6px 4px;">
+          <span class="clickable-cid" onclick="copyTextToClipboard('${r.cid.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${escCid}</span>
+        </td>
+        <td class="data-cell text-center cell-ellipsis text-sm" style="padding:6px 4px;" title="${escMetal}">${escMetal}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escName}">${escName}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escCountry}">${escCountry}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" style="padding:6px 6px;" title="${escRemarks}">${escRemarks}</td>
+        <td class="data-cell text-center text-sm" style="padding:6px 4px;">${escUpdated}</td>
+        <td class="data-cell text-center" style="padding:6px 4px; white-space:nowrap;">${actionHtml}</td>
+      </tr>`;
+  }).join('');
+}
+
+// =========================================================================
+// 2-B. CAHRA ADD / EDIT / DELETE MODAL HANDLERS
+// =========================================================================
+function onCahraModalScopeChange() {
+  const scope = document.getElementById('cahraModalScope')?.value || 'company';
+  const typeWrap = document.getElementById('cahraModalTypeWrap');
+  if (typeWrap) typeWrap.style.display = scope === 'common' ? 'block' : 'none';
+}
+
+function openCahraEditModal(recordId = null) {
+  const isAdmin = isSmelterAdmin();
+  const isEdit = recordId !== null && recordId !== undefined && recordId !== '';
+  const all = [...cahraCommonRecords, ...cahraUserRecords];
+  const rec = isEdit ? all.find(r => String(r.id) === String(recordId)) : null;
+
+  if (isEdit && !rec) return;
+  if (isEdit && rec.scope === 'common' && !isAdmin) return alert('Admin permission required.');
+
+  document.getElementById('cahraModalId').value = isEdit ? String(rec.id) : '';
+  document.getElementById('cahraModalMode').value = isEdit ? 'edit' : 'add';
+  document.getElementById('cahraEditModalTitle').textContent = isEdit ? '✏️ Edit CAHRA Country' : '🌍 Add CAHRA Country';
+  const badge = document.getElementById('cahraEditModalBadge');
+  if (badge) badge.style.display = isAdmin ? 'inline-flex' : 'none';
+
+  const adminRow = document.getElementById('cahraModalAdminRow');
+  const scopeSel = document.getElementById('cahraModalScope');
+  const typeSel = document.getElementById('cahraModalType');
+  const countryInp = document.getElementById('cahraModalCountry');
+  const remInp = document.getElementById('cahraModalRemarks');
+  const tip = document.getElementById('cahraModalPasteTip');
+  const errEl = document.getElementById('cahraModalErrorMsg');
+
+  if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+
+  if (isAdmin) {
+    if (adminRow) adminRow.style.display = 'grid';
+    if (scopeSel) {
+      scopeSel.value = isEdit ? rec.scope : 'common';
+      scopeSel.disabled = isEdit;
+    }
+    if (typeSel) {
+      typeSel.value = (isEdit && rec.scope === 'common') ? rec.type : 'EU CAHRA';
+    }
+    onCahraModalScopeChange();
+  } else {
+    if (adminRow) adminRow.style.display = 'none';
+    if (scopeSel) { scopeSel.value = 'company'; scopeSel.disabled = true; }
+  }
+
+  if (countryInp) {
+    countryInp.value = isEdit ? rec.country : '';
+    countryInp.rows = isEdit ? 1 : 3;
+  }
+  if (remInp) remInp.value = isEdit ? rec.remarks : '';
+  if (tip) tip.style.display = isEdit ? 'none' : 'block';
+
+  document.getElementById('cahraEditModal')?.style.setProperty('display', 'flex');
+  countryInp?.focus();
+}
+
+function closeCahraEditModal() {
+  document.getElementById('cahraEditModal')?.style.setProperty('display', 'none');
+}
+
+async function saveCahraRecord() {
+  const sb = getSmelterSupabase();
+  if (!sb) return alert('Supabase client is not initialized.');
+
+  const mode = document.getElementById('cahraModalMode')?.value || 'add';
+  const recordId = document.getElementById('cahraModalId')?.value || '';
+  const isAdmin = isSmelterAdmin();
+  const scope = isAdmin ? (document.getElementById('cahraModalScope')?.value || 'company') : 'company';
+  const type = scope === 'common' ? (document.getElementById('cahraModalType')?.value || 'EU CAHRA') : 'User-defined';
+  const rawCountry = document.getElementById('cahraModalCountry')?.value || '';
+  const rawRemarks = document.getElementById('cahraModalRemarks')?.value.trim() || '';
+  const errEl = document.getElementById('cahraModalErrorMsg');
+  const saveBtn = document.getElementById('btnCahraModalSave');
+
+  const showErr = msg => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  };
+
+  if (!rawCountry.trim()) return showErr('Please enter at least one country name.');
+
+  const { companyId, companyName, userId } = await getSmelterCompanyContext();
+  if (scope === 'company' && !companyId) return showErr('Missing company_id for User-Defined record.');
+
+  const nowIso = new Date().toISOString();
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+
+  try {
+    if (mode === 'edit' && recordId) {
+      const country = rawCountry.split(/[\r\n\t]+/)[0].trim().toUpperCase();
+      if (!country) return showErr('Invalid country name.');
+
+      const updatePayload = {
+        country_name: country,
+        remarks: rawRemarks || null,
+        user_id: userId,
+        updated_at: nowIso
+      };
+      if (scope === 'common') updatePayload.type = type;
+      else updatePayload.company_name = companyName || null;
+
+      const { data, error } = await sb
+        .from('ws_smelter_cahra')
+        .update(updatePayload)
+        .eq('id', recordId)
+        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at')
+        .single();
+      if (error) throw error;
+
+      const list = scope === 'common' ? cahraCommonRecords : cahraUserRecords;
+      const idx = list.findIndex(r => String(r.id) === String(recordId));
+      const updatedRec = {
+        id: data.id,
+        scope: data.scope,
+        type: normalizeCahraTypeLabel(data.type, data.scope),
+        country: String(data.country_name || '').trim().toUpperCase(),
+        remarks: cleanDisplayText(data.remarks),
+        updated: formatKstTimestamp(data.updated_at),
+        userId: String(data.user_id || userId).trim()
+      };
+      if (idx >= 0) list[idx] = updatedRec;
+      else list.push(updatedRec);
+    } else {
+      const parsed = [];
+      const seen = new Set();
+      rawCountry.split(/[\r\n]+/).forEach(line => {
+        if (!line.trim()) return;
+        const parts = line.split('\t');
+        const c = String(parts[0] || '').trim().toUpperCase();
+        if (!c || seen.has(c)) return;
+        seen.add(c);
+        const rem = parts[1] !== undefined && parts[1].trim() ? parts[1].trim() : rawRemarks;
+        parsed.push({ country: c, remarks: rem || null });
+      });
+      if (!parsed.length) return showErr('No valid country names found.');
+
+      const targetList = scope === 'common' ? cahraCommonRecords : cahraUserRecords;
+      const toInsert = [];
+      const toUpdate = [];
+
+      parsed.forEach(item => {
+        const existing = targetList.find(r =>
+          r.country === item.country && (scope === 'company' || r.type === type)
+        );
+        if (existing && existing.id !== null && existing.id !== undefined) {
+          toUpdate.push({ id: existing.id, remarks: item.remarks });
+        } else {
+          toInsert.push({
+            scope,
+            type,
+            company_id: scope === 'company' ? companyId : null,
+            company_name: scope === 'company' ? (companyName || null) : null,
+            user_id: userId,
+            country_name: item.country,
+            remarks: item.remarks,
+            updated_at: nowIso
+          });
+        }
+      });
+
+      if (toInsert.length) {
+        const { data, error } = await sb
+          .from('ws_smelter_cahra')
+          .insert(toInsert)
+          .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+        if (error) throw error;
+        (data || []).forEach(d => {
+          targetList.push({
+            id: d.id,
+            scope: d.scope,
+            type: normalizeCahraTypeLabel(d.type, d.scope),
+            country: String(d.country_name || '').trim().toUpperCase(),
+            remarks: cleanDisplayText(d.remarks),
+            updated: formatKstTimestamp(d.updated_at),
+            userId: String(d.user_id || userId).trim()
+          });
+        });
+      }
+
+      for (const upd of toUpdate) {
+        const { data, error } = await sb
+          .from('ws_smelter_cahra')
+          .update({ remarks: upd.remarks, user_id: userId, updated_at: nowIso })
+          .eq('id', upd.id)
+          .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at')
+          .single();
+        if (error) throw error;
+        const idx = targetList.findIndex(r => String(r.id) === String(upd.id));
+        if (idx >= 0) {
+          targetList[idx].remarks = cleanDisplayText(data.remarks);
+          targetList[idx].updated = formatKstTimestamp(data.updated_at);
+          targetList[idx].userId = String(data.user_id || userId).trim();
+        }
+      }
+    }
+
+    await syncAfterCahraMutation();
+    closeCahraEditModal();
+  } catch (e) {
+    console.error('saveCahraRecord error:', e);
+    showErr(e?.message || 'Failed to save record.');
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '💾 Save'; }
+  }
+}
+
+async function deleteCahraRecord(recordId) {
+  const sb = getSmelterSupabase();
+  if (!sb || recordId === null || recordId === undefined) return;
+
+  const all = [...cahraCommonRecords, ...cahraUserRecords];
+  const rec = all.find(r => String(r.id) === String(recordId));
+  if (!rec) return;
+  if (rec.scope === 'common' && !isSmelterAdmin()) return alert('Admin permission required.');
+
+  if (!confirm(`Delete [${scopeDisplayLabel(rec.scope)} / ${rec.type}] ${rec.country}?`)) return;
+
+  try {
+    const { error } = await sb.from('ws_smelter_cahra').delete().eq('id', recordId);
+    if (error) throw error;
+
+    if (rec.scope === 'common') cahraCommonRecords = cahraCommonRecords.filter(r => String(r.id) !== String(recordId));
+    else cahraUserRecords = cahraUserRecords.filter(r => String(r.id) !== String(recordId));
+
+    await syncAfterCahraMutation();
+  } catch (e) {
+    console.error('deleteCahraRecord error:', e);
+    alert(e?.message || 'Failed to delete record.');
+  }
+}
+
+let parsedCahraUploadPayload = null;
+
+function openCahraUploadModal() {
+  if (!isSmelterAdmin()) return alert('Admin permission required.');
+  parsedCahraUploadPayload = null;
+  const inp = document.getElementById('cahraExcelFileInput');
+  if (inp) inp.value = '';
+  const titleEl = document.getElementById('cahraDropZoneTitle');
+  if (titleEl) titleEl.innerHTML = 'Drag &amp; drop <code>CAHRA_List_*.xlsx</code> here';
+  const subEl = document.getElementById('cahraDropZoneSub');
+  if (subEl) subEl.textContent = 'or click to browse file (uses the exact format exported by Download)';
+  const sumBox = document.getElementById('cahraUploadSummaryBox');
+  if (sumBox) { sumBox.innerHTML = ''; sumBox.style.display = 'none'; }
+  const statBox = document.getElementById('cahraUploadStatusBox');
+  if (statBox) { statBox.innerHTML = ''; statBox.style.display = 'none'; }
+  const subBtn = document.getElementById('btnCahraUploadSubmit');
+  if (subBtn) { subBtn.style.display = 'none'; subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
+  document.getElementById('cahraUploadModal')?.style.setProperty('display', 'flex');
+}
+
+function closeCahraUploadModal() {
+  parsedCahraUploadPayload = null;
+  document.getElementById('cahraUploadModal')?.style.setProperty('display', 'none');
+}
+
+function handleCahraDragOver(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('cahraDropZone')?.classList.add('drag-over');
+}
+
+function handleCahraDragLeave(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('cahraDropZone')?.classList.remove('drag-over');
+}
+
+function handleCahraDrop(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  document.getElementById('cahraDropZone')?.classList.remove('drag-over');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) parseCahraUploadFile(file);
+}
+
+function handleCahraExcelFileInput(e) {
+  const file = e.target?.files?.[0];
+  if (file) parseCahraUploadFile(file);
+}
+
+function parseCahraUploadFile(file) {
+  const sumBox = document.getElementById('cahraUploadSummaryBox');
+  const statBox = document.getElementById('cahraUploadStatusBox');
+  const subBtn = document.getElementById('btnCahraUploadSubmit');
+  parsedCahraUploadPayload = null;
+  if (subBtn) subBtn.style.display = 'none';
+  if (statBox) statBox.style.display = 'none';
+
+  const showParseErr = msg => {
+    if (sumBox) {
+      sumBox.style.display = 'block';
+      sumBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">⚠️ ${escapeSmelterHtml(msg)}</span>`;
+    }
+  };
+
+  if (typeof XLSX === 'undefined') return showParseErr('Excel parser library is not loaded.');
+  if (!/\.xlsx$/i.test(file.name)) return showParseErr('Please upload a valid .xlsx file.');
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+      const sheetName = wb.SheetNames.includes('CAHRAs') ? 'CAHRAs' : wb.SheetNames[0];
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+      if (!aoa.length) return showParseErr('The uploaded sheet is empty.');
+
+      let headerRowIdx = -1;
+      let colMap = { scope: -1, type: -1, country: -1, remarks: -1 };
+      for (let i = 0; i < Math.min(aoa.length, 10); i++) {
+        const norm = aoa[i].map(c => String(c || '').trim().toLowerCase());
+        const cIdx = norm.findIndex(h => h === 'country' || h === 'country name' || h === 'country_name');
+        if (cIdx !== -1) {
+          headerRowIdx = i;
+          colMap.country = cIdx;
+          colMap.scope = norm.findIndex(h => h === 'scope');
+          colMap.type = norm.findIndex(h => h === 'type');
+          colMap.remarks = norm.findIndex(h => h === 'remarks');
+          break;
+        }
+      }
+      if (headerRowIdx === -1) return showParseErr('Header row with "Country" column was not found.');
+
+      const commonItems = [];
+      const companyItems = [];
+      const seenKeys = new Set();
+      let duplicateCount = 0;
+
+      for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+        const row = aoa[r];
+        if (!row || !row.length) continue;
+        const country = String(row[colMap.country] || '').trim().toUpperCase();
+        if (!country) continue;
+
+        const rawScope = colMap.scope >= 0 ? String(row[colMap.scope] || '').trim().toLowerCase() : 'common';
+        const scope = (rawScope.includes('user') || rawScope === 'company') ? 'company' : 'common';
+        const rawType = colMap.type >= 0 ? String(row[colMap.type] || '').trim() : '';
+        const type = normalizeCahraTypeLabel(rawType, scope);
+        const remarks = colMap.remarks >= 0 ? cleanDisplayText(row[colMap.remarks]) : '';
+
+        const dedupKey = `${scope}|${type}|${country}`;
+        if (seenKeys.has(dedupKey)) {
+          duplicateCount++;
+          continue;
+        }
+        seenKeys.add(dedupKey);
+
+        const rec = { scope, type, country, remarks: remarks || null };
+        if (scope === 'common') commonItems.push(rec);
+        else companyItems.push(rec);
+      }
+
+      if (!commonItems.length && !companyItems.length) {
+        return showParseErr('No valid CAHRA rows found in the uploaded file.');
+      }
+
+      parsedCahraUploadPayload = { commonItems, companyItems };
+
+      const titleEl = document.getElementById('cahraDropZoneTitle');
+      if (titleEl) titleEl.innerHTML = `📄 <strong>${escapeSmelterHtml(file.name)}</strong>`;
+      const subEl = document.getElementById('cahraDropZoneSub');
+      if (subEl) subEl.textContent = `Sheet: "${sheetName}" — Ready to refresh`;
+
+      const euCnt = commonItems.filter(i => i.type === 'EU CAHRA').length;
+      const usCnt = commonItems.filter(i => i.type === 'US Dodd-Frank').length;
+      const lines = [];
+      if (commonItems.length) {
+        lines.push(`• <strong>Common (Master):</strong> Replace ${cahraCommonRecords.length} existing → <strong>${commonItems.length}</strong> new (EU CAHRA: ${euCnt}, US Dodd-Frank: ${usCnt})`);
+      }
+      if (companyItems.length) {
+        lines.push(`• <strong>User-Defined:</strong> Replace ${cahraUserRecords.length} existing → <strong>${companyItems.length}</strong> new`);
+      }
+      if (duplicateCount > 0) {
+        lines.push(`• <span style="color:#64748b;">Skipped ${duplicateCount} duplicate row(s) in file</span>`);
+      }
+
+      if (sumBox) {
+        sumBox.style.display = 'block';
+        sumBox.innerHTML = `<div style="font-weight:600; margin-bottom:4px;">Preview Summary</div>${lines.join('<br>')}`;
+      }
+      if (subBtn) subBtn.style.display = 'inline-flex';
+    } catch (err) {
+      console.error('parseCahraUploadFile error:', err);
+      showParseErr(err?.message || 'Failed to parse Excel file.');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function submitCahraParsedUpload() {
+  if (!isSmelterAdmin() || !parsedCahraUploadPayload) return;
+  const sb = getSmelterSupabase();
+  if (!sb) return alert('Supabase client is not initialized.');
+
+  const { commonItems, companyItems } = parsedCahraUploadPayload;
+  const { companyId, companyName, userId } = await getSmelterCompanyContext();
+  if (companyItems.length && !companyId) {
+    return alert('Missing company_id for User-Defined records.');
+  }
+
+  const subBtn = document.getElementById('btnCahraUploadSubmit');
+  const statBox = document.getElementById('cahraUploadStatusBox');
+  if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Refreshing...'; }
+  if (statBox) {
+    statBox.style.display = 'block';
+    statBox.innerHTML = 'Synchronizing records with database...';
+  }
+
+  const nowIso = new Date().toISOString();
+
+  try {
+    if (commonItems.length) {
+      const { error: delErr } = await sb.from('ws_smelter_cahra').delete().eq('scope', 'common');
+      if (delErr) throw delErr;
+
+      const insertRows = commonItems.map(i => ({
+        scope: 'common',
+        type: i.type,
+        company_id: null,
+        company_name: null,
+        user_id: userId,
+        country_name: i.country,
+        remarks: i.remarks,
+        updated_at: nowIso
+      }));
+      const { data, error: insErr } = await sb
+        .from('ws_smelter_cahra')
+        .insert(insertRows)
+        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+      if (insErr) throw insErr;
+
+      cahraCommonRecords = (data || []).map(d => ({
+        id: d.id,
+        scope: 'common',
+        type: normalizeCahraTypeLabel(d.type, 'common'),
+        country: String(d.country_name || '').trim().toUpperCase(),
+        remarks: cleanDisplayText(d.remarks),
+        updated: formatKstTimestamp(d.updated_at),
+        userId: String(d.user_id || userId).trim()
+      }));
+    }
+
+    if (companyItems.length) {
+      const { error: delErr } = await sb
+        .from('ws_smelter_cahra')
+        .delete()
+        .eq('scope', 'company')
+        .eq('company_id', companyId);
+      if (delErr) throw delErr;
+
+      const insertRows = companyItems.map(i => ({
+        scope: 'company',
+        type: 'User-defined',
+        company_id: companyId,
+        company_name: companyName || null,
+        user_id: userId,
+        country_name: i.country,
+        remarks: i.remarks,
+        updated_at: nowIso
+      }));
+      const { data, error: insErr } = await sb
+        .from('ws_smelter_cahra')
+        .insert(insertRows)
+        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+      if (insErr) throw insErr;
+
+      cahraUserRecords = (data || []).map(d => ({
+        id: d.id,
+        scope: 'company',
+        type: 'User-defined',
+        country: String(d.country_name || '').trim().toUpperCase(),
+        remarks: cleanDisplayText(d.remarks),
+        updated: formatKstTimestamp(d.updated_at),
+        userId: String(d.user_id || userId).trim()
+      }));
+    }
+
+    await syncAfterCahraMutation();
+    closeCahraUploadModal();
+  } catch (e) {
+    console.error('submitCahraParsedUpload error:', e);
+    if (statBox) {
+      statBox.style.display = 'block';
+      statBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">❌ ${escapeSmelterHtml(e?.message || 'Upload failed.')}</span>`;
+    }
+    if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
+  }
+}
+
+// =========================================================================
+// 2-C. SoCs ADD / EDIT / DELETE MODAL HANDLERS
+// =========================================================================
+function openSocsEditModal(recordId = null) {
+  const isAdmin = isSmelterAdmin();
+  const isEdit = recordId !== null && recordId !== undefined && recordId !== '';
+  const all = [...socsCommonRecords, ...socsUserRecords];
+  const rec = isEdit ? all.find(r => String(r.id) === String(recordId)) : null;
+
+  if (isEdit && !rec) return;
+  if (isEdit && rec.scope === 'common' && !isAdmin) return alert('Admin permission required.');
+
+  document.getElementById('socsModalId').value = isEdit ? String(rec.id) : '';
+  document.getElementById('socsModalMode').value = isEdit ? 'edit' : 'add';
+  document.getElementById('socsEditModalTitle').textContent = isEdit ? '✏️ Edit Smelter of Concern (SoC)' : '📋 Add Smelter of Concern (SoC)';
+  const badge = document.getElementById('socsEditModalBadge');
+  if (badge) badge.style.display = isAdmin ? 'inline-flex' : 'none';
+
+  const scopeWrap = document.getElementById('socsModalScopeWrap');
+  const scopeSel = document.getElementById('socsModalScope');
+  const cidInp = document.getElementById('socsModalCid');
+  const remInp = document.getElementById('socsModalRemarks');
+  const tip = document.getElementById('socsModalPasteTip');
+  const errEl = document.getElementById('socsModalErrorMsg');
+
+  if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+
+  if (isAdmin) {
+    if (scopeWrap) scopeWrap.style.display = 'block';
+    if (scopeSel) {
+      scopeSel.value = isEdit ? rec.scope : 'common';
+      scopeSel.disabled = isEdit;
+    }
+  } else {
+    if (scopeWrap) scopeWrap.style.display = 'none';
+    if (scopeSel) { scopeSel.value = 'company'; scopeSel.disabled = true; }
+  }
+
+  if (cidInp) {
+    cidInp.value = isEdit ? rec.cid : '';
+    cidInp.rows = isEdit ? 1 : 3;
+  }
+  if (remInp) remInp.value = isEdit ? rec.remarks : '';
+  if (tip) tip.style.display = isEdit ? 'none' : 'block';
+
+  document.getElementById('socsEditModal')?.style.setProperty('display', 'flex');
+  cidInp?.focus();
+}
+
+function closeSocsEditModal() {
+  document.getElementById('socsEditModal')?.style.setProperty('display', 'none');
+}
+
+async function saveSocsRecord() {
+  const sb = getSmelterSupabase();
+  if (!sb) return alert('Supabase client is not initialized.');
+
+  const mode = document.getElementById('socsModalMode')?.value || 'add';
+  const recordId = document.getElementById('socsModalId')?.value || '';
+  const isAdmin = isSmelterAdmin();
+  const scope = isAdmin ? (document.getElementById('socsModalScope')?.value || 'company') : 'company';
+  const rawCid = document.getElementById('socsModalCid')?.value || '';
+  const rawRemarks = document.getElementById('socsModalRemarks')?.value.trim() || '';
+  const errEl = document.getElementById('socsModalErrorMsg');
+  const saveBtn = document.getElementById('btnSocsModalSave');
+
+  const showErr = msg => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  };
+
+  if (!rawCid.trim()) return showErr('Please enter at least one CID.');
+
+  const { companyId, companyName, userId } = await getSmelterCompanyContext();
+  if (scope === 'company' && !companyId) return showErr('Missing company_id for User-Defined record.');
+
+  const nowIso = new Date().toISOString();
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+
+  try {
+    if (mode === 'edit' && recordId) {
+      const cid = rawCid.split(/[\r\n\t]+/)[0].trim().toUpperCase();
+      if (!cid) return showErr('Invalid CID.');
+
+      const masterInfo = findMasterFacilityByCid(cid);
+      const updatePayload = {
+        cid,
+        metal: masterInfo?.metal || null,
+        facility_name: masterInfo?.facilityName || null,
+        country: masterInfo?.country || null,
+        remarks: rawRemarks || null,
+        user_id: userId,
+        updated_at: nowIso
+      };
+      if (scope === 'company') updatePayload.company_name = companyName || null;
+
+      const { data, error } = await sb
+        .from('ws_smelter_socs')
+        .update(updatePayload)
+        .eq('id', recordId)
+        .select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at')
+        .single();
+      if (error) throw error;
+
+      const list = scope === 'common' ? socsCommonRecords : socsUserRecords;
+      const idx = list.findIndex(r => String(r.id) === String(recordId));
+      const updatedRec = {
+        id: data.id,
+        scope: data.scope,
+        cid: String(data.cid || '').trim().toUpperCase(),
+        metal: cleanDisplayText(data.metal),
+        facilityName: cleanDisplayText(data.facility_name),
+        country: cleanDisplayText(data.country),
+        remarks: cleanDisplayText(data.remarks),
+        updated: formatKstTimestamp(data.updated_at),
+        userId: String(data.user_id || userId).trim()
+      };
+      if (idx >= 0) list[idx] = updatedRec;
+      else list.push(updatedRec);
+    } else {
+      const parsed = [];
+      const seen = new Set();
+      rawCid.split(/[\r\n]+/).forEach(line => {
+        if (!line.trim()) return;
+        const parts = line.split('\t');
+        const cid = String(parts[0] || '').trim().toUpperCase();
+        if (!cid || seen.has(cid)) return;
+        seen.add(cid);
+        const rem = parts[1] !== undefined && parts[1].trim() ? parts[1].trim() : rawRemarks;
+        parsed.push({ cid, remarks: rem || null });
+      });
+      if (!parsed.length) return showErr('No valid CIDs found.');
+
+      const commonCidSet = new Set(socsCommonRecords.map(r => r.cid));
+      const targetList = scope === 'common' ? socsCommonRecords : socsUserRecords;
+      const toInsert = [];
+      const toUpdate = [];
+      let skipped = 0;
+
+      parsed.forEach(item => {
+        if (scope === 'company' && commonCidSet.has(item.cid)) {
+          skipped++;
+          return;
+        }
+        const existing = targetList.find(r => r.cid === item.cid);
+        const masterInfo = findMasterFacilityByCid(item.cid);
+        if (existing && existing.id !== null && existing.id !== undefined) {
+          toUpdate.push({
+            id: existing.id,
+            metal: masterInfo?.metal || existing.metal || null,
+            facility_name: masterInfo?.facilityName || existing.facilityName || null,
+            country: masterInfo?.country || existing.country || null,
+            remarks: item.remarks
+          });
+        } else {
+          toInsert.push({
+            scope,
+            company_id: scope === 'company' ? companyId : null,
+            company_name: scope === 'company' ? (companyName || null) : null,
+            user_id: userId,
+            cid: item.cid,
+            metal: masterInfo?.metal || null,
+            facility_name: masterInfo?.facilityName || null,
+            country: masterInfo?.country || null,
+            remarks: item.remarks,
+            updated_at: nowIso
+          });
+        }
+      });
+
+      if (!toInsert.length && !toUpdate.length && skipped > 0) {
+        return showErr(`Skipped ${skipped} CID(s): already registered in Common (Master) list.`);
+      }
+
+      if (toInsert.length) {
+        const { data, error } = await sb
+          .from('ws_smelter_socs')
+          .insert(toInsert)
+          .select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at');
+        if (error) throw error;
+        (data || []).forEach(d => {
+          targetList.push({
+            id: d.id,
+            scope: d.scope,
+            cid: String(d.cid || '').trim().toUpperCase(),
+            metal: cleanDisplayText(d.metal),
+            facilityName: cleanDisplayText(d.facility_name),
+            country: cleanDisplayText(d.country),
+            remarks: cleanDisplayText(d.remarks),
+            updated: formatKstTimestamp(d.updated_at),
+            userId: String(d.user_id || userId).trim()
+          });
+        });
+      }
+
+      for (const upd of toUpdate) {
+        const { data, error } = await sb
+          .from('ws_smelter_socs')
+          .update({
+            metal: upd.metal,
+            facility_name: upd.facility_name,
+            country: upd.country,
+            remarks: upd.remarks,
+            user_id: userId,
+            updated_at: nowIso
+          })
+          .eq('id', upd.id)
+          .select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at')
+          .single();
+        if (error) throw error;
+        const idx = targetList.findIndex(r => String(r.id) === String(upd.id));
+        if (idx >= 0) {
+          targetList[idx].metal = cleanDisplayText(data.metal);
+          targetList[idx].facilityName = cleanDisplayText(data.facility_name);
+          targetList[idx].country = cleanDisplayText(data.country);
+          targetList[idx].remarks = cleanDisplayText(data.remarks);
+          targetList[idx].updated = formatKstTimestamp(data.updated_at);
+          targetList[idx].userId = String(data.user_id || userId).trim();
+        }
+      }
+    }
+
+    await syncAfterSocsMutation();
+    closeSocsEditModal();
+  } catch (e) {
+    console.error('saveSocsRecord error:', e);
+    showErr(e?.message || 'Failed to save record.');
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '💾 Save'; }
+  }
+}
+
+async function deleteSocsRecord(recordId) {
+  const sb = getSmelterSupabase();
+  if (!sb || recordId === null || recordId === undefined) return;
+
+  const all = [...socsCommonRecords, ...socsUserRecords];
+  const rec = all.find(r => String(r.id) === String(recordId));
+  if (!rec) return;
+  if (rec.scope === 'common' && !isSmelterAdmin()) return alert('Admin permission required.');
+
+  if (!confirm(`Delete [${scopeDisplayLabel(rec.scope)}] ${rec.cid}?`)) return;
+
+  try {
+    const { error } = await sb.from('ws_smelter_socs').delete().eq('id', recordId);
+    if (error) throw error;
+
+    if (rec.scope === 'common') socsCommonRecords = socsCommonRecords.filter(r => String(r.id) !== String(recordId));
+    else socsUserRecords = socsUserRecords.filter(r => String(r.id) !== String(recordId));
+
+    await syncAfterSocsMutation();
+  } catch (e) {
+    console.error('deleteSocsRecord error:', e);
+    alert(e?.message || 'Failed to delete record.');
+  }
 }
 
 // =========================================================================
@@ -657,7 +1489,9 @@ const SMELTER_USEFUL_LINKS = [
   { no: 3, title: 'AMRT', subTitle: 'Additional Minerals Reporting Template', desc: 'Reporting template for minerals not covered by CMRT or EMRT.', url: 'https://www.responsiblemineralsinitiative.org/additional-minerals-reporting-template/' },
   { no: 4, title: 'Smelter Reference Lists', subTitle: 'Master Facilities & Revision History', desc: 'Complete lists of Standard Smelters across CMRT, EMRT and AMRT, including delisted entities.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists/' },
   { no: 5, title: 'Eligible Facilities List', subTitle: 'Active & Participating Entities', desc: 'Facilities eligible for RMAP assessment, actively participating, or under evaluation across covered minerals.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/eligible-facilities-list/' },
-  { no: 6, title: 'Public Facilities List', subTitle: 'Mine, Upstream, Pinch Point & Downstream', desc: 'Consolidated multi-tier facility list provided by RMI, including full supply chain tiers and RMAP assessment audit progress.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/public-facilities-list/' }
+  { no: 6, title: 'Public Facilities List', subTitle: 'Mine, Upstream, Pinch Point & Downstream', desc: 'Consolidated multi-tier facility list provided by RMI, including full supply chain tiers and RMAP assessment audit progress.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/public-facilities-list/' },
+  { no: 7, title: 'EU CAHRA List', subTitle: 'Regulation (EU) 2017/821', desc: 'Indicative, non-exhaustive list of Conflict-Affected and High-Risk Areas (CAHRAs) maintained under the EU Conflict Minerals Regulation.', url: 'https://www.cahraslist.net/cahras' },
+  { no: 8, title: 'US Dodd-Frank Act Section 1502', subTitle: 'SEC Conflict Minerals Final Rule', desc: 'U.S. Securities and Exchange Commission (SEC) Final Rule on Conflict Minerals covering Covered Countries (DRC and adjoining countries).', url: 'https://www.sec.gov/files/rules/final/2012/34-67716.pdf' }
 ];
 
 function renderSmelterUsefulLinks() {
@@ -709,6 +1543,7 @@ function switchSmelterSubTab(tab, btnElem) {
   document.getElementById(`smelterSubPane${cap}`)?.classList.add('active');
 
   if (tab === 'analysis') document.getElementById('smelterAnalysisInput')?.focus();
+  else if (tab === 'settings') renderCurrentSettingsTable();
   else if (tab === 'links') renderSmelterUsefulLinks();
 }
 
@@ -766,7 +1601,7 @@ async function saveSmelterToDB(headers, rows, lastUpdated, socHeaders = [], socR
     });
     const stSoc = tx.objectStore('socs');
     stSoc.clear();
-    stSoc.put({ id: 'soc_data', headers: socHeaders, rows: socRows });
+    stSoc.put({ id: 'soc_data', headers: socHeaders, rows: socRows, records: socsCommonRecords });
     const stCahra = tx.objectStore('cahra');
     stCahra.clear();
     stCahra.put({ id: 'cahra_common_data', rows: cahraCommon });
@@ -795,7 +1630,7 @@ async function loadSmelterFromDB() {
           headers: meta?.headers || [], 
           lastUpdated: meta?.lastUpdated || '', 
           rows: smelterRes.filter(i => i.id !== 'metadata').map(i => i.rowData),
-          socHeaders: socRes?.headers || [], socRows: socRes?.rows || [],
+          socHeaders: socRes?.headers || [], socRows: socRes?.rows || [], socRecords: socRes?.records || null,
           cahraCommonRows: cahraRes?.rows || []
         });
       };
@@ -886,7 +1721,7 @@ async function initSmelterModule() {
     window.consolidatedDataStore = consolidatedDataStore;
     smelterCurrentLastUpdated = cached.lastUpdated || '';
 
-    if (cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows);
+    if (cached.socRecords?.length || cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows, cached.socRecords);
     else updateMergedSocsSet();
 
     updateCahraModalUI();
@@ -931,11 +1766,11 @@ async function fetchSmelterData(authKey = '', forceReload = false) {
   const { companyId, userId: currentUserId } = await getSmelterCompanyContext();
 
   try {
-    // 4개 테이블 병렬 조회 (모두 Supabase Auth 세션 + RLS 적용)
+    // 4개 테이블 병렬 조회 (PK id 포함, Supabase Auth 세션 + RLS 적용)
     const [supaData, cahraRes, socsRes, histRes] = await Promise.all([
       fetchSmelterRowsFromSupabase(),
-      sb.from('ws_smelter_cahra').select('scope, type, company_id, user_id, country_name, remarks, updated_at'),
-      sb.from('ws_smelter_socs').select('scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
+      sb.from('ws_smelter_cahra').select('id, scope, type, company_id, user_id, country_name, remarks, updated_at'),
+      sb.from('ws_smelter_socs').select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
       sb.from('ws_smelter_summary_history').select('logged_at').order('logged_at', { ascending: false }).limit(1)
     ]);
 
@@ -945,36 +1780,67 @@ async function fetchSmelterData(authKey = '', forceReload = false) {
     const cahraRows = Array.isArray(cahraRes.data) ? cahraRes.data : [];
     const cahraCommonRows = cahraRows
       .filter(r => r.scope === 'common')
-      .map(r => ({ type: r.type, country: r.country_name }));
-
-    const userCahraItems = cahraRows
-      .filter(r => r.scope === 'company' && (!companyId || r.company_id === companyId))
       .map(r => ({
-        userId: r.user_id || currentUserId,
+        id: r.id,
+        scope: 'common',
+        type: r.type,
         country: r.country_name,
+        remarks: r.remarks,
         updated: formatKstTimestamp(r.updated_at),
-        remarks: r.remarks || '-'
+        userId: r.user_id || ''
       }));
+
+    const userCahraItems = companyId
+      ? cahraRows
+          .filter(r => r.scope === 'company' && r.company_id === companyId)
+          .map(r => ({
+            id: r.id,
+            scope: 'company',
+            type: 'User-defined',
+            userId: r.user_id || currentUserId,
+            country: r.country_name,
+            updated: formatKstTimestamp(r.updated_at),
+            remarks: r.remarks
+          }))
+      : [];
 
     processCahraCommonData(cahraCommonRows);
     processUserCahraData(userCahraItems);
 
     const socsRows = Array.isArray(socsRes.data) ? socsRes.data : [];
     const socCommonHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'];
-    const socCommonRows = socsRows
+    const socCommonRecords = socsRows
       .filter(r => r.scope === 'common')
-      .map(r => [r.cid || '-', r.metal || '-', r.facility_name || '-', r.country || '-', r.remarks || '-']);
-
-    const userSocItems = socsRows
-      .filter(r => r.scope === 'company' && (!companyId || r.company_id === companyId))
       .map(r => ({
-        userId: r.user_id || currentUserId,
+        id: r.id,
+        scope: 'common',
         cid: r.cid,
+        metal: r.metal,
+        facilityName: r.facility_name,
+        country: r.country,
+        remarks: r.remarks,
         updated: formatKstTimestamp(r.updated_at),
-        remarks: r.remarks || '-'
+        userId: r.user_id || ''
       }));
+    const socCommonRows = socCommonRecords.map(r => [r.cid || '-', r.metal || '-', r.facilityName || '-', r.country || '-', r.remarks || '-']);
 
-    processSoCsData(socCommonHeaders, socCommonRows);
+    const userSocItems = companyId
+      ? socsRows
+          .filter(r => r.scope === 'company' && r.company_id === companyId)
+          .map(r => ({
+            id: r.id,
+            scope: 'company',
+            userId: r.user_id || currentUserId,
+            cid: r.cid,
+            metal: r.metal,
+            facilityName: r.facility_name,
+            country: r.country,
+            updated: formatKstTimestamp(r.updated_at),
+            remarks: r.remarks
+          }))
+      : [];
+
+    processSoCsData(socCommonHeaders, socCommonRows, socCommonRecords);
     processUserSoCsData(userSocItems);
 
     const latestLoggedAt = histRes?.data?.[0]?.logged_at;
@@ -1866,30 +2732,35 @@ window.loadSavedUserSocsConfig = loadSavedUserSocsConfig;
 window.updateCahraModalUI = updateCahraModalUI;
 window.updateMergedSocsSet = updateMergedSocsSet;
 
-// CAHRA Modal Handlers
-window.openCahraModal = openCahraModal;
-window.closeCahraModal = closeCahraModal;
-window.toggleCahraMasterPopover = toggleCahraMasterPopover;
-window.closeCahraMasterPopover = closeCahraMasterPopover;
-window.downloadUserCahraExcel = downloadUserCahraExcel;
-window.renderUserCahraModalTable = renderUserCahraModalTable;
-window.addCahraCountryFromInput = addCahraCountryFromInput;
-window.editUserCahra = editUserCahra;
-window.cancelUserCahraEdit = cancelUserCahraEdit;
-window.removeUserCahraCountry = removeUserCahraCountry;
-window.clearAllUserCahraCountries = clearAllUserCahraCountries;
+// Unified Settings Sub-Tab & CRUD Modal Handlers
+window.switchSettingsInnerTab = switchSettingsInnerTab;
+window.openCurrentSettingsAddModal = openCurrentSettingsAddModal;
+window.downloadCurrentSettingsExcel = downloadCurrentSettingsExcel;
+window.resetCurrentSettingsFilters = resetCurrentSettingsFilters;
+window.onCahraSettingsFilterChange = onCahraSettingsFilterChange;
+window.onSocsSettingsFilterChange = onSocsSettingsFilterChange;
+window.toggleSettingsDropdown = toggleSettingsDropdown;
+window.selectAllSettingsDropdown = selectAllSettingsDropdown;
+window.toggleSettingsDropdownItem = toggleSettingsDropdownItem;
 
-// SoCs Modal Handlers
-window.openSocsModal = openSocsModal;
-window.closeSocsModal = closeSocsModal;
-window.renderSocsModalTable = renderSocsModalTable;
-window.renderUserSocsModalTable = renderUserSocsModalTable;
-window.addUserSocFromInputs = addUserSocFromInputs;
-window.editUserSoc = editUserSoc;
-window.cancelUserSocEdit = cancelUserSocEdit;
-window.removeUserSoc = removeUserSoc;
-window.clearAllUserSocs = clearAllUserSocs;
-window.downloadSocsExcel = downloadSocsExcel;
+window.openCahraEditModal = openCahraEditModal;
+window.closeCahraEditModal = closeCahraEditModal;
+window.onCahraModalScopeChange = onCahraModalScopeChange;
+window.saveCahraRecord = saveCahraRecord;
+window.deleteCahraRecord = deleteCahraRecord;
+
+window.openCahraUploadModal = openCahraUploadModal;
+window.closeCahraUploadModal = closeCahraUploadModal;
+window.handleCahraDragOver = handleCahraDragOver;
+window.handleCahraDragLeave = handleCahraDragLeave;
+window.handleCahraDrop = handleCahraDrop;
+window.handleCahraExcelFileInput = handleCahraExcelFileInput;
+window.submitCahraParsedUpload = submitCahraParsedUpload;
+
+window.openSocsEditModal = openSocsEditModal;
+window.closeSocsEditModal = closeSocsEditModal;
+window.saveSocsRecord = saveSocsRecord;
+window.deleteSocsRecord = deleteSocsRecord;
 
 // Manual, Analysis & Pagination
 window.openManualModal = openManualModal;
