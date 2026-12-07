@@ -15,6 +15,38 @@ const STORAGE_KEYS = {
   user: 'apa_portal_user'
 };
 
+// =========================================================================
+// DROPDOWN OPTIONS (Edit here to add, remove, or reorder options)
+// =========================================================================
+const DROPDOWN_OPTIONS = {
+  logCategories: [
+    'Solution',
+    'IMDS',
+    'Regulation',
+    'Responsible Minerals',
+    'Marketing',
+    'Weekly meeting',
+    'Others'
+  ],
+  minuteStatuses: [
+    'In progress',
+    'Pending',
+    'Done',
+    'TBD',
+    'Cancelled'
+  ],
+  gcStatuses: [
+    'In progress',
+    'Delivered',
+    'Planned',
+    'Implemented',
+    'By Design',
+    'Not Feasible',
+    'On Hold',
+    'Func. Check'
+  ]
+};
+
 const MONTH_NAMES_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTH_NAMES_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const TAB_IDS = {
@@ -32,11 +64,6 @@ let apaState = {
   logs: [],
   minutes: [],
   greencheck: [],
-  dropdowns: {
-    logCategories: [],
-    minuteStatuses: [],
-    gcStatuses: []
-  },
   lastUpdated: '',
   selectedMonth: '',
   invoiceConfigCache: null,
@@ -288,7 +315,6 @@ function clearSensitiveApaData() {
   Object.assign(apaState, {
     token: '', refreshToken: '', role: 'viewer', userId: '',
     logs: [], minutes: [], greencheck: [],
-    dropdowns: { logCategories: [], minuteStatuses: [], gcStatuses: [] },
     lastUpdated: '', selectedMonth: '', invoiceConfigCache: null
   });
   [
@@ -304,7 +330,6 @@ function clearSensitiveApaData() {
   closeApaMinuteModal();
   closeApaGreenCheckModal();
   closeApaDeleteModal();
-  closeApaDropdownSettingsModal();
 
   [
     'apaCalendarBody', 'apaCategoryBreakdownList', 'apaLogTableBody',
@@ -433,14 +458,11 @@ async function syncApaData(showAlertOnErr = false) {
   if (isSyncingApaData) return;
   isSyncingApaData = true;
 
-  // syncBadge removed
-
   try {
-    const [logsRows, minRows, gcRows, dropdownRows] = await Promise.all([
+    const [logsRows, minRows, gcRows] = await Promise.all([
       sbRestFetch('apa_logs?select=id,date,hours,category,detail&order=date.desc,id.desc'),
       sbRestFetch('apa_minutes?select=id,item,link,details,date,status,sort_order&order=sort_order.asc,created_at.desc'),
-      sbRestFetch('apa_greencheck?select=id,main_menu,sub_menu,section,regulation,findings,delivered,status,feedback_date,sort_order&order=sort_order.asc,created_at.asc'),
-      sbRestFetch('apa_settings?select=value&key=eq.dropdowns').catch(() => [])
+      sbRestFetch('apa_greencheck?select=id,main_menu,sub_menu,section,regulation,findings,delivered,status,feedback_date,sort_order&order=sort_order.asc,created_at.asc')
     ]);
 
     lastApaSyncAtMs = Date.now();
@@ -472,13 +494,6 @@ async function syncApaData(showAlertOnErr = false) {
       status: r.status || '',
       feedbackDate: r.feedback_date || ''
     }));
-
-    const ddVal = dropdownRows?.[0]?.value || {};
-    apaState.dropdowns = {
-      logCategories: Array.isArray(ddVal.logCategories) ? ddVal.logCategories : ['Solution', 'Regulation', 'Responsible Minerals', 'Others'],
-      minuteStatuses: Array.isArray(ddVal.minuteStatuses) ? ddVal.minuteStatuses : ['In progress', 'Pending', 'TBD', 'Done', 'Cancelled'],
-      gcStatuses: Array.isArray(ddVal.gcStatuses) ? ddVal.gcStatuses : ['In progress', 'Delivered', 'Planned', 'Implemented', 'By Design', 'Func. Check']
-    };
 
     apaState.lastUpdated = formatNowKstHm();
     if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
@@ -1028,7 +1043,7 @@ function closeApaInvoiceModal() {
 // =========================================================================
 // 5. ACTIVITY LOG TABLE, FILTER & ADMIN CRUD
 // =========================================================================
-function buildOrderedOptions(sheetList, records, fieldKey, selectedValue = '') {
+function buildOrderedOptions(baseList, records, fieldKey, selectedValue = '') {
   const ordered = [];
   const seen = new Set();
   const pushUnique = (val) => {
@@ -1038,7 +1053,7 @@ function buildOrderedOptions(sheetList, records, fieldKey, selectedValue = '') {
       ordered.push(clean);
     }
   };
-  (sheetList || []).forEach(pushUnique);
+  (baseList || []).forEach(pushUnique);
   (records || []).forEach(r => pushUnique(r[fieldKey]));
   pushUnique(selectedValue);
   return ordered;
@@ -1047,7 +1062,7 @@ function buildOrderedOptions(sheetList, records, fieldKey, selectedValue = '') {
 function populateCategorySelectOptions(selectedValue = '') {
   const sel = $('apaLogCategorySelect');
   if (!sel) return;
-  const options = buildOrderedOptions(apaState.dropdowns.logCategories, apaState.logs, 'category', selectedValue);
+  const options = buildOrderedOptions(DROPDOWN_OPTIONS.logCategories, apaState.logs, 'category', selectedValue);
   sel.innerHTML = '<option value="">-- Select Category --</option>' +
     options.map(c => `<option value="${escapeHtmlAttr(c)}" ${c === selectedValue ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
 }
@@ -1206,7 +1221,7 @@ function renderApaMinutesStatusCards() {
     counts[st] = (counts[st] || 0) + 1;
   });
 
-  const order = apaState.dropdowns.minuteStatuses || [];
+  const order = DROPDOWN_OPTIONS.minuteStatuses || [];
   const keys = Object.keys(counts).sort((a, b) => {
     const iA = order.indexOf(a), iB = order.indexOf(b);
     if (iA !== -1 && iB !== -1) return iA - iB;
@@ -1250,7 +1265,10 @@ function renderApaMinutesTable() {
   const indexMap = new Map(apaState.minutes.map((m, i) => [m, i]));
 
   const pinnedRank = { 'notes': 1, 'items to share/check': 2 };
-  const statusRank = { 'in progress': 1, 'pending': 2, 'tbd': 3, 'done': 4, 'cancelled': 5 };
+  const statusRank = {};
+  DROPDOWN_OPTIONS.minuteStatuses.forEach((st, idx) => {
+    statusRank[st.trim().toLowerCase()] = idx + 1;
+  });
 
   const filtered = apaState.minutes.filter(m =>
     (!fItem || (m.item || '').toLowerCase().includes(fItem)) &&
@@ -1378,7 +1396,7 @@ function onApaMinuteStatusChange(statusVal) {
 function populateMinuteStatusOptions(selectedValue = '') {
   const sel = $('apaMinuteStatusInput');
   if (!sel) return '';
-  const options = buildOrderedOptions(apaState.dropdowns.minuteStatuses, apaState.minutes, 'status', selectedValue);
+  const options = buildOrderedOptions(DROPDOWN_OPTIONS.minuteStatuses, apaState.minutes, 'status', selectedValue);
   const target = selectedValue || options[0] || '';
   sel.innerHTML = options
     .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
@@ -1520,7 +1538,7 @@ function renderApaGreenCheckStatusCards() {
     counts[st] = (counts[st] || 0) + 1;
   });
 
-  const order = apaState.dropdowns.gcStatuses || [];
+  const order = DROPDOWN_OPTIONS.gcStatuses || [];
   const keys = Object.keys(counts).sort((a, b) => {
     const iA = order.indexOf(a), iB = order.indexOf(b);
     if (iA !== -1 && iB !== -1) return iA - iB;
@@ -1652,7 +1670,7 @@ function activateGreenCheckInlineControl(cellEl) {
   if (field === 'status') {
     ctrl = document.createElement('select');
     ctrl.className = 'apa-gc-inline-control';
-    const options = buildOrderedOptions(apaState.dropdowns.gcStatuses, apaState.greencheck, 'status', rec.status || '');
+    const options = buildOrderedOptions(DROPDOWN_OPTIONS.gcStatuses, apaState.greencheck, 'status', rec.status || '');
     const target = (rec.status || '').trim() || options[0] || '';
     ctrl.innerHTML = options
       .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
@@ -2074,129 +2092,6 @@ function triggerApaTabTableRender(tabKey) {
   if (tabKey === 'log') renderApaLogTable();
   else if (tabKey === 'minutes') renderApaMinutesTable();
   else if (tabKey === 'greencheck') renderApaGreenCheckTable();
-}
-
-// =========================================================================
-// 7-B. DROPDOWN OPTIONS SETTINGS MODAL (ADMIN)
-// =========================================================================
-let draftDropdownSettings = null;
-const DD_SETTING_KEYS = ['logCategories', 'minuteStatuses', 'gcStatuses'];
-
-function openApaDropdownSettingsModal() {
-  if (apaState.role !== 'admin') return;
-  $('apaDdSettingsErr').style.display = 'none';
-  draftDropdownSettings = {
-    logCategories: [...(apaState.dropdowns.logCategories || [])],
-    minuteStatuses: [...(apaState.dropdowns.minuteStatuses || [])],
-    gcStatuses: [...(apaState.dropdowns.gcStatuses || [])]
-  };
-  DD_SETTING_KEYS.forEach(k => {
-    if ($(`ddInput_${k}`)) $(`ddInput_${k}`).value = '';
-    renderDropdownSettingsEditor(k);
-  });
-  $('apaDropdownSettingsModal').style.display = 'flex';
-}
-
-function closeApaDropdownSettingsModal() {
-  if ($('apaDropdownSettingsModal')) $('apaDropdownSettingsModal').style.display = 'none';
-  draftDropdownSettings = null;
-}
-
-function renderDropdownSettingsEditor(groupKey) {
-  const container = $(`ddList_${groupKey}`);
-  if (!container || !draftDropdownSettings) return;
-  const items = draftDropdownSettings[groupKey] || [];
-  if (!items.length) {
-    container.innerHTML = '<div class="text-xs text-muted" style="padding:8px; text-align:center;">No items configured.</div>';
-    return;
-  }
-  container.innerHTML = items.map((val, idx) => `
-    <div class="apa-dd-item-row">
-      <span class="apa-dd-item-label" title="${escapeHtmlAttr(val)}">${escapeHtml(val)}</span>
-      <span class="apa-dd-item-btns">
-        <button type="button" class="apa-dd-mini-btn" title="Move Up" ${idx === 0 ? 'disabled' : ''} onclick="moveDropdownSettingItem('${groupKey}', ${idx}, -1)">&uarr;</button>
-        <button type="button" class="apa-dd-mini-btn" title="Move Down" ${idx === items.length - 1 ? 'disabled' : ''} onclick="moveDropdownSettingItem('${groupKey}', ${idx}, 1)">&darr;</button>
-        <button type="button" class="apa-dd-mini-btn del" title="Remove" onclick="removeDropdownSettingItem('${groupKey}', ${idx})">&times;</button>
-      </span>
-    </div>
-  `).join('');
-}
-
-function moveDropdownSettingItem(groupKey, idx, delta) {
-  if (!draftDropdownSettings?.[groupKey]) return;
-  const arr = draftDropdownSettings[groupKey];
-  const targetIdx = idx + delta;
-  if (targetIdx < 0 || targetIdx >= arr.length) return;
-  [arr[idx], arr[targetIdx]] = [arr[targetIdx], arr[idx]];
-  renderDropdownSettingsEditor(groupKey);
-}
-
-function removeDropdownSettingItem(groupKey, idx) {
-  if (!draftDropdownSettings?.[groupKey]) return;
-  draftDropdownSettings[groupKey].splice(idx, 1);
-  renderDropdownSettingsEditor(groupKey);
-}
-
-function addDropdownSettingItem(groupKey) {
-  if (!draftDropdownSettings?.[groupKey]) return;
-  const input = $(`ddInput_${groupKey}`);
-  const errEl = $('apaDdSettingsErr');
-  const val = (input?.value || '').trim();
-  if (!val) return;
-
-  const exists = draftDropdownSettings[groupKey].some(v => v.toLowerCase() === val.toLowerCase());
-  if (exists) {
-    errEl.textContent = `"${val}" already exists in this list.`;
-    errEl.style.display = 'block';
-    return;
-  }
-
-  errEl.style.display = 'none';
-  draftDropdownSettings[groupKey].push(val);
-  if (input) input.value = '';
-  renderDropdownSettingsEditor(groupKey);
-}
-
-async function saveApaDropdownSettings() {
-  if (apaState.role !== 'admin' || !draftDropdownSettings) return;
-  const errEl = $('apaDdSettingsErr');
-  const btn = $('btnSaveApaDdSettings');
-
-  if (DD_SETTING_KEYS.some(k => !draftDropdownSettings[k]?.length)) {
-    errEl.textContent = 'Each dropdown group must contain at least one option.';
-    errEl.style.display = 'block';
-    return;
-  }
-
-  errEl.style.display = 'none';
-  btn.disabled = true;
-  btn.textContent = 'Saving...';
-
-  const payload = {
-    logCategories: [...draftDropdownSettings.logCategories],
-    minuteStatuses: [...draftDropdownSettings.minuteStatuses],
-    gcStatuses: [...draftDropdownSettings.gcStatuses]
-  };
-
-  try {
-    await sbRestFetch('apa_settings?on_conflict=key', {
-      method: 'POST',
-      headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify({ key: 'dropdowns', value: payload })
-    });
-
-    apaState.dropdowns = payload;
-    populateCategorySelectOptions();
-    renderApaMinutesTable();
-    renderApaGreenCheckTable();
-    closeApaDropdownSettingsModal();
-  } catch (err) {
-    errEl.textContent = err.message || 'Error while saving dropdown settings.';
-    errEl.style.display = 'block';
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Save Changes';
-  }
 }
 
 // =========================================================================

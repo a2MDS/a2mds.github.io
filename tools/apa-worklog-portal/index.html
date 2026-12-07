@@ -477,118 +477,6 @@
       color: var(--text-muted);
       user-select: none;
     }
-
-    /* Dropdown Settings Modal */
-    .apa-dd-settings-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      width: 100%;
-      box-sizing: border-box;
-    }
-    @media (max-width: 768px) {
-      .apa-dd-settings-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
-    }
-    .apa-dd-group-box {
-      min-width: 0;
-      box-sizing: border-box;
-      border: 1px solid var(--border-darker);
-      border-radius: 6px;
-      background: var(--bg-slate);
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-    }
-    .apa-dd-group-title {
-      font-size: 0.80rem;
-      font-weight: 700;
-      color: var(--text-main);
-      margin-bottom: 8px;
-      padding-bottom: 6px;
-      border-bottom: 1px solid var(--border-color);
-    }
-    .apa-dd-item-list {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      min-height: 150px;
-      max-height: 240px;
-      overflow-y: auto;
-      margin-bottom: 8px;
-    }
-    .apa-dd-item-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      background: #ffffff;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      padding: 4px 7px;
-      font-size: 0.80rem;
-      color: var(--text-main);
-    }
-    .apa-dd-item-label {
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .apa-dd-item-btns {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    .apa-dd-mini-btn {
-      width: 22px;
-      height: 22px;
-      border: 1px solid var(--border-darker);
-      border-radius: 3px;
-      background: #ffffff;
-      color: var(--text-body);
-      font-size: 0.72rem;
-      line-height: 1;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-    }
-    .apa-dd-mini-btn:hover:not(:disabled) {
-      background: var(--bg-slate);
-      border-color: #94a3b8;
-    }
-    .apa-dd-mini-btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-    }
-    .apa-dd-mini-btn.del:hover:not(:disabled) {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #dc2626;
-    }
-    .apa-dd-add-row {
-      display: flex;
-      gap: 5px;
-      margin-top: auto;
-    }
-    .apa-dd-add-input {
-      flex: 1;
-      min-width: 0;
-      padding: 5px 8px;
-      border: 1px solid var(--border-darker);
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 0.78rem;
-      background: #ffffff;
-      outline: none;
-    }
-    .apa-dd-add-input:focus {
-      border-color: var(--primary-green);
-    }
   </style>
 </head>
 <body class="role-viewer">
@@ -771,56 +659,6 @@
   </div>
 </div>
 
-<!-- ==================== DROPDOWN SETTINGS MODAL (ADMIN) ==================== -->
-<div id="apaDropdownSettingsModal" class="modal-overlay" onclick="if(event.target.id==='apaDropdownSettingsModal') closeApaDropdownSettingsModal()">
-  <div class="modal-card" style="width: 95vw; max-width: 880px;" onclick="event.stopPropagation()">
-    <div class="modal-header-row">
-      <h3 class="modal-title-text">⚙️ Dropdown Options Settings</h3>
-      <button type="button" class="drawer-close" onclick="closeApaDropdownSettingsModal()">&times;</button>
-    </div>
-
-    <p class="text-xs text-muted" style="margin: 0 0 12px 0;">
-      Manage dropdown options and display order. Values already used in existing records remain visible until updated in the table.
-    </p>
-
-    <div class="apa-dd-settings-grid">
-      <div class="apa-dd-group-box">
-        <div class="apa-dd-group-title">⏱️ Activity Log — Category</div>
-        <div class="apa-dd-item-list" id="ddList_logCategories"></div>
-        <div class="apa-dd-add-row">
-          <input type="text" id="ddInput_logCategories" class="apa-dd-add-input" placeholder="New category..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDropdownSettingItem('logCategories');}">
-          <button type="button" class="btn-action-soft text-xs" onclick="addDropdownSettingItem('logCategories')">+ Add</button>
-        </div>
-      </div>
-
-      <div class="apa-dd-group-box">
-        <div class="apa-dd-group-title">📋 Action Items — Status</div>
-        <div class="apa-dd-item-list" id="ddList_minuteStatuses"></div>
-        <div class="apa-dd-add-row">
-          <input type="text" id="ddInput_minuteStatuses" class="apa-dd-add-input" placeholder="New status..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDropdownSettingItem('minuteStatuses');}">
-          <button type="button" class="btn-action-soft text-xs" onclick="addDropdownSettingItem('minuteStatuses')">+ Add</button>
-        </div>
-      </div>
-
-      <div class="apa-dd-group-box">
-        <div class="apa-dd-group-title">🌿 GreenCheck — Status</div>
-        <div class="apa-dd-item-list" id="ddList_gcStatuses"></div>
-        <div class="apa-dd-add-row">
-          <input type="text" id="ddInput_gcStatuses" class="apa-dd-add-input" placeholder="New status..." onkeydown="if(event.key==='Enter'){event.preventDefault();addDropdownSettingItem('gcStatuses');}">
-          <button type="button" class="btn-action-soft text-xs" onclick="addDropdownSettingItem('gcStatuses')">+ Add</button>
-        </div>
-      </div>
-    </div>
-
-    <p id="apaDdSettingsErr" class="text-danger text-xs" style="display:none; margin-top:8px;"></p>
-
-    <div class="modal-footer-row">
-      <button type="button" class="btn-act" onclick="closeApaDropdownSettingsModal()">Cancel</button>
-      <button type="button" class="btn-act btn-save-all" id="btnSaveApaDdSettings" onclick="saveApaDropdownSettings()">Save Changes</button>
-    </div>
-  </div>
-</div>
-
 <!-- ==================== STICKY TOP GNB ==================== -->
 <div class="gnb-sticky-wrapper">
   <div class="gnb-inner">
@@ -832,8 +670,6 @@
     </div>
     <div class="gnb-user-actions">
       <div id="apaUserBadge" class="gnb-user-badge"></div>
-      <button type="button" class="btn-action-soft admin-only" onclick="openApaDropdownSettingsModal()" title="Manage Dropdown Options">⚙️ Settings</button>
-      <button type="button" class="btn-action-soft" onclick="syncApaData(true)" title="Refresh data from Supabase">🔄 Refresh</button>
       <button type="button" class="btn-logout" onclick="executeApaLogout()">🔒 Logout</button>
     </div>
   </div>
@@ -853,7 +689,7 @@
     </div>
   </div>
 
-  <!-- ==================== VIEW 1: Housrs Overview ==================== -->
+  <!-- ==================== VIEW 1: Hours Overview ==================== -->
   <section id="apaPaneMonthly" class="tab-view-panel active">
     <!-- Top Year/Month Selector & Actions -->
     <div class="viewer-box" style="padding: 14px 18px; margin-bottom: 18px;">
@@ -1181,6 +1017,6 @@
   </section>
 </div>
 
-<script src="worklog.js?v=3.1"></script>
+<script src="worklog.js?v=3.2"></script>
 </body>
 </html>
