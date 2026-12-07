@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=4.3">
+  <link rel="stylesheet" href="style.css?v=4.4">
 </head>
 <body>
 
@@ -525,39 +525,71 @@
   </div>
 </div>
 
-<!-- IMDS Classification: Admin Excel Drag & Drop Upload Modal -->
-<div id="clsUploadModal" class="modal-overlay" onclick="if(event.target.id==='clsUploadModal') closeClsUploadModal()">
-  <div class="modal-card" style="max-width: 560px; width: 92%;" onclick="event.stopPropagation()">
-    <div class="modal-header-row">
+<!-- IMDS Classification: Admin Edit / Add Modal -->
+<div id="clsEditModal" class="modal-overlay" onclick="if(event.target.id==='clsEditModal') closeClsEditModal()">
+  <div class="modal-card" style="max-width: 720px; width: 94%; max-height: 88vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
+    <div class="modal-header-row" style="flex-shrink: 0;">
       <div class="modal-title-wrap">
-        <h3 class="modal-title-text">📤 Update Classification / BPR DB</h3>
+        <h3 class="modal-title-text" id="clsEditModalTitle">✏️ Edit Classification &amp; BPR</h3>
         <span class="viewer-badge">Admin</span>
       </div>
-      <button type="button" class="drawer-close" onclick="closeClsUploadModal()">&times;</button>
+      <button type="button" class="drawer-close" onclick="closeClsEditModal()">&times;</button>
     </div>
 
-    <div class="gadsl-sub-tabs mb-3">
-      <button type="button" class="gadsl-sub-tab-btn active" id="btnClsTargetRec001a" onclick="selectClsUploadTarget('classification')">📑 REC001a (Classification)</button>
-      <button type="button" class="gadsl-sub-tab-btn" id="btnClsTargetBpr" onclick="selectClsUploadTarget('bpr_matrix')">🧪 BPR Matrix</button>
+    <div style="overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem;">
+      <input type="hidden" id="clsModalMode" value="edit">
+      <input type="hidden" id="clsModalOrigClassId">
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+          <label class="text-sm font-semibold text-muted">ID (Class ID) *</label>
+          <input type="text" id="clsModalClassId" style="width: 100%;" placeholder="e.g. 1.1.1">
+        </div>
+        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+          <label class="text-sm font-semibold text-muted">Current *</label>
+          <select id="clsModalCurrentStatus" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+            <option value="Selectable">Selectable</option>
+            <option value="Not selectable">Not selectable</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-field" style="margin-bottom: 0;">
+        <label class="text-sm font-semibold text-muted">Classification *</label>
+        <input type="text" id="clsModalClassification" style="width: 100%;" placeholder="Material classification name...">
+      </div>
+
+      <div class="modal-field" style="margin-bottom: 0;">
+        <label class="text-sm font-semibold text-muted">Definition</label>
+        <textarea id="clsModalDefinition" rows="4" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="IMDS 001a classification definition..."></textarea>
+      </div>
+
+      <div class="modal-field" style="margin-bottom: 0;">
+        <label class="text-sm font-semibold text-muted">Example</label>
+        <textarea id="clsModalExample" rows="4" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Examples / nomenclature samples..."></textarea>
+      </div>
+
+      <div class="modal-field" style="margin-bottom: 0;">
+        <label class="text-sm font-semibold text-muted">Remarks</label>
+        <textarea id="clsModalRemarks" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Optional remarks (displayed below classification)..."></textarea>
+      </div>
+
+      <div class="modal-field" style="margin-bottom: 0;">
+        <label class="text-sm font-semibold text-muted">BPR Matrix (Product-Types)</label>
+        <div id="clsModalPtGrid" class="cls-modal-pt-grid"></div>
+      </div>
+
+      <p id="clsModalErrorMsg" style="color: #dc2626; font-size: 0.76rem; margin: 0; display: none; font-weight: 500;"></p>
     </div>
 
-    <div id="clsDropZone" class="ew-dropzone"
-         onclick="document.getElementById('clsExcelFileInput').click()"
-         ondragover="handleClsDragOver(event)"
-         ondragleave="handleClsDragLeave(event)"
-         ondrop="handleClsDrop(event)">
-      <div class="ew-dropzone-icon">📂</div>
-      <div class="ew-dropzone-title" id="clsDropZoneTitle">Drag &amp; drop <code>REC001a.xlsx</code> here</div>
-      <div class="ew-dropzone-sub" id="clsDropZoneSub">or click to browse file from your computer</div>
-      <input type="file" id="clsExcelFileInput" accept=".xlsx" style="display:none;" onchange="handleClsExcelFileInput(event)">
-    </div>
-
-    <div id="clsUploadSummaryBox" class="ew-upload-summary" style="display:none;"></div>
-    <div id="clsUploadStatusBox" class="ew-upload-status" style="display:none;"></div>
-
-    <div class="modal-footer-row">
-      <button type="button" class="btn-action-soft" id="btnClsUploadCancel" onclick="closeClsUploadModal()">Close</button>
-      <button type="button" class="btn-act btn-save-all" id="btnClsUploadSubmit" style="display:none;" onclick="submitClsParsedUpload()">Upload to DB</button>
+    <div class="modal-footer-row flex-between" style="flex-shrink: 0;">
+      <div>
+        <button type="button" class="btn-logout" id="btnClsModalDelete" style="display: none;" onclick="deleteClsRecord()">🗑️ Delete</button>
+      </div>
+      <div class="flex-start gap-2">
+        <button type="button" class="btn-act" id="btnClsModalCancel" onclick="closeClsEditModal()">Cancel</button>
+        <button type="button" class="btn-act btn-save-all" id="btnClsModalSave" onclick="saveClsRecord()">💾 Save</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1201,8 +1233,9 @@
             <span class="viewer-badge" id="clsCountBadge">0 / 0</span>
           </div>
           <div class="viewer-actions flex-start gap-2">
+            <button type="button" class="btn-act btn-save-all" id="btnClsAdminAdd" style="display:none;" onclick="openClsEditModal()" data-tooltip="Admin Only: Add new Classification">+ Add</button>
+            <button type="button" class="btn-action-soft" id="btnClsAdminDownload" style="display:none;" onclick="downloadClassificationExcel()" data-tooltip="Admin Only: Export Classification & BPR Matrix to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="openClsPtGuideModal()" data-tooltip="View BPR Product-Type (PT) descriptions">📖 BPR PT Guide</button>
-            <button type="button" class="btn-act btn-save-all" id="btnClsAdminUpload" style="display:none;" onclick="openClsUploadModal()" data-tooltip="Admin Only: Upload REC001a or BPR Matrix .xlsx to update DB">📤 Update</button>
             <button type="button" class="btn-action-soft" onclick="resetClsFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
@@ -1727,9 +1760,9 @@
               <span>Projects Directory</span>
               <span class="viewer-badge" id="mineralsProjectsCountBadge">0 projects</span>
             </div>
-            <div class="viewer-actions">
-              <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProjectFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
+            <div class="viewer-actions">              
               <button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.openCreateProjectModal()">+ New Project</button>
+              <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProjectFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
           </div>
           <div class="table-wrapper" style="max-height:560px;">
@@ -2086,9 +2119,9 @@
             <span class="viewer-badge" id="mineralsVendorTableBadge">0 vendors</span>
           </div>
           <div class="viewer-actions">
-            <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportVendorMaster()" data-tooltip="Export filtered vendors to Excel">📥 Export</button>
-            <button type="button" class="btn-action-soft" onclick="MineralsSuite.triggerVendorBulkUpload()" data-tooltip="Bulk upload vendors from Excel (.xlsx) | Duplicate checks are based on Vendor Code and Name.">📤 Bulk Upload</button>
             <button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.openAddVendorModal()" data-tooltip="Add a vendor to the master | Duplicate checks are based on Vendor Code and Name.">+ Add Vendor</button>
+            <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportVendorMaster()" data-tooltip="Export filtered vendors to Excel">📥 Export</button>
+            <button type="button" class="btn-action-soft" onclick="MineralsSuite.triggerVendorBulkUpload()" data-tooltip="Bulk upload vendors from Excel (.xlsx) | Duplicate checks are based on Vendor Code and Name.">📤 Bulk Upload</button>            
             <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetVendorFilters()" data-tooltip="Clear vendor filters">🧹 Clear</button>
           </div>
         </div>
@@ -2171,7 +2204,7 @@
 <script src="js/chemhub.js?v=2.1"></script>
 <script src="js/imds_application.js?v=3.6"></script>
 <script src="js/imds_app_guide.js?v=1.1"></script>
-<script src="js/imds_classification.js?v=1.3"></script>
+<script src="js/imds_classification.js?v=1.5"></script>
 <script src="js/imds_ew.js?v=1.5"></script>
 <script src="js/smelter.js?v=3.8"></script>
 <script src="js/minerals_parser.js?v=2.0"></script>

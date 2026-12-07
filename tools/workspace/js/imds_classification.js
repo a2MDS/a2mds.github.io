@@ -1,32 +1,63 @@
 /* =========================================================================
    a2MDS WORKSPACE - IMDS CLASSIFICATION MODULE (REC001a + BPR Matrix)
-   - Supabase Direct Read + IndexedDB Caching (Group column removed)
+   - Supabase Direct Read + IndexedDB Caching
    - Independent Tables: ws_imds_classification + ws_imds_bpr_pts + ws_imds_bpr_matrix
-   - Admin-Only Direct .xlsx Upload for REC001a & BPR Matrix separately
+   - Admin-Only Web Modal Add / Edit / Delete (auto class_id sorting & meta sync)
+   - Admin-Only Full Excel (.xlsx) Export (2 Sheets: Classification & BPR, BPR PT Guide)
    - Cascading Multi-Select Filters with (blank) support
    ========================================================================= */
 
 const CLS_DB_NAME = 'a2MDS_ImdsClassification_DB';
+const CLS_DB_VERSION = 4;
 
 // Module States
 let clsInitialized = false;
 let clsLastUpdated = '';
 let clsPtList = [];          // [{ code: 'PT 2', desc: '...' }, ...]
-let clsRows = [];            // [id, classification, current, remarks, pt0, pt1, ...]
+// Row structure: [0: class_id, 1: classification, 2: definition, 3: example, 4: current_status, 5: remarks, 6+: pt0, pt1, ...]
+let clsRows = [];
 let clsBuiltSignature = '';
+let clsIsSaving = false;
 
-// Filter States (0=ID, 1=Classification, 2=Current, 4+=PT; index 3=Remarks)
-let clsTextFilters = { 0: '', 1: '' };
+// Filter States (0=ID, 1=Classification, 2=Definition, 3=Example, 4=Current, 6+=PT)
+let clsTextFilters = { 0: '', 1: '', 2: '', 3: '' };
 let clsMultiFilters = {};
 let clsFilterDebounceTimer = null;
 
-// Admin Upload States
-let clsUploadTarget = 'classification'; // 'classification' | 'bpr_matrix'
-let clsPendingParsedPayload = null;
-let clsIsUploading = false;
-
 // Helpers
 const clsTrim = v => (v === undefined || v === null ? '' : String(v).trim());
+
+function getClsNowKstString() {
+  const now = new Date();
+  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return kst.toISOString().replace('T', ' ').slice(0, 19);
+}
+
+function compareClsId(a, b) {
+  const segsA = clsTrim(a).split('.');
+  const segsB = clsTrim(b).split('.');
+  const len = Math.max(segsA.length, segsB.length);
+
+  for (let i = 0; i < len; i++) {
+    if (i >= segsA.length) return -1;
+    if (i >= segsB.length) return 1;
+
+    const sA = segsA[i];
+    const sB = segsB[i];
+    if (sA === sB) continue;
+
+    const isNumA = /^\d+$/.test(sA);
+    const isNumB = /^\d+$/.test(sB);
+    if (isNumA && isNumB) {
+      const diff = Number(sA) - Number(sB);
+      if (diff !== 0) return diff;
+    } else {
+      const cmp = sA.localeCompare(sB, undefined, { numeric: true, sensitivity: 'base' });
+      if (cmp !== 0) return cmp;
+    }
+  }
+  return 0;
+}
 
 function formatClsRemarks(raw) {
   const s = clsTrim(raw);
@@ -62,21 +93,23 @@ function splitClsPtDesc(rawDesc) {
 }
 
 function getClsDisplayOrder() {
-  const order = [0, 1, 2];
+  const order = [0, 1, 2, 3, 4];
   for (let i = 0; i < clsPtList.length; i++) {
-    order.push(4 + i);
+    order.push(6 + i);
   }
   return order;
 }
 
 function isClsMultiCol(dataIdx) {
-  return dataIdx === 2 || dataIdx >= 4;
+  return dataIdx === 4 || dataIdx >= 6;
 }
 
 function getClsColClass(dataIdx) {
   if (dataIdx === 0) return 'col-cls-id';
   if (dataIdx === 1) return 'col-cls-name';
-  if (dataIdx === 2) return 'col-cls-current';
+  if (dataIdx === 2) return 'col-cls-def';
+  if (dataIdx === 3) return 'col-cls-ex';
+  if (dataIdx === 4) return 'col-cls-current';
   return 'col-cls-pt';
 }
 
@@ -85,7 +118,7 @@ function getClsColClass(dataIdx) {
 // =========================================================================
 const openClsDB = () => new Promise(res => {
   try {
-    const req = indexedDB.open(CLS_DB_NAME, 2);
+    const req = indexedDB.open(CLS_DB_NAME, CLS_DB_VERSION);
     req.onupgradeneeded = e => {
       const db = e.target.result;
       if (db.objectStoreNames.contains('classification_data')) {
@@ -133,10 +166,12 @@ async function clearClsIndexedDB() {
 // 2. INITIALIZATION & SUPABASE SYNC
 // =========================================================================
 function updateClsAdminUI() {
-  const btn = document.getElementById('btnClsAdminUpload');
-  if (!btn) return;
   const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
-  btn.style.display = isAdmin ? 'inline-flex' : 'none';
+  const addBtn = document.getElementById('btnClsAdminAdd');
+  const dlBtn = document.getElementById('btnClsAdminDownload');
+  if (addBtn) addBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+  if (dlBtn) dlBtn.style.display = isAdmin ? 'inline-flex' : 'none';
+  if (clsRows.length) renderClsTable();
 }
 
 async function initImdsClassificationModule() {
@@ -150,7 +185,7 @@ async function initImdsClassificationModule() {
     } else {
       const tbody = document.getElementById('clsTableBody');
       if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">Loading Classification data...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="13" class="empty-state-row text-sm">Loading Classification data...</td></tr>';
       }
     }
     await fetchClassificationData(false);
@@ -196,7 +231,7 @@ async function fetchClassificationData(forceReload = false) {
 
     const [clsRes, ptsRes, matRes] = await Promise.all([
       sb.from('ws_imds_classification')
-        .select('class_id, classification, current_status, remarks')
+        .select('class_id, classification, definition, example, current_status, remarks, sort_order')
         .order('sort_order', { ascending: true })
         .order('id', { ascending: true }),
       sb.from('ws_imds_bpr_pts')
@@ -224,13 +259,17 @@ async function fetchClassificationData(forceReload = false) {
       if (idKey) bprById[idKey] = m.pt_map || {};
     });
 
-    const mergedRows = (clsRes.data || []).map(r => {
+    const sortedCls = [...(clsRes.data || [])].sort((a, b) => compareClsId(a.class_id, b.class_id));
+
+    const mergedRows = sortedCls.map(r => {
       const cid = clsTrim(r.class_id);
       const ptMap = bprById[cid.toLowerCase()] || {};
       const ptVals = ptList.map(pt => clsTrim(ptMap[pt.code]));
       return [
         cid,
         clsTrim(r.classification),
+        clsTrim(r.definition),
+        clsTrim(r.example),
         clsTrim(r.current_status),
         clsTrim(r.remarks),
         ...ptVals
@@ -258,7 +297,7 @@ function buildClsTableShell() {
   const filterRow = document.getElementById('clsTableFilterRow');
   if (!table || !headRow || !filterRow) return;
 
-  clsTextFilters = { 0: '', 1: '' };
+  clsTextFilters = { 0: '', 1: '', 2: '', 3: '' };
   clsMultiFilters = {};
 
   table.querySelector('colgroup')?.remove();
@@ -269,7 +308,9 @@ function buildClsTableShell() {
   const fixedTitles = {
     0: 'ID',
     1: 'Classification',
-    2: 'Current'
+    2: 'Definition',
+    3: 'Example',
+    4: 'Current'
   };
 
   const displayOrder = getClsDisplayOrder();
@@ -278,8 +319,8 @@ function buildClsTableShell() {
     const cls = getClsColClass(dataIdx);
     colgroup.innerHTML += `<col class="${cls}">`;
 
-    if (dataIdx >= 4) {
-      const ptIdx = dataIdx - 4;
+    if (dataIdx >= 6) {
+      const ptIdx = dataIdx - 6;
       const ptObj = clsPtList[ptIdx] || { code: '', desc: '' };
       headRow.innerHTML += `<th class="data-table-th ${cls}" data-pt-idx="${ptIdx}">${window.escapeHtml(ptObj.code)}</th>`;
     } else {
@@ -359,8 +400,14 @@ function rowMatchesClsFilters(row, excludeMultiIdx = -1) {
     return false;
   }
   if (clsTextFilters[1]) {
-    const combined = `${clsTrim(row[1])} ${clsTrim(row[3])}`.toLowerCase();
+    const combined = `${clsTrim(row[1])} ${clsTrim(row[5])}`.toLowerCase();
     if (!combined.includes(clsTextFilters[1])) return false;
+  }
+  if (clsTextFilters[2] && !clsTrim(row[2]).toLowerCase().includes(clsTextFilters[2])) {
+    return false;
+  }
+  if (clsTextFilters[3] && !clsTrim(row[3]).toLowerCase().includes(clsTextFilters[3])) {
+    return false;
   }
 
   for (const [idxStr, selectedSet] of Object.entries(clsMultiFilters)) {
@@ -471,7 +518,7 @@ function onClsTextFilter(colIdx, val) {
 
 function resetClsFilters() {
   document.querySelectorAll('#clsTableFilterRow .filter-input').forEach(i => { i.value = ''; });
-  clsTextFilters = { 0: '', 1: '' };
+  clsTextFilters = { 0: '', 1: '', 2: '', 3: '' };
 
   Object.keys(clsMultiFilters).forEach(idx => {
     clsMultiFilters[idx].clear();
@@ -495,8 +542,9 @@ function renderClsTable() {
   const badge = document.getElementById('clsCountBadge');
   if (!tbody) return;
 
+  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
   const displayOrder = getClsDisplayOrder();
-  const colCount = Math.max(displayOrder.length, 3);
+  const colCount = Math.max(displayOrder.length, 5);
   const filtered = clsRows.filter(row => rowMatchesClsFilters(row));
 
   if (badge) badge.textContent = `${filtered.length.toLocaleString()} / ${clsRows.length.toLocaleString()}`;
@@ -512,22 +560,31 @@ function renderClsTable() {
   }
 
   tbody.innerHTML = filtered.map(row => {
-    const remarksText = formatClsRemarks(row[3]);
+    const cid = clsTrim(row[0]);
+    const remarksText = formatClsRemarks(row[5]);
 
     return '<tr>' + displayOrder.map(dataIdx => {
       const cls = getClsColClass(dataIdx);
       const val = clsTrim(row[dataIdx]);
 
-      // Classification (1): 명칭 + 하단 Remarks 회색 병기
+      // Classification (1): 명칭 + 하단 Remarks 회색 병기 + Admin 전용 Edit 버튼
       if (dataIdx === 1) {
-        const nameHtml = window.escapeHtml(val);
+        const nameHtml = `<div>${window.escapeHtml(val)}</div>`;
         const remarksHtml = remarksText
           ? `<div class="cls-remarks-inline">* ${window.escapeHtml(remarksText)}</div>`
           : '';
-        return `<td class="data-cell text-left font-normal ${cls}">${nameHtml}${remarksHtml}</td>`;
+        const editBtnHtml = isAdmin
+          ? `<div class="cls-edit-inline-wrap"><button type="button" class="btn-cls-inline-edit" onclick="openClsEditModal('${window.escapeHtmlAttr(cid)}')">✏️ Edit</button></div>`
+          : '';
+        return `<td class="data-cell text-left font-normal ${cls}">${nameHtml}${remarksHtml}${editBtnHtml}</td>`;
       }
 
-      // ID (0), Current (2), PT 2~13 (4+): 가운데 정렬
+      // Definition (2), Example (3): 좌측 정렬 & 줄바꿈
+      if (dataIdx === 2 || dataIdx === 3) {
+        return `<td class="data-cell text-left font-normal ${cls}">${window.escapeHtml(val)}</td>`;
+      }
+
+      // ID (0), Current (4), PT 2~13 (6+): 가운데 정렬
       return `<td class="data-cell text-center font-normal ${cls}">${window.escapeHtml(val)}</td>`;
     }).join('') + '</tr>';
   }).join('');
@@ -574,352 +631,446 @@ function closeClsPtGuideModal() {
 }
 
 // =========================================================================
-// 6. ADMIN-ONLY EXCEL (.XLSX) UPLOAD FOR REC001a & BPR MATRIX SEPARATELY
+// 6. ADMIN-ONLY FULL EXCEL (.XLSX) DOWNLOAD (2 SHEETS)
 // =========================================================================
-function extractClsCellText(cell) {
-  const val = cell?.value;
-  if (val === null || val === undefined) return '';
-  if (typeof val === 'object' && Array.isArray(val.richText)) {
-    return val.richText.map(rt => String(rt.text || '')).join('').trim();
+async function downloadClassificationExcel() {
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  if (typeof window.ExcelJS === 'undefined' || typeof window.saveAs === 'undefined') {
+    window.alert('Excel export library is not loaded.');
+    return;
   }
-  if (typeof val === 'object' && val.text !== undefined) {
-    return String(val.text || '').trim();
+  if (!clsRows.length) {
+    window.alert('No Classification data available to export.');
+    return;
   }
-  if (typeof val === 'object' && val.result !== undefined) {
-    return String(val.result ?? '').trim();
-  }
-  return String(val).trim();
+
+  const workbook = new window.ExcelJS.Workbook();
+  workbook.creator = 'a2MDS Consulting';
+  workbook.created = new Date();
+
+  const thinBorder = {
+    top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+    left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+    bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+    right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+  };
+
+  // Sheet 1: Classification & BPR
+  const wsMain = workbook.addWorksheet('Classification & BPR', {
+    views: [{ state: 'frozen', ySplit: 1 }]
+  });
+
+  const ptHeaders = clsPtList.map(pt => pt.code);
+  const mainHeaders = ['ID', 'Classification', 'Definition', 'Example', 'Current', 'Remarks', ...ptHeaders];
+  const headerRow1 = wsMain.addRow(mainHeaders);
+  headerRow1.height = 24;
+  headerRow1.eachCell(cell => {
+    cell.font = { name: 'Pretendard', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF16A34A' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = thinBorder;
+  });
+
+  clsRows.forEach(r => {
+    const ptVals = clsPtList.map((_, idx) => clsTrim(r[6 + idx]));
+    const rowData = [
+      clsTrim(r[0]),
+      clsTrim(r[1]),
+      clsTrim(r[2]),
+      clsTrim(r[3]),
+      clsTrim(r[4]),
+      clsTrim(r[5]),
+      ...ptVals
+    ];
+    const row = wsMain.addRow(rowData);
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      const isCentered = colNumber === 1 || colNumber === 5 || colNumber >= 7;
+      cell.font = { name: 'Pretendard', size: 10, color: { argb: 'FF1E293B' } };
+      cell.alignment = {
+        vertical: 'top',
+        horizontal: isCentered ? 'center' : 'left',
+        wrapText: true
+      };
+      cell.border = thinBorder;
+    });
+  });
+
+  wsMain.columns = [
+    { width: 10 },
+    { width: 34 },
+    { width: 55 },
+    { width: 42 },
+    { width: 16 },
+    { width: 38 },
+    ...ptHeaders.map(() => ({ width: 10 }))
+  ];
+  wsMain.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: clsRows.length + 1, column: mainHeaders.length }
+  };
+
+  // Sheet 2: BPR PT Guide
+  const wsGuide = workbook.addWorksheet('BPR PT Guide', {
+    views: [{ state: 'frozen', ySplit: 1 }]
+  });
+
+  const headerRow2 = wsGuide.addRow(['PT Code', 'Description (EN)', 'Description (KO)']);
+  headerRow2.height = 24;
+  headerRow2.eachCell(cell => {
+    cell.font = { name: 'Pretendard', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF16A34A' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    cell.border = thinBorder;
+  });
+
+  clsPtList.forEach(pt => {
+    const { en, ko } = splitClsPtDesc(pt.desc);
+    const row = wsGuide.addRow([clsTrim(pt.code), en, ko]);
+    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      cell.font = { name: 'Pretendard', size: 10, color: { argb: 'FF1E293B' } };
+      cell.alignment = {
+        vertical: 'top',
+        horizontal: colNumber === 1 ? 'center' : 'left',
+        wrapText: true
+      };
+      cell.border = thinBorder;
+    });
+  });
+
+  wsGuide.columns = [
+    { width: 14 },
+    { width: 65 },
+    { width: 65 }
+  ];
+
+  const dateStamp = getClsNowKstString().slice(0, 10);
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+  window.saveAs(blob, `IMDS_Classification_BPR_${dateStamp}.xlsx`);
 }
 
-function openClsUploadModal() {
+// =========================================================================
+// 7. ADMIN-ONLY EDIT / ADD / DELETE MODAL
+// =========================================================================
+function setClsModalError(msg) {
+  const el = document.getElementById('clsModalErrorMsg');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
+function renderClsModalPtInputs(ptValuesByCode = {}) {
+  const grid = document.getElementById('clsModalPtGrid');
+  if (!grid) return;
+
+  if (!clsPtList.length) {
+    grid.innerHTML = '<span class="text-xs text-muted">No BPR PT columns configured.</span>';
+    return;
+  }
+
+  grid.innerHTML = clsPtList.map((pt, idx) => {
+    const val = clsTrim(ptValuesByCode[pt.code]);
+    return `
+      <div class="cls-modal-pt-item">
+        <label for="clsModalPtInput_${idx}">${window.escapeHtml(pt.code)}</label>
+        <input type="text" id="clsModalPtInput_${idx}" data-pt-code="${window.escapeHtmlAttr(pt.code)}" value="${window.escapeHtmlAttr(val)}" placeholder="-">
+      </div>`;
+  }).join('');
+}
+
+function openClsEditModal(classId = '') {
   if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
-  selectClsUploadTarget('classification');
-  const modal = document.getElementById('clsUploadModal');
+  setClsModalError('');
+
+  const targetId = clsTrim(classId);
+  const existingRow = targetId
+    ? clsRows.find(r => clsTrim(r[0]).toLowerCase() === targetId.toLowerCase())
+    : null;
+
+  const isEdit = Boolean(existingRow);
+  document.getElementById('clsModalMode').value = isEdit ? 'edit' : 'add';
+  document.getElementById('clsModalOrigClassId').value = isEdit ? clsTrim(existingRow[0]) : '';
+  document.getElementById('clsEditModalTitle').textContent = isEdit
+    ? `✏️ Edit Classification (${clsTrim(existingRow[0])})`
+    : '🏷️ Add New Classification';
+
+  const delBtn = document.getElementById('btnClsModalDelete');
+  if (delBtn) delBtn.style.display = isEdit ? 'inline-flex' : 'none';
+
+  if (isEdit) {
+    document.getElementById('clsModalClassId').value = clsTrim(existingRow[0]);
+    document.getElementById('clsModalClassification').value = clsTrim(existingRow[1]);
+    document.getElementById('clsModalDefinition').value = clsTrim(existingRow[2]);
+    document.getElementById('clsModalExample').value = clsTrim(existingRow[3]);
+    document.getElementById('clsModalCurrentStatus').value = clsTrim(existingRow[4]) || 'Selectable';
+    document.getElementById('clsModalRemarks').value = clsTrim(existingRow[5]);
+
+    const ptMap = {};
+    clsPtList.forEach((pt, idx) => {
+      ptMap[pt.code] = clsTrim(existingRow[6 + idx]);
+    });
+    renderClsModalPtInputs(ptMap);
+  } else {
+    document.getElementById('clsModalClassId').value = '';
+    document.getElementById('clsModalClassification').value = '';
+    document.getElementById('clsModalDefinition').value = '';
+    document.getElementById('clsModalExample').value = '';
+    document.getElementById('clsModalCurrentStatus').value = 'Selectable';
+    document.getElementById('clsModalRemarks').value = '';
+    renderClsModalPtInputs({});
+  }
+
+  const modal = document.getElementById('clsEditModal');
   if (modal) modal.style.display = 'flex';
 }
 
-function closeClsUploadModal() {
-  if (clsIsUploading) return;
-  const modal = document.getElementById('clsUploadModal');
+function closeClsEditModal() {
+  if (clsIsSaving) return;
+  const modal = document.getElementById('clsEditModal');
   if (modal) modal.style.display = 'none';
-  resetClsUploadModalState();
+  setClsModalError('');
 }
 
-function selectClsUploadTarget(target) {
-  if (clsIsUploading) return;
-  clsUploadTarget = target === 'bpr_matrix' ? 'bpr_matrix' : 'classification';
-  document.getElementById('btnClsTargetRec001a')?.classList.toggle('active', clsUploadTarget === 'classification');
-  document.getElementById('btnClsTargetBpr')?.classList.toggle('active', clsUploadTarget === 'bpr_matrix');
-  resetClsUploadModalState();
+async function syncClsMetaTimestamps(sb) {
+  const nowStr = getClsNowKstString();
+  const { error } = await sb
+    .from('ws_imds_meta')
+    .upsert([
+      { meta_key: 'classification', meta_value: { lastUpdated: nowStr } },
+      { meta_key: 'bpr_matrix', meta_value: { lastUpdated: nowStr } }
+    ], { onConflict: 'meta_key' });
+  if (error) throw error;
 }
 
-function resetClsUploadModalState() {
-  clsPendingParsedPayload = null;
-  const input = document.getElementById('clsExcelFileInput');
-  if (input) input.value = '';
+async function reindexClsSortOrder(sb) {
+  const [{ data: clsList, error: cErr }, { data: matList, error: mErr }] = await Promise.all([
+    sb.from('ws_imds_classification').select('id, class_id, sort_order'),
+    sb.from('ws_imds_bpr_matrix').select('id, class_id, sort_order')
+  ]);
+  if (cErr) throw cErr;
+  if (mErr) throw mErr;
 
-  const dz = document.getElementById('clsDropZone');
-  if (dz) dz.classList.remove('is-dragover', 'has-file');
+  const sortedCls = [...(clsList || [])].sort((a, b) => compareClsId(a.class_id, b.class_id));
+  const orderMap = {};
+  const clsUpdates = [];
 
-  const title = document.getElementById('clsDropZoneTitle');
-  if (title) {
-    title.innerHTML = clsUploadTarget === 'bpr_matrix'
-      ? 'Drag &amp; drop <code>BPR_Matrix.xlsx</code> here'
-      : 'Drag &amp; drop <code>REC001a.xlsx</code> here';
-  }
+  sortedCls.forEach((item, idx) => {
+    const nextOrder = idx + 1;
+    orderMap[clsTrim(item.class_id).toLowerCase()] = nextOrder;
+    if (item.sort_order !== nextOrder) {
+      clsUpdates.push(
+        sb.from('ws_imds_classification').update({ sort_order: nextOrder }).eq('id', item.id)
+      );
+    }
+  });
 
-  const sub = document.getElementById('clsDropZoneSub');
-  if (sub) sub.textContent = 'or click to browse file from your computer';
+  const matUpdates = [];
+  (matList || []).forEach(item => {
+    const nextOrder = orderMap[clsTrim(item.class_id).toLowerCase()];
+    if (nextOrder && item.sort_order !== nextOrder) {
+      matUpdates.push(
+        sb.from('ws_imds_bpr_matrix').update({ sort_order: nextOrder }).eq('id', item.id)
+      );
+    }
+  });
 
-  const summaryBox = document.getElementById('clsUploadSummaryBox');
-  if (summaryBox) { summaryBox.style.display = 'none'; summaryBox.innerHTML = ''; }
-
-  const statusBox = document.getElementById('clsUploadStatusBox');
-  if (statusBox) { statusBox.style.display = 'none'; statusBox.textContent = ''; }
-
-  const submitBtn = document.getElementById('btnClsUploadSubmit');
-  if (submitBtn) {
-    submitBtn.style.display = 'none';
-    submitBtn.disabled = false;
-    submitBtn.textContent = 'Upload to DB';
-  }
+  const results = await Promise.all([...clsUpdates, ...matUpdates]);
+  const failed = results.find(r => r && r.error);
+  if (failed) throw failed.error;
 }
 
-function setClsUploadStatus(type, msg) {
-  const box = document.getElementById('clsUploadStatusBox');
-  if (!box) return;
-  if (!msg) {
-    box.style.display = 'none';
-    box.textContent = '';
+async function saveClsRecord() {
+  if (clsIsSaving) return;
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+
+  const mode = document.getElementById('clsModalMode').value;
+  const origClassId = clsTrim(document.getElementById('clsModalOrigClassId').value);
+  const classId = clsTrim(document.getElementById('clsModalClassId').value);
+  const classification = clsTrim(document.getElementById('clsModalClassification').value);
+  const definition = clsTrim(document.getElementById('clsModalDefinition').value);
+  const example = clsTrim(document.getElementById('clsModalExample').value);
+  const currentStatus = clsTrim(document.getElementById('clsModalCurrentStatus').value) || 'Selectable';
+  const remarks = clsTrim(document.getElementById('clsModalRemarks').value);
+
+  if (!classId) {
+    setClsModalError('ID (Class ID) is required.');
     return;
   }
-  box.className = `ew-upload-status is-${type}`;
-  box.textContent = msg;
-  box.style.display = 'block';
-}
-
-function handleClsDragOver(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  if (clsIsUploading) return;
-  document.getElementById('clsDropZone')?.classList.add('is-dragover');
-}
-
-function handleClsDragLeave(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  document.getElementById('clsDropZone')?.classList.remove('is-dragover');
-}
-
-function handleClsDrop(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  document.getElementById('clsDropZone')?.classList.remove('is-dragover');
-  if (clsIsUploading) return;
-
-  const file = event.dataTransfer?.files?.[0];
-  if (file) processClsSelectedFile(file);
-}
-
-function handleClsExcelFileInput(event) {
-  const file = event?.target?.files?.[0];
-  if (file) processClsSelectedFile(file);
-}
-
-async function parseRec001aWorkbook(file) {
-  if (typeof window.ExcelJS === 'undefined') throw new Error('ExcelJS library is not loaded.');
-  const buffer = await file.arrayBuffer();
-  const workbook = new window.ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
-
-  const ws = workbook.worksheets.find(s => s.name.toLowerCase().trim() === 'rec001a') || workbook.worksheets[0];
-  if (!ws || ws.rowCount < 2) throw new Error('No valid REC001a worksheet found.');
-
-  // Header column mapping (supports 4-col ID/Classification/Current/Remarks or legacy 5-col with Group)
-  const hRow = ws.getRow(1);
-  const hTexts = [];
-  for (let c = 1; c <= Math.max(ws.columnCount, 5); c++) {
-    hTexts.push(extractClsCellText(hRow.getCell(c)).toLowerCase());
-  }
-
-  let idCol = hTexts.findIndex(h => h === 'id') + 1;
-  let clsCol = hTexts.findIndex(h => h.includes('classification')) + 1;
-  let curCol = hTexts.findIndex(h => h.includes('current')) + 1;
-  let remCol = hTexts.findIndex(h => h.includes('remark')) + 1;
-
-  if (!idCol) idCol = 1;
-  if (!clsCol) clsCol = 2;
-  if (!curCol) curCol = 3;
-  if (!remCol) remCol = 4;
-
-  const rows = [];
-  for (let r = 2; r <= ws.rowCount; r++) {
-    const rowObj = ws.getRow(r);
-    const cid = extractClsCellText(rowObj.getCell(idCol));
-    const cname = extractClsCellText(rowObj.getCell(clsCol));
-    if (!cid && !cname) continue;
-    const cur = extractClsCellText(rowObj.getCell(curCol));
-    const rem = extractClsCellText(rowObj.getCell(remCol));
-    rows.push([cid, cname, cur, rem]);
-  }
-
-  return {
-    target: 'classification',
-    sourceFileName: file.name,
-    rows
-  };
-}
-
-async function parseBprMatrixWorkbook(file) {
-  if (typeof window.ExcelJS === 'undefined') throw new Error('ExcelJS library is not loaded.');
-  const buffer = await file.arrayBuffer();
-  const workbook = new window.ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
-
-  const ws = workbook.worksheets.find(s => s.name.toLowerCase().trim() === 'bpr matrix') || workbook.worksheets[0];
-  if (!ws || ws.rowCount < 3 || ws.columnCount < 2) throw new Error('No valid BPR Matrix worksheet found.');
-
-  const row1 = ws.getRow(1);
-  const row2 = ws.getRow(2);
-  const ptRows = [];
-  const ptCols = [];
-
-  for (let c = 2; c <= ws.columnCount; c++) {
-    const code = extractClsCellText(row1.getCell(c));
-    if (code) {
-      const desc = extractClsCellText(row2.getCell(c));
-      ptCols.push({ c, code });
-      ptRows.push([code, desc]);
-    }
-  }
-
-  const matrixRows = [];
-  for (let r = 3; r <= ws.rowCount; r++) {
-    const rowObj = ws.getRow(r);
-    const rawLabel = extractClsCellText(rowObj.getCell(1));
-    if (!rawLabel) continue;
-    const m = rawLabel.match(/^([0-9][0-9a-z.]*)\b/i);
-    if (!m) continue;
-
-    const classId = m[1];
-    const ptMap = {};
-    ptCols.forEach(({ c, code }) => {
-      const val = extractClsCellText(rowObj.getCell(c));
-      if (val) ptMap[code] = val;
-    });
-
-    matrixRows.push([classId, ptMap]);
-  }
-
-  return {
-    target: 'bpr_matrix',
-    sourceFileName: file.name,
-    ptRows,
-    matrixRows
-  };
-}
-
-async function processClsSelectedFile(file) {
-  if (!file.name.toLowerCase().endsWith('.xlsx')) {
-    setClsUploadStatus('error', 'Invalid file format. Please select an .xlsx Excel file.');
+  if (!classification) {
+    setClsModalError('Classification is required.');
     return;
   }
 
-  clsPendingParsedPayload = null;
-  const submitBtn = document.getElementById('btnClsUploadSubmit');
-  const summaryBox = document.getElementById('clsUploadSummaryBox');
-  if (submitBtn) submitBtn.style.display = 'none';
-  if (summaryBox) summaryBox.style.display = 'none';
-
-  const dz = document.getElementById('clsDropZone');
-  const title = document.getElementById('clsDropZoneTitle');
-  const sub = document.getElementById('clsDropZoneSub');
-  if (dz) dz.classList.add('has-file');
-  if (title) title.textContent = file.name;
-  if (sub) sub.textContent = 'Drop another .xlsx file or click to replace';
-
-  setClsUploadStatus('info', 'Parsing Excel workbook...');
-
-  try {
-    if (clsUploadTarget === 'classification') {
-      const parsed = await parseRec001aWorkbook(file);
-      if (!parsed.rows.length) {
-        setClsUploadStatus('error', 'No valid classification rows found in this file.');
-        return;
-      }
-      clsPendingParsedPayload = parsed;
-      setClsUploadStatus('', '');
-
-      if (summaryBox) {
-        summaryBox.innerHTML = `
-          <table class="ew-upload-summary-table">
-            <thead>
-              <tr><th>Target Table</th><th>Classification Rows</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>ws_imds_classification (REC001a)</td><td>${parsed.rows.length.toLocaleString()}</td></tr>
-            </tbody>
-          </table>`;
-        summaryBox.style.display = 'block';
-      }
-    } else {
-      const parsed = await parseBprMatrixWorkbook(file);
-      if (!parsed.ptRows.length || !parsed.matrixRows.length) {
-        setClsUploadStatus('error', 'No valid BPR PT columns or matrix rows found in this file.');
-        return;
-      }
-      clsPendingParsedPayload = parsed;
-      setClsUploadStatus('', '');
-
-      if (summaryBox) {
-        summaryBox.innerHTML = `
-          <table class="ew-upload-summary-table">
-            <thead>
-              <tr><th>Target Tables</th><th>BPR PTs</th><th>Mapped IDs</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>ws_imds_bpr_pts &amp; ws_imds_bpr_matrix</td>
-                <td>${parsed.ptRows.length.toLocaleString()}</td>
-                <td>${parsed.matrixRows.length.toLocaleString()}</td>
-              </tr>
-            </tbody>
-          </table>`;
-        summaryBox.style.display = 'block';
-      }
-    }
-
-    if (submitBtn) {
-      submitBtn.textContent = 'Upload to DB';
-      submitBtn.disabled = false;
-      submitBtn.style.display = 'inline-flex';
-    }
-  } catch (err) {
-    console.error('processClsSelectedFile Error:', err);
-    setClsUploadStatus('error', `Failed to parse Excel file: ${err.message}`);
+  const isDuplicate = clsRows.some(r => {
+    const existingId = clsTrim(r[0]).toLowerCase();
+    if (mode === 'edit' && existingId === origClassId.toLowerCase()) return false;
+    return existingId === classId.toLowerCase();
+  });
+  if (isDuplicate) {
+    setClsModalError(`Class ID "${classId}" already exists.`);
+    return;
   }
-}
 
-async function submitClsParsedUpload() {
-  if (!clsPendingParsedPayload || clsIsUploading) return;
+  const ptMap = {};
+  document.querySelectorAll('#clsModalPtGrid input[data-pt-code]').forEach(inp => {
+    const code = clsTrim(inp.getAttribute('data-pt-code'));
+    const val = clsTrim(inp.value);
+    if (code && val) ptMap[code] = val;
+  });
 
-  clsIsUploading = true;
-  const submitBtn = document.getElementById('btnClsUploadSubmit');
-  const cancelBtn = document.getElementById('btnClsUploadCancel');
-  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
+  clsIsSaving = true;
+  const saveBtn = document.getElementById('btnClsModalSave');
+  const cancelBtn = document.getElementById('btnClsModalCancel');
+  const delBtn = document.getElementById('btnClsModalDelete');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
   if (cancelBtn) cancelBtn.disabled = true;
-
-  setClsUploadStatus('info', 'Writing parsed data to Supabase DB...');
+  if (delBtn) delBtn.disabled = true;
+  setClsModalError('');
 
   try {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
 
-    const parsed = clsPendingParsedPayload;
-    let rpcRes;
+    const clsPayload = {
+      class_id: classId,
+      classification,
+      definition: definition || null,
+      example: example || null,
+      current_status: currentStatus,
+      remarks
+    };
 
-    if (parsed.target === 'classification') {
-      const { data, error } = await sb.rpc('upload_imds_classification', {
-        p_source_file_name: parsed.sourceFileName,
-        p_rows: parsed.rows
-      });
-      if (error) throw error;
-      rpcRes = data;
+    if (mode === 'edit') {
+      const { error: updErr } = await sb
+        .from('ws_imds_classification')
+        .update(clsPayload)
+        .eq('class_id', origClassId);
+      if (updErr) throw updErr;
+
+      if (origClassId !== classId) {
+        const { error: delOldMatErr } = await sb
+          .from('ws_imds_bpr_matrix')
+          .delete()
+          .eq('class_id', origClassId);
+        if (delOldMatErr) throw delOldMatErr;
+      }
     } else {
-      const { data, error } = await sb.rpc('upload_imds_bpr_matrix', {
-        p_source_file_name: parsed.sourceFileName,
-        p_pt_rows: parsed.ptRows,
-        p_matrix_rows: parsed.matrixRows
-      });
-      if (error) throw error;
-      rpcRes = data;
+      const { error: insErr } = await sb
+        .from('ws_imds_classification')
+        .insert(clsPayload);
+      if (insErr) throw insErr;
     }
 
-    if (rpcRes?.status === 'success') {
-      await clearClsIndexedDB();
-      await fetchClassificationData(true);
+    if (Object.keys(ptMap).length > 0) {
+      const { data: existingMat, error: selMatErr } = await sb
+        .from('ws_imds_bpr_matrix')
+        .select('id')
+        .eq('class_id', classId)
+        .maybeSingle();
+      if (selMatErr) throw selMatErr;
 
-      clsPendingParsedPayload = null;
-      if (submitBtn) submitBtn.style.display = 'none';
-      setClsUploadStatus('success', `DB updated and logged to ws_imds_upload_logs (${rpcRes.lastUpdated} KST).`);
+      if (existingMat?.id) {
+        const { error: matUpdErr } = await sb
+          .from('ws_imds_bpr_matrix')
+          .update({ pt_map: ptMap })
+          .eq('id', existingMat.id);
+        if (matUpdErr) throw matUpdErr;
+      } else {
+        const { error: matInsErr } = await sb
+          .from('ws_imds_bpr_matrix')
+          .insert({ class_id: classId, pt_map: ptMap });
+        if (matInsErr) throw matInsErr;
+      }
     } else {
-      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
-      setClsUploadStatus('error', `Upload failed: ${rpcRes?.message || 'Unknown server error'}`);
+      const { error: matDelErr } = await sb
+        .from('ws_imds_bpr_matrix')
+        .delete()
+        .eq('class_id', classId);
+      if (matDelErr) throw matDelErr;
     }
+
+    await reindexClsSortOrder(sb);
+    await syncClsMetaTimestamps(sb);
+    await clearClsIndexedDB();
+    await fetchClassificationData(true);
+
+    clsIsSaving = false;
+    closeClsEditModal();
   } catch (err) {
-    console.error('submitClsParsedUpload Error:', err);
-    if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Retry Upload'; }
-    setClsUploadStatus('error', `Upload error: ${err.message}`);
+    console.error('saveClsRecord Error:', err);
+    setClsModalError(`Save failed: ${err.message}`);
   } finally {
-    clsIsUploading = false;
+    clsIsSaving = false;
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '💾 Save'; }
     if (cancelBtn) cancelBtn.disabled = false;
+    if (delBtn) delBtn.disabled = false;
+  }
+}
+
+async function deleteClsRecord() {
+  if (clsIsSaving) return;
+  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+
+  const origClassId = clsTrim(document.getElementById('clsModalOrigClassId').value);
+  if (!origClassId) return;
+
+  if (!window.confirm(`Delete Classification "${origClassId}" and its BPR Matrix mapping?`)) return;
+
+  clsIsSaving = true;
+  const saveBtn = document.getElementById('btnClsModalSave');
+  const cancelBtn = document.getElementById('btnClsModalCancel');
+  const delBtn = document.getElementById('btnClsModalDelete');
+  if (saveBtn) saveBtn.disabled = true;
+  if (cancelBtn) cancelBtn.disabled = true;
+  if (delBtn) { delBtn.disabled = true; delBtn.textContent = 'Deleting...'; }
+  setClsModalError('');
+
+  try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
+    const { error: matErr } = await sb
+      .from('ws_imds_bpr_matrix')
+      .delete()
+      .eq('class_id', origClassId);
+    if (matErr) throw matErr;
+
+    const { error: clsErr } = await sb
+      .from('ws_imds_classification')
+      .delete()
+      .eq('class_id', origClassId);
+    if (clsErr) throw clsErr;
+
+    await reindexClsSortOrder(sb);
+    await syncClsMetaTimestamps(sb);
+    await clearClsIndexedDB();
+    await fetchClassificationData(true);
+
+    clsIsSaving = false;
+    closeClsEditModal();
+  } catch (err) {
+    console.error('deleteClsRecord Error:', err);
+    setClsModalError(`Delete failed: ${err.message}`);
+  } finally {
+    clsIsSaving = false;
+    if (saveBtn) saveBtn.disabled = false;
+    if (cancelBtn) cancelBtn.disabled = false;
+    if (delBtn) { delBtn.textContent = '🗑️ Delete'; }
   }
 }
 
 // =========================================================================
-// 7. GLOBAL WINDOW EXPORTS
+// 8. GLOBAL WINDOW EXPORTS
 // =========================================================================
 window.initImdsClassificationModule = initImdsClassificationModule;
+window.updateClsAdminUI = updateClsAdminUI;
 window.fetchClassificationData = fetchClassificationData;
 window.clearClsIndexedDB = clearClsIndexedDB;
 window.toggleClsDropdown = toggleClsDropdown;
@@ -929,11 +1080,8 @@ window.onClsTextFilter = onClsTextFilter;
 window.resetClsFilters = resetClsFilters;
 window.openClsPtGuideModal = openClsPtGuideModal;
 window.closeClsPtGuideModal = closeClsPtGuideModal;
-window.openClsUploadModal = openClsUploadModal;
-window.closeClsUploadModal = closeClsUploadModal;
-window.selectClsUploadTarget = selectClsUploadTarget;
-window.handleClsDragOver = handleClsDragOver;
-window.handleClsDragLeave = handleClsDragLeave;
-window.handleClsDrop = handleClsDrop;
-window.handleClsExcelFileInput = handleClsExcelFileInput;
-window.submitClsParsedUpload = submitClsParsedUpload;
+window.downloadClassificationExcel = downloadClassificationExcel;
+window.openClsEditModal = openClsEditModal;
+window.closeClsEditModal = closeClsEditModal;
+window.saveClsRecord = saveClsRecord;
+window.deleteClsRecord = deleteClsRecord;

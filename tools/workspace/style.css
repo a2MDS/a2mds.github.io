@@ -2095,16 +2095,79 @@ table.ew-fulltext-table tbody tr.ew-row-revised td {
 /* =========================================================================
    25. IMDS CLASSIFICATION & BPR MATRIX TABLE STYLES
    ========================================================================= */
-#clsDataTable .col-cls-id      { width: 6.0% !important; }
-#clsDataTable .col-cls-name    { width: 35.0% !important; }
-#clsDataTable .col-cls-current { width: 11.0% !important; }
-#clsDataTable .col-cls-pt      { width: 6.0% !important; }
+#clsDataTable .col-cls-id      { width: 4.5% !important; }
+#clsDataTable .col-cls-name    { width: 16% !important; }
+#clsDataTable .col-cls-def     { width: auto !important; }
+#clsDataTable .col-cls-ex      { width: 15% !important; }
+#clsDataTable .col-cls-current { width: 7.5% !important; }
+#clsDataTable .col-cls-pt      { width: 4.0% !important; }
 
 .cls-remarks-inline {
-  margin-top: 3px;
+  margin-top: 4px;
   font-size: 0.72rem;
   line-height: 1.38;
   color: var(--text-muted);
+}
+
+.cls-edit-inline-wrap {
+  margin-top: 5px;
+}
+
+.btn-cls-inline-edit {
+  padding: 2px 7px;
+  font-size: 0.70rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-body);
+  background: var(--bg-slate);
+  border: 1px solid var(--border-darker);
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.btn-cls-inline-edit:hover {
+  background: var(--primary-green-subtle);
+  border-color: var(--primary-green);
+  color: var(--primary-green-hover);
+}
+
+.cls-modal-pt-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--bg-slate);
+  border: 1px solid var(--border-gray);
+  border-radius: 6px;
+  padding: 10px;
+}
+
+.cls-modal-pt-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cls-modal-pt-item label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cls-modal-pt-item input {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border-darker);
+  border-radius: 4px;
+  background: #fff;
+  text-align: center;
+  font-family: inherit;
 }
 
 table.cls-pt-guide-table td.cls-pt-guide-code {
