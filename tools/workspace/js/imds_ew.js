@@ -5,8 +5,7 @@
    - Option B Storage: Clean text + Rev. Status ('New' | 'Updated' | 'Deprecated')
    - Full-text table cells (no ellipsis) & Default 50 rows/page pagination
    ========================================================================= */
-
-const EW_DB_NAME = 'a2MDS_ImdsEw_DB';
+const ewIdb = createIdbStore('a2MDS_ImdsEw_DB', 1, 'ew_data');
 
 const EW_GENERAL_HEADERS = [
   'Section', 'Category', 'Type', 'Message', 'Meaning', 'Fix',
@@ -47,7 +46,7 @@ const EW_GENERAL_SOURCE_SHEETS = [
   'Ingredients', 'Supplier Data', 'Recipient Data', 'Source of Material', 'PCF'
 ];
 
-// Module States
+// Module States (ewCurrentPage kept global for inline onclick)
 let ewInitialized = false;
 let ewActiveInnerTab = 'general';
 let ewLastUpdated = '';
@@ -59,7 +58,6 @@ let ewSc90SubstRows = [];
 let ewSc90ClassifRows = [];
 let ewChangesRows = [];
 
-// General Filter & Pagination States (ewCurrentPage kept global for inline onclick)
 let ewGeneralTextFilters = Array(10).fill('');
 let ewGeneralMultiFilters = {};
 let ewGeneralFilteredIndices = [];
@@ -67,73 +65,27 @@ let ewCurrentPage = 1;
 let ewPageSize = 50;
 let ewFilterDebounceTimer = null;
 
-// SC90 Filter States
 let ewSc90SubstTextFilters = Array(7).fill('');
 let ewSc90SubstRevFilter = new Set();
 let ewSc90ClassifTextFilters = Array(5).fill('');
 let ewSc90ClassifRevFilter = new Set();
 
-// Helpers
-const ewTrim = v => (v === undefined || v === null ? '' : String(v).trim());
+let ewPendingParsedPayload = null;
+let ewIsUploading = false;
+
+// =========================================================================
+// 1. HELPERS & INITIALIZATION
+// =========================================================================
 const ewNormHeader = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const clearEwIndexedDB = () => ewIdb.clear();
 
-// =========================================================================
-// 1. INDEXEDDB CACHE OPERATIONS
-// =========================================================================
-const openEwDB = () => new Promise(res => {
-  try {
-    const req = indexedDB.open(EW_DB_NAME, 1);
-    req.onupgradeneeded = e => {
-      const db = e.target.result;
-      if (db.objectStoreNames.contains('ew_data')) db.deleteObjectStore('ew_data');
-      db.createObjectStore('ew_data', { keyPath: 'id' });
-    };
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => res(null);
-  } catch (e) { res(null); }
-});
-
-async function saveEwToDB(payload) {
-  try {
-    const db = await openEwDB();
-    if (!db) return;
-    const tx = db.transaction('ew_data', 'readwrite');
-    tx.objectStore('ew_data').clear();
-    tx.objectStore('ew_data').put({ id: 'all_data', ...payload });
-  } catch (e) {}
-}
-
-async function loadEwFromDB() {
-  try {
-    const db = await openEwDB();
-    if (!db) return null;
-    return new Promise(res => {
-      const req = db.transaction('ew_data', 'readonly').objectStore('ew_data').get('all_data');
-      req.onsuccess = () => res(req.result || null);
-      req.onerror = () => res(null);
-    });
-  } catch (e) { return null; }
-}
-
-async function clearEwIndexedDB() {
-  try {
-    const db = await openEwDB();
-    if (db) db.transaction('ew_data', 'readwrite').objectStore('ew_data').clear();
-  } catch (e) {}
-}
-
-// =========================================================================
-// 2. INITIALIZATION & SYNC
-// =========================================================================
 function updateEwAdminUI() {
   const btn = document.getElementById('btnEwAdminUpload');
-  if (!btn) return;
-  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
-  btn.style.display = isAdmin ? 'inline-flex' : 'none';
+  if (btn) btn.style.display = (typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) ? 'inline-flex' : 'none';
 }
 
 function isEwChangesDateHeader(text) {
-  const s = ewTrim(text);
+  const s = trimVal(text);
   if (!s || s.endsWith('.')) return false;
   return /^(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?,\s+\d{4}(?:\s*\([^)]+\))?$/i.test(s);
 }
@@ -143,57 +95,47 @@ function buildEwChangesBlocks() {
   let current = null;
 
   ewChangesRows.forEach(r => {
-    const text = ewTrim(r[0]);
+    const text = trimVal(r[0]);
     if (!text) return;
-    const rev = ewTrim(r[1]).toLowerCase();
+    const rev = trimVal(r[1]).toLowerCase();
     const isRevised = rev === 'new' || rev === 'updated';
 
     if (isEwChangesDateHeader(text)) {
       current = { header: text, isRevised, lines: [] };
       blocks.push(current);
     } else {
-      if (!current) {
-        current = { header: '', isRevised: false, lines: [] };
-        blocks.push(current);
-      }
+      if (!current) { current = { header: '', isRevised: false, lines: [] }; blocks.push(current); }
       current.lines.push({ text, isRevised });
     }
   });
-
   return blocks.reverse();
 }
 
 function updateEwMetaBadge() {
   const badge = document.getElementById('ewLastModifiedBadge');
   if (!badge) return;
-
-  const blocks = buildEwChangesBlocks();
-  const latestBlock = blocks.find(b => b.header);
+  const latestBlock = buildEwChangesBlocks().find(b => b.header);
   if (latestBlock) {
     badge.textContent = `Latest: ${latestBlock.header}`;
     badge.title = ewLastUpdated ? `Synced: ${ewLastUpdated} KST` : '';
-    return;
+  } else {
+    badge.textContent = ewLastUpdated ? `Synced: ${ewLastUpdated} KST` : 'No DB uploaded yet';
+    badge.title = '';
   }
-
-  badge.textContent = ewLastUpdated ? `Synced: ${ewLastUpdated} KST` : 'No DB uploaded yet';
-  badge.title = '';
 }
 
 async function initImdsEwModule() {
   updateEwAdminUI();
-
   if (!ewInitialized) {
     ewInitialized = true;
     buildEwGeneralTableShell();
     buildEwSc90TableShells();
 
-    const cached = await loadEwFromDB();
+    const cached = await ewIdb.load();
     if (cached && (cached.generalRows?.length || cached.sc90SubstRows?.length)) {
       applyEwPayloadToState(cached);
     }
     await fetchEwData(false);
-  } else {
-    updateEwAdminUI();
   }
 }
 
@@ -210,16 +152,6 @@ function applyEwPayloadToState(payload) {
   filterEwGeneralRows();
   renderEwSc90SubstTable();
   renderEwSc90ClassifTable();
-  updateEwTabCounts();
-}
-
-function updateEwTabCounts() {
-  const genBadge = document.getElementById('ewGeneralCountBadge');
-  if (genBadge) genBadge.textContent = `${ewGeneralFilteredIndices.length.toLocaleString()} / ${ewGeneralRows.length.toLocaleString()}`;
-  const substBadge = document.getElementById('ewSc90SubstCountBadge');
-  if (substBadge && !substBadge.textContent.includes('/')) substBadge.textContent = ewSc90SubstRows.length.toLocaleString();
-  const classifBadge = document.getElementById('ewSc90ClassifCountBadge');
-  if (classifBadge && !classifBadge.textContent.includes('/')) classifBadge.textContent = ewSc90ClassifRows.length.toLocaleString();
 }
 
 async function fetchEwData(forceReload = false) {
@@ -235,8 +167,8 @@ async function fetchEwData(forceReload = false) {
     if (metaErr) throw metaErr;
 
     const metaVal = metaRow?.meta_value || {};
-    const serverLastUpdated = ewTrim(metaVal.lastUpdated);
-    const serverSourceFile = ewTrim(metaVal.sourceFileName);
+    const serverLastUpdated = trimVal(metaVal.lastUpdated);
+    const serverSourceFile = trimVal(metaVal.sourceFileName);
     const serverSc90Intro = Array.isArray(metaVal.sc90Intro) ? metaVal.sc90Intro : [];
 
     if (!forceReload && ewLastUpdated && serverLastUpdated && ewLastUpdated === serverLastUpdated && (ewGeneralRows.length > 0 || ewSc90SubstRows.length > 0)) {
@@ -269,52 +201,26 @@ async function fetchEwData(forceReload = false) {
     if (claRes.error) throw claRes.error;
     if (chgRes.error) throw chgRes.error;
 
-    const generalRows = (genRes.data || []).map(r => [
-      ewTrim(r.section),
-      ewTrim(r.category),
-      ewTrim(r.type),
-      ewTrim(r.message),
-      ewTrim(r.meaning),
-      ewTrim(r.fix),
-      ewTrim(r.within_references),
-      ewTrim(r.company),
-      ewTrim(r.oem_modified),
-      ewTrim(r.rev_status)
-    ]);
-
-    const sc90SubstRows = (subRes.data || []).map(r => [
-      ewTrim(r.classification_number),
-      ewTrim(r.classification_name),
-      ewTrim(r.must_contain),
-      ewTrim(r.must_contain_cas),
-      ewTrim(r.must_not_contain),
-      ewTrim(r.must_not_contain_cas),
-      ewTrim(r.rev_status)
-    ]);
-
-    const sc90ClassifRows = (claRes.data || []).map(r => [
-      ewTrim(r.substance_content),
-      ewTrim(r.cas_or_group),
-      ewTrim(r.concentration),
-      ewTrim(r.possible_classifications),
-      ewTrim(r.rev_status)
-    ]);
-
-    const changesRows = (chgRes.data || []).map(r => [
-      ewTrim(r.log_text),
-      ewTrim(r.rev_status)
-    ]);
-
     const payload = {
       lastUpdated: serverLastUpdated,
       sourceFileName: serverSourceFile,
       sc90Intro: serverSc90Intro,
-      generalRows,
-      sc90SubstRows,
-      sc90ClassifRows,
-      changesRows
+      generalRows: (genRes.data || []).map(r => [
+        trimVal(r.section), trimVal(r.category), trimVal(r.type), trimVal(r.message), trimVal(r.meaning),
+        trimVal(r.fix), trimVal(r.within_references), trimVal(r.company), trimVal(r.oem_modified), trimVal(r.rev_status)
+      ]),
+      sc90SubstRows: (subRes.data || []).map(r => [
+        trimVal(r.classification_number), trimVal(r.classification_name), trimVal(r.must_contain),
+        trimVal(r.must_contain_cas), trimVal(r.must_not_contain), trimVal(r.must_not_contain_cas), trimVal(r.rev_status)
+      ]),
+      sc90ClassifRows: (claRes.data || []).map(r => [
+        trimVal(r.substance_content), trimVal(r.cas_or_group), trimVal(r.concentration),
+        trimVal(r.possible_classifications), trimVal(r.rev_status)
+      ]),
+      changesRows: (chgRes.data || []).map(r => [trimVal(r.log_text), trimVal(r.rev_status)])
     };
-    await saveEwToDB(payload);
+
+    await ewIdb.save(payload);
     applyEwPayloadToState(payload);
   } catch (err) {
     console.error('fetchEwData Error:', err);
@@ -322,7 +228,7 @@ async function fetchEwData(forceReload = false) {
 }
 
 // =========================================================================
-// 3. INNER TAB SWITCHER & SC90 INTRO ACCORDION
+// 2. INNER TAB SWITCHER & SC90 GUIDE MODAL
 // =========================================================================
 function switchEwInnerTab(tab, btnElem) {
   ewActiveInnerTab = tab;
@@ -335,46 +241,33 @@ function switchEwInnerTab(tab, btnElem) {
     sc90_cla: { btn: 'btnEwTabSc90Cla', pane: 'ewInnerPaneSc90Cla' }
   };
   const target = tabMap[tab] || tabMap.general;
-
-  if (btnElem) {
-    btnElem.classList.add('active');
-  } else {
-    document.getElementById(target.btn)?.classList.add('active');
-  }
+  (btnElem || document.getElementById(target.btn))?.classList.add('active');
   document.getElementById(target.pane)?.classList.add('active');
 }
 
 function openEwSc90GuideModal() {
-  const modal = document.getElementById('ewSc90GuideModal');
   const body = document.getElementById('ewSc90GuideModalBody');
   if (body) {
     const lines = ewSc90IntroLines
-      .map(l => ewTrim(l))
+      .map(trimVal)
       .filter((l, idx) => l && !(idx === 0 && /^material substance check\s*\(sc90\)$/i.test(l)));
 
-    if (!lines.length) {
-      body.innerHTML = '<div class="empty-state-row text-sm">No SC90 guide text available.</div>';
-    } else {
-      body.innerHTML = lines.map((line, i) => {
-        const isNumbered = /^\d+\.\s/.test(line);
-        const nextIsNumbered = i + 1 < lines.length && /^\d+\.\s/.test(lines[i + 1]);
-        const isListIntro = line.endsWith(':') && nextIsNumbered;
-        const marginBottom = (isListIntro || (isNumbered && nextIsNumbered)) ? '4px' : '12px';
-        const paddingLeft = isNumbered ? '14px' : '0';
-        return `<p style="margin: 0 0 ${marginBottom} 0; padding-left: ${paddingLeft};">${window.escapeHtml(line)}</p>`;
-      }).join('');
-    }
+    body.innerHTML = lines.length
+      ? lines.map((line, i) => {
+          const isNum = /^\d+\.\s/.test(line);
+          const nextIsNum = i + 1 < lines.length && /^\d+\.\s/.test(lines[i + 1]);
+          const mb = ((line.endsWith(':') && nextIsNum) || (isNum && nextIsNum)) ? '4px' : '12px';
+          return `<p style="margin:0 0 ${mb} 0; padding-left:${isNum ? '14px' : '0'};">${escapeHtml(line)}</p>`;
+        }).join('')
+      : '<div class="empty-state-row text-sm">No SC90 guide text available.</div>';
   }
-  if (modal) modal.style.display = 'flex';
+  document.getElementById('ewSc90GuideModal')?.style.setProperty('display', 'flex');
 }
 
-function closeEwSc90GuideModal() {
-  const modal = document.getElementById('ewSc90GuideModal');
-  if (modal) modal.style.display = 'none';
-}
+const closeEwSc90GuideModal = () => document.getElementById('ewSc90GuideModal')?.style.setProperty('display', 'none');
 
 // =========================================================================
-// 4. GENERAL TABLE SHELL, DYNAMIC MULTISELECT & PAGINATION (50/PAGE)
+// 3. GENERAL TABLE SHELL, DYNAMIC MULTISELECT & PAGINATION
 // =========================================================================
 function buildEwGeneralTableShell() {
   const table = document.getElementById('ewGeneralTable');
@@ -394,7 +287,7 @@ function buildEwGeneralTableShell() {
     const title = EW_GENERAL_DISPLAY_TITLES[dataIdx];
     const cls = EW_GENERAL_COL_CLASSES[dataIdx] || '';
     colgroup.innerHTML += `<col class="${cls}">`;
-    headRow.innerHTML += `<th class="data-table-th ${cls}" title="${window.escapeHtmlAttr(EW_GENERAL_HEADERS[dataIdx])}">${window.escapeHtml(title)}</th>`;
+    headRow.innerHTML += `<th class="data-table-th ${cls}" title="${escapeHtmlAttr(EW_GENERAL_HEADERS[dataIdx])}">${escapeHtml(title)}</th>`;
 
     if (EW_GENERAL_MULTI_COLS.has(dataIdx)) {
       ewGeneralMultiFilters[dataIdx] = new Set();
@@ -403,7 +296,7 @@ function buildEwGeneralTableShell() {
           <div class="multiselect-container">
             <button type="button" class="multiselect-btn" id="ewGenMsBtn_${dataIdx}" onclick="toggleEwGenDropdown(${dataIdx})">
               <span class="multiselect-btn-text" id="ewGenMsText_${dataIdx}">All</span>
-              <span style="font-size:0.6rem; color:#64748b;">▼</span>
+              <span class="text-xs text-muted">▼</span>
             </button>
             <div class="multiselect-dropdown" id="ewGenMsDropdown_${dataIdx}"></div>
           </div>
@@ -422,109 +315,57 @@ function buildEwGeneralTableShell() {
 function getEwGeneralAvailableRows(excludeIdx = -1) {
   return ewGeneralRows.filter(row => {
     for (let i = 0; i < ewGeneralTextFilters.length; i++) {
-      if (ewGeneralTextFilters[i] && !ewTrim(row[i]).toLowerCase().includes(ewGeneralTextFilters[i])) return false;
+      if (ewGeneralTextFilters[i] && !trimVal(row[i]).toLowerCase().includes(ewGeneralTextFilters[i])) return false;
     }
     for (const [idxStr, selectedSet] of Object.entries(ewGeneralMultiFilters)) {
       const colIdx = parseInt(idxStr, 10);
       if (colIdx === excludeIdx || !selectedSet.size) continue;
-      const val = ewTrim(row[colIdx]);
-      if (!val) {
-        if (!selectedSet.has('(blank)')) return false;
-      } else if (!selectedSet.has(val)) {
-        return false;
-      }
+      const val = trimVal(row[colIdx]);
+      if (!val ? !selectedSet.has('(blank)') : !selectedSet.has(val)) return false;
     }
     return true;
   });
 }
 
-function populateEwGenDropdown(colIdx) {
-  const dd = document.getElementById(`ewGenMsDropdown_${colIdx}`);
-  if (!dd) return;
-
-  const available = getEwGeneralAvailableRows(colIdx);
-  const uniqueSet = new Set();
-  let hasEmpty = false;
-
-  available.forEach(row => {
-    const val = ewTrim(row[colIdx]);
-    if (!val) hasEmpty = true;
-    else uniqueSet.add(val);
-  });
-
-  const unique = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  if (hasEmpty) unique.unshift('(blank)');
-
-  const currentSet = ewGeneralMultiFilters[colIdx] || new Set();
-  for (const v of currentSet) {
-    if (v === '(blank)' && !hasEmpty) currentSet.delete(v);
-    else if (v !== '(blank)' && !uniqueSet.has(v)) currentSet.delete(v);
-  }
-
-  const txt = document.getElementById(`ewGenMsText_${colIdx}`);
-  if (txt) txt.textContent = !currentSet.size ? 'All' : `${currentSet.size} selected`;
-
-  dd.innerHTML = `
-    <label class="multiselect-item">
-      <input type="checkbox" id="ewGenChkAll_${colIdx}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllEwGenDropdown(${colIdx}, this)">
-      <span>(Select All)</span>
-    </label>
-    <hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
-    unique.map(val => {
-      const displayLabel = val === '(blank)'
-        ? '<span class="text-muted font-medium">(blank)</span>'
-        : window.escapeHtml(val);
-      const safeAttr = window.escapeHtmlAttr(val);
-      return `
-        <label class="multiselect-item">
-          <input type="checkbox" value="${safeAttr}" ${currentSet.has(val) ? 'checked' : ''} data-col="${colIdx}" data-val="${safeAttr}" onchange="onEwGenDropdownItemToggle(this)">
-          <span>${displayLabel}</span>
-        </label>`;
-    }).join('');
-}
-
 function toggleEwGenDropdown(colIdx) {
-  const dd = document.getElementById(`ewGenMsDropdown_${colIdx}`);
-  const btn = document.getElementById(`ewGenMsBtn_${colIdx}`);
-  if (!dd || !btn) return;
+  WsDropdown.toggle(`ewGenMsDropdown_${colIdx}`, `ewGenMsBtn_${colIdx}`, dd => {
+    if (!ewGeneralMultiFilters[colIdx]) ewGeneralMultiFilters[colIdx] = new Set();
+    const currentSet = ewGeneralMultiFilters[colIdx];
+    const uniqueSet = new Set();
+    let hasBlank = false;
 
-  const isShowing = dd.classList.contains('show');
-  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+    getEwGeneralAvailableRows(colIdx).forEach(row => {
+      const val = trimVal(row[colIdx]);
+      if (!val) hasBlank = true;
+      else uniqueSet.add(val);
+    });
 
-  if (!isShowing) {
-    populateEwGenDropdown(colIdx);
-    const r = btn.getBoundingClientRect();
-    dd.style.top = `${r.bottom + 4}px`;
-    dd.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - 240))}px`;
-    dd.classList.add('show');
-  }
-}
+    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    if (hasBlank) values.unshift('(blank)');
 
-function selectAllEwGenDropdown(colIdx, chk) {
-  ewGeneralMultiFilters[colIdx].clear();
-  document.querySelectorAll(`#ewGenMsDropdown_${colIdx} input[type="checkbox"]`).forEach(c => {
-    if (c !== chk) c.checked = false;
+    const validSet = new Set(values);
+    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+    WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet);
+
+    WsDropdown.render(dd, {
+      values,
+      selectedSet: currentSet,
+      chkAllId: `ewGenChkAll_${colIdx}`,
+      onSelectAll: chk => {
+        currentSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet, `ewGenChkAll_${colIdx}`);
+        ewCurrentPage = 1;
+        filterEwGeneralRows();
+      },
+      onToggle: (val, checked) => {
+        checked ? currentSet.add(val) : currentSet.delete(val);
+        WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet, `ewGenChkAll_${colIdx}`);
+        ewCurrentPage = 1;
+        filterEwGeneralRows();
+      }
+    });
   });
-  const txt = document.getElementById(`ewGenMsText_${colIdx}`);
-  if (txt) txt.textContent = 'All';
-  ewCurrentPage = 1;
-  filterEwGeneralRows();
-}
-
-function onEwGenDropdownItemToggle(chk) {
-  const colIdx = parseInt(chk.getAttribute('data-col'), 10);
-  const val = chk.getAttribute('data-val');
-  if (!ewGeneralMultiFilters[colIdx]) ewGeneralMultiFilters[colIdx] = new Set();
-  chk.checked ? ewGeneralMultiFilters[colIdx].add(val) : ewGeneralMultiFilters[colIdx].delete(val);
-
-  const cnt = ewGeneralMultiFilters[colIdx].size;
-  const chkAll = document.getElementById(`ewGenChkAll_${colIdx}`);
-  if (chkAll) chkAll.checked = !cnt;
-  const txt = document.getElementById(`ewGenMsText_${colIdx}`);
-  if (txt) txt.textContent = !cnt ? 'All' : `${cnt} selected`;
-
-  ewCurrentPage = 1;
-  filterEwGeneralRows();
 }
 
 function onEwGeneralTextFilter(colIdx, val) {
@@ -538,16 +379,12 @@ function filterEwGeneralRows() {
   ewGeneralFilteredIndices = [];
   ewGeneralRows.forEach((row, idx) => {
     for (let i = 0; i < ewGeneralTextFilters.length; i++) {
-      if (ewGeneralTextFilters[i] && !ewTrim(row[i]).toLowerCase().includes(ewGeneralTextFilters[i])) return;
+      if (ewGeneralTextFilters[i] && !trimVal(row[i]).toLowerCase().includes(ewGeneralTextFilters[i])) return;
     }
     for (const [idxStr, selectedSet] of Object.entries(ewGeneralMultiFilters)) {
       if (!selectedSet.size) continue;
-      const val = ewTrim(row[parseInt(idxStr, 10)]);
-      if (!val) {
-        if (!selectedSet.has('(blank)')) return;
-      } else if (!selectedSet.has(val)) {
-        return;
-      }
+      const val = trimVal(row[parseInt(idxStr, 10)]);
+      if (!val ? !selectedSet.has('(blank)') : !selectedSet.has(val)) return;
     }
     ewGeneralFilteredIndices.push(idx);
   });
@@ -555,7 +392,7 @@ function filterEwGeneralRows() {
 }
 
 function getEwRowStatusClass(revStatus) {
-  const r = ewTrim(revStatus).toLowerCase();
+  const r = trimVal(revStatus).toLowerCase();
   if (r === 'deprecated') return 'ew-row-deprecated';
   if (r === 'new' || r === 'updated') return 'ew-row-revised';
   return '';
@@ -568,26 +405,22 @@ function renderEwGeneralPage() {
   const total = ewGeneralFilteredIndices.length;
   const totalPages = Math.ceil(total / ewPageSize) || 1;
   ewCurrentPage = Math.max(1, Math.min(ewCurrentPage, totalPages));
-
   const start = (ewCurrentPage - 1) * ewPageSize;
   const end = Math.min(start + ewPageSize, total);
 
   if (!ewGeneralRows.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No Errors &amp; Warnings data found. (Admin can upload the official .xlsx file via Update DB)</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No Errors &amp; Warnings data found. (Admin can upload the official .xlsx file via Update)</td></tr>';
   } else if (!total) {
     tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No matching records found.</td></tr>';
   } else {
+    const centerCols = new Set([0, 1, 2, 6, 7, 8, 9]);
     let html = '';
     for (let i = start; i < end; i++) {
       const row = ewGeneralRows[ewGeneralFilteredIndices[i]];
-      const revStatus = ewTrim(row[9]);
-      const rowCls = getEwRowStatusClass(revStatus);
-
-      html += `<tr class="${rowCls}">` + EW_GENERAL_DISPLAY_ORDER.map(dataIdx => {
+      html += `<tr class="${getEwRowStatusClass(row[9])}">` + EW_GENERAL_DISPLAY_ORDER.map(dataIdx => {
         const cls = EW_GENERAL_COL_CLASSES[dataIdx] || '';
-        const val = ewTrim(row[dataIdx]);
-        const alignCls = (dataIdx === 0 || dataIdx === 1 || dataIdx === 2 || dataIdx === 6 || dataIdx === 7 || dataIdx === 8 || dataIdx === 9) ? 'text-center' : 'text-left';
-        return `<td class="data-cell ${alignCls} ${cls}">${window.escapeHtml(val)}</td>`;
+        const alignCls = centerCols.has(dataIdx) ? 'text-center' : 'text-left';
+        return `<td class="data-cell ${alignCls} ${cls}">${escapeHtml(trimVal(row[dataIdx]))}</td>`;
       }).join('') + '</tr>';
     }
     tbody.innerHTML = html;
@@ -595,39 +428,18 @@ function renderEwGeneralPage() {
 
   const genBadge = document.getElementById('ewGeneralCountBadge');
   if (genBadge) genBadge.textContent = `${total.toLocaleString()} / ${ewGeneralRows.length.toLocaleString()}`;
-
-  const pageInfo = document.getElementById('ewPageInfoDisplay');
-  if (pageInfo) pageInfo.textContent = `Page ${ewCurrentPage} of ${totalPages}`;
-
-  const prev = document.getElementById('btnEwPrevPage');
-  const next = document.getElementById('btnEwNextPage');
-  if (prev) prev.disabled = ewCurrentPage <= 1;
-  if (next) next.disabled = ewCurrentPage >= totalPages;
+  syncPaginationUI({ infoId: 'ewPageInfoDisplay', prevId: 'btnEwPrevPage', nextId: 'btnEwNextPage', page: ewCurrentPage, totalPages });
 }
 
-function goToEwPage(p) {
-  ewCurrentPage = p;
-  renderEwGeneralPage();
-}
-
-function changeEwPageSize(s) {
-  ewPageSize = parseInt(s, 10) || 50;
-  ewCurrentPage = 1;
-  renderEwGeneralPage();
-}
+const goToEwPage = p => { ewCurrentPage = p; renderEwGeneralPage(); };
+const changeEwPageSize = s => { ewPageSize = parseInt(s, 10) || 50; ewCurrentPage = 1; renderEwGeneralPage(); };
 
 // =========================================================================
-// 5. SC90 TABLES (SC90_SUBST & SC90_CLASSIF)
+// 4. SC90 TABLES (SC90_SUB & SC90_CLA)
 // =========================================================================
 function buildEwSc90TableShells() {
-  buildSingleSc90Shell(
-    'ewSc90SubstTable', 'ewSc90SubstHeadRow', 'ewSc90SubstFilterRow',
-    EW_SC90_SUBST_HEADERS, EW_SC90_SUBST_COL_CLASSES, 'subst'
-  );
-  buildSingleSc90Shell(
-    'ewSc90ClassifTable', 'ewSc90ClassifHeadRow', 'ewSc90ClassifFilterRow',
-    EW_SC90_CLASSIF_HEADERS, EW_SC90_CLASSIF_COL_CLASSES, 'classif'
-  );
+  buildSingleSc90Shell('ewSc90SubstTable', 'ewSc90SubstHeadRow', 'ewSc90SubstFilterRow', EW_SC90_SUBST_HEADERS, EW_SC90_SUBST_COL_CLASSES, 'subst');
+  buildSingleSc90Shell('ewSc90ClassifTable', 'ewSc90ClassifHeadRow', 'ewSc90ClassifFilterRow', EW_SC90_CLASSIF_HEADERS, EW_SC90_CLASSIF_COL_CLASSES, 'classif');
 }
 
 function buildSingleSc90Shell(tableId, headId, filterId, headers, colClasses, kind) {
@@ -644,11 +456,9 @@ function buildSingleSc90Shell(tableId, headId, filterId, headers, colClasses, ki
   const revColIdx = headers.length - 1;
   headers.forEach((h, idx) => {
     const cls = colClasses[idx] || '';
-    let displayLabel = h;
-    if (idx === revColIdx) displayLabel = 'Rev.';
-    else if (kind === 'subst' && idx === 0) displayLabel = 'Class. No.';
+    const displayLabel = idx === revColIdx ? 'Rev.' : (kind === 'subst' && idx === 0 ? 'Class. No.' : h);
     colgroup.innerHTML += `<col class="${cls}">`;
-    headRow.innerHTML += `<th class="data-table-th ${cls}" title="${window.escapeHtmlAttr(h)}">${window.escapeHtml(displayLabel)}</th>`;
+    headRow.innerHTML += `<th class="data-table-th ${cls}" title="${escapeHtmlAttr(h)}">${escapeHtml(displayLabel)}</th>`;
 
     if (idx === revColIdx) {
       filterRow.innerHTML += `
@@ -656,7 +466,7 @@ function buildSingleSc90Shell(tableId, headId, filterId, headers, colClasses, ki
           <div class="multiselect-container">
             <button type="button" class="multiselect-btn" id="ewSc90MsBtn_${kind}" onclick="toggleEwSc90RevDropdown('${kind}')">
               <span class="multiselect-btn-text" id="ewSc90MsText_${kind}">All</span>
-              <span style="font-size:0.6rem; color:#64748b;">▼</span>
+              <span class="text-xs text-muted">▼</span>
             </button>
             <div class="multiselect-dropdown" id="ewSc90MsDropdown_${kind}"></div>
           </div>
@@ -674,216 +484,126 @@ function buildSingleSc90Shell(tableId, headId, filterId, headers, colClasses, ki
 
 function onEwSc90TextFilter(kind, colIdx, val) {
   const kw = val.toLowerCase().trim();
-  if (kind === 'subst') {
-    ewSc90SubstTextFilters[colIdx] = kw;
-    renderEwSc90SubstTable();
-  } else {
-    ewSc90ClassifTextFilters[colIdx] = kw;
-    renderEwSc90ClassifTable();
-  }
+  if (kind === 'subst') { ewSc90SubstTextFilters[colIdx] = kw; renderEwSc90SubstTable(); }
+  else { ewSc90ClassifTextFilters[colIdx] = kw; renderEwSc90ClassifTable(); }
 }
 
 function toggleEwSc90RevDropdown(kind) {
-  const dd = document.getElementById(`ewSc90MsDropdown_${kind}`);
-  const btn = document.getElementById(`ewSc90MsBtn_${kind}`);
-  if (!dd || !btn) return;
-
-  const isShowing = dd.classList.contains('show');
-  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
-
-  if (!isShowing) {
-    const rows = kind === 'subst' ? ewSc90SubstRows : ewSc90ClassifRows;
-    const revIdx = kind === 'subst' ? 6 : 4;
-    const currentSet = kind === 'subst' ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter;
+  WsDropdown.toggle(`ewSc90MsDropdown_${kind}`, `ewSc90MsBtn_${kind}`, dd => {
+    const isSubst = kind === 'subst';
+    const rows = isSubst ? ewSc90SubstRows : ewSc90ClassifRows;
+    const revIdx = isSubst ? 6 : 4;
+    const currentSet = isSubst ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter;
 
     const uniqueSet = new Set();
-    let hasEmpty = false;
+    let hasBlank = false;
     rows.forEach(r => {
-      const v = ewTrim(r[revIdx]);
-      if (!v) hasEmpty = true;
+      const v = trimVal(r[revIdx]);
+      if (!v) hasBlank = true;
       else uniqueSet.add(v);
     });
-    const unique = Array.from(uniqueSet).sort();
-    if (hasEmpty) unique.unshift('(blank)');
+    const values = Array.from(uniqueSet).sort();
+    if (hasBlank) values.unshift('(blank)');
 
-    dd.innerHTML = `
-      <label class="multiselect-item">
-        <input type="checkbox" id="ewSc90ChkAll_${kind}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllEwSc90Rev('${kind}', this)">
-        <span>(Select All)</span>
-      </label>
-      <hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
-      unique.map(val => {
-        const displayLabel = val === '(blank)'
-          ? '<span class="text-muted font-medium">(blank)</span>'
-          : window.escapeHtml(val);
-        const safeAttr = window.escapeHtmlAttr(val);
-        return `
-          <label class="multiselect-item">
-            <input type="checkbox" value="${safeAttr}" ${currentSet.has(val) ? 'checked' : ''} data-kind="${kind}" data-val="${safeAttr}" onchange="onEwSc90RevToggle(this)">
-            <span>${displayLabel}</span>
-          </label>`;
-      }).join('');
-
-    const r = btn.getBoundingClientRect();
-    dd.style.top = `${r.bottom + 4}px`;
-    dd.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - 220))}px`;
-    dd.classList.add('show');
-  }
-}
-
-function selectAllEwSc90Rev(kind, chk) {
-  const targetSet = kind === 'subst' ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter;
-  targetSet.clear();
-  document.querySelectorAll(`#ewSc90MsDropdown_${kind} input[type="checkbox"]`).forEach(c => {
-    if (c !== chk) c.checked = false;
+    const rerender = () => (isSubst ? renderEwSc90SubstTable() : renderEwSc90ClassifTable());
+    WsDropdown.render(dd, {
+      values,
+      selectedSet: currentSet,
+      chkAllId: `ewSc90ChkAll_${kind}`,
+      onSelectAll: chk => {
+        currentSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        WsDropdown.syncLabel(`ewSc90MsText_${kind}`, currentSet, `ewSc90ChkAll_${kind}`);
+        rerender();
+      },
+      onToggle: (val, checked) => {
+        checked ? currentSet.add(val) : currentSet.delete(val);
+        WsDropdown.syncLabel(`ewSc90MsText_${kind}`, currentSet, `ewSc90ChkAll_${kind}`);
+        rerender();
+      }
+    });
   });
-  const txt = document.getElementById(`ewSc90MsText_${kind}`);
-  if (txt) txt.textContent = 'All';
-  kind === 'subst' ? renderEwSc90SubstTable() : renderEwSc90ClassifTable();
 }
 
-function onEwSc90RevToggle(chk) {
-  const kind = chk.getAttribute('data-kind');
-  const val = chk.getAttribute('data-val');
-  const targetSet = kind === 'subst' ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter;
-  chk.checked ? targetSet.add(val) : targetSet.delete(val);
-
-  const cnt = targetSet.size;
-  const chkAll = document.getElementById(`ewSc90ChkAll_${kind}`);
-  if (chkAll) chkAll.checked = !cnt;
-  const txt = document.getElementById(`ewSc90MsText_${kind}`);
-  if (txt) txt.textContent = !cnt ? 'All' : `${cnt} selected`;
-
-  kind === 'subst' ? renderEwSc90SubstTable() : renderEwSc90ClassifTable();
-}
-
-function renderEwSc90SubstTable() {
-  const tbody = document.getElementById('ewSc90SubstTableBody');
-  const badge = document.getElementById('ewSc90SubstCountBadge');
+function renderEwSc90Table(tbodyId, badgeId, rows, textFilters, revFilter, colClasses, centerSet, emptyMsg) {
+  const tbody = document.getElementById(tbodyId);
+  const badge = document.getElementById(badgeId);
   if (!tbody) return;
 
-  const filtered = ewSc90SubstRows.filter(row => {
-    for (let i = 0; i < 6; i++) {
-      if (ewSc90SubstTextFilters[i] && !ewTrim(row[i]).toLowerCase().includes(ewSc90SubstTextFilters[i])) return false;
+  const revIdx = colClasses.length - 1;
+  const filtered = rows.filter(row => {
+    for (let i = 0; i < revIdx; i++) {
+      if (textFilters[i] && !trimVal(row[i]).toLowerCase().includes(textFilters[i])) return false;
     }
-    if (ewSc90SubstRevFilter.size) {
-      const rv = ewTrim(row[6]);
-      if (!rv) { if (!ewSc90SubstRevFilter.has('(blank)')) return false; }
-      else if (!ewSc90SubstRevFilter.has(rv)) return false;
+    if (revFilter.size) {
+      const rv = trimVal(row[revIdx]);
+      if (!rv ? !revFilter.has('(blank)') : !revFilter.has(rv)) return false;
     }
     return true;
   });
 
-  if (badge) badge.textContent = `${filtered.length} / ${ewSc90SubstRows.length}`;
-
+  if (badge) badge.textContent = `${filtered.length} / ${rows.length}`;
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state-row text-sm">No matching SC90_SUB records.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colClasses.length}" class="empty-state-row text-sm">${emptyMsg}</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = filtered.map(row => {
-    const rowCls = getEwRowStatusClass(row[6]);
-    return `<tr class="${rowCls}">` + EW_SC90_SUBST_COL_CLASSES.map((cls, cIdx) => {
-      const alignCls = (cIdx === 0 || cIdx === 6) ? 'text-center' : 'text-left';
-      return `<td class="data-cell ${alignCls} ${cls}">${window.escapeHtml(ewTrim(row[cIdx]))}</td>`;
-    }).join('') + '</tr>';
-  }).join('');
+  tbody.innerHTML = filtered.map(row =>
+    `<tr class="${getEwRowStatusClass(row[revIdx])}">` + colClasses.map((cls, cIdx) =>
+      `<td class="data-cell ${centerSet.has(cIdx) ? 'text-center' : 'text-left'} ${cls}">${escapeHtml(trimVal(row[cIdx]))}</td>`
+    ).join('') + '</tr>'
+  ).join('');
 }
 
-function renderEwSc90ClassifTable() {
-  const tbody = document.getElementById('ewSc90ClassifTableBody');
-  const badge = document.getElementById('ewSc90ClassifCountBadge');
-  if (!tbody) return;
+const renderEwSc90SubstTable = () => renderEwSc90Table(
+  'ewSc90SubstTableBody', 'ewSc90SubstCountBadge', ewSc90SubstRows, ewSc90SubstTextFilters,
+  ewSc90SubstRevFilter, EW_SC90_SUBST_COL_CLASSES, new Set([0, 6]), 'No matching SC90_SUB records.'
+);
 
-  const filtered = ewSc90ClassifRows.filter(row => {
-    for (let i = 0; i < 4; i++) {
-      if (ewSc90ClassifTextFilters[i] && !ewTrim(row[i]).toLowerCase().includes(ewSc90ClassifTextFilters[i])) return false;
-    }
-    if (ewSc90ClassifRevFilter.size) {
-      const rv = ewTrim(row[4]);
-      if (!rv) { if (!ewSc90ClassifRevFilter.has('(blank)')) return false; }
-      else if (!ewSc90ClassifRevFilter.has(rv)) return false;
-    }
-    return true;
-  });
-
-  if (badge) badge.textContent = `${filtered.length} / ${ewSc90ClassifRows.length}`;
-
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No matching SC90_CLA records.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered.map(row => {
-    const rowCls = getEwRowStatusClass(row[4]);
-    return `<tr class="${rowCls}">` + EW_SC90_CLASSIF_COL_CLASSES.map((cls, cIdx) => {
-      const alignCls = (cIdx === 2 || cIdx === 4) ? 'text-center' : 'text-left';
-      return `<td class="data-cell ${alignCls} ${cls}">${window.escapeHtml(ewTrim(row[cIdx]))}</td>`;
-    }).join('') + '</tr>';
-  }).join('');
-}
+const renderEwSc90ClassifTable = () => renderEwSc90Table(
+  'ewSc90ClassifTableBody', 'ewSc90ClassifCountBadge', ewSc90ClassifRows, ewSc90ClassifTextFilters,
+  ewSc90ClassifRevFilter, EW_SC90_CLASSIF_COL_CLASSES, new Set([2, 4]), 'No matching SC90_CLA records.'
+);
 
 function resetEwFilters() {
   if (ewActiveInnerTab === 'general') {
-    document.querySelectorAll('#ewGeneralFilterRow .filter-input').forEach(i => i.value = '');
+    document.querySelectorAll('#ewGeneralFilterRow .filter-input').forEach(i => { i.value = ''; });
     ewGeneralTextFilters = Array(EW_GENERAL_HEADERS.length).fill('');
     Object.keys(ewGeneralMultiFilters).forEach(idx => {
       ewGeneralMultiFilters[idx].clear();
-      const txt = document.getElementById(`ewGenMsText_${idx}`);
-      if (txt) txt.textContent = 'All';
-      const chkAll = document.getElementById(`ewGenChkAll_${idx}`);
-      if (chkAll) chkAll.checked = true;
-      document.querySelectorAll(`#ewGenMsDropdown_${idx} input[type="checkbox"]`).forEach(c => {
-        if (c !== chkAll) c.checked = false;
-      });
+      WsDropdown.syncLabel(`ewGenMsText_${idx}`, ewGeneralMultiFilters[idx], `ewGenChkAll_${idx}`);
     });
     ewCurrentPage = 1;
     filterEwGeneralRows();
   } else if (ewActiveInnerTab === 'sc90_sub') {
-    document.querySelectorAll('#ewSc90SubstFilterRow .filter-input').forEach(i => i.value = '');
+    document.querySelectorAll('#ewSc90SubstFilterRow .filter-input').forEach(i => { i.value = ''; });
     ewSc90SubstTextFilters = Array(7).fill('');
     ewSc90SubstRevFilter.clear();
-    const txt = document.getElementById('ewSc90MsText_subst');
-    if (txt) txt.textContent = 'All';
-    const chkAll = document.getElementById('ewSc90ChkAll_subst');
-    if (chkAll) chkAll.checked = true;
-    document.querySelectorAll('#ewSc90MsDropdown_subst input[type="checkbox"]').forEach(c => {
-      if (c !== chkAll) c.checked = false;
-    });
+    WsDropdown.syncLabel('ewSc90MsText_subst', ewSc90SubstRevFilter, 'ewSc90ChkAll_subst');
     renderEwSc90SubstTable();
   } else if (ewActiveInnerTab === 'sc90_cla') {
-    document.querySelectorAll('#ewSc90ClassifFilterRow .filter-input').forEach(i => i.value = '');
+    document.querySelectorAll('#ewSc90ClassifFilterRow .filter-input').forEach(i => { i.value = ''; });
     ewSc90ClassifTextFilters = Array(5).fill('');
     ewSc90ClassifRevFilter.clear();
-    const txt = document.getElementById('ewSc90MsText_classif');
-    if (txt) txt.textContent = 'All';
-    const chkAll = document.getElementById('ewSc90ChkAll_classif');
-    if (chkAll) chkAll.checked = true;
-    document.querySelectorAll('#ewSc90MsDropdown_classif input[type="checkbox"]').forEach(c => {
-      if (c !== chkAll) c.checked = false;
-    });
+    WsDropdown.syncLabel('ewSc90MsText_classif', ewSc90ClassifRevFilter, 'ewSc90ChkAll_classif');
     renderEwSc90ClassifTable();
   }
 }
 
 // =========================================================================
-// 6. RELEASE LOG MODAL (Changes Sheet)
+// 5. RELEASE LOG MODAL (Changes Sheet)
 // =========================================================================
 function openEwChangesModal() {
-  const modal = document.getElementById('ewChangesModal');
-  const badge = document.getElementById('ewChangesSourceBadge');
-  const input = document.getElementById('ewChangesSearchInput');
   const blocks = buildEwChangesBlocks();
+  const badge = document.getElementById('ewChangesSourceBadge');
   if (badge) badge.textContent = `${blocks.length} releases`;
+  const input = document.getElementById('ewChangesSearchInput');
   if (input) input.value = '';
   renderEwChangesModalBody('');
-  if (modal) modal.style.display = 'flex';
+  document.getElementById('ewChangesModal')?.style.setProperty('display', 'flex');
 }
 
-function closeEwChangesModal() {
-  const modal = document.getElementById('ewChangesModal');
-  if (modal) modal.style.display = 'none';
-}
+const closeEwChangesModal = () => document.getElementById('ewChangesModal')?.style.setProperty('display', 'none');
 
 function renderEwChangesModalBody(keyword = '') {
   const body = document.getElementById('ewChangesModalBody');
@@ -895,22 +615,14 @@ function renderEwChangesModalBody(keyword = '') {
     return;
   }
 
-  const kw = String(keyword || '').toLowerCase().trim();
+  const kw = trimVal(keyword).toLowerCase();
   const filteredBlocks = [];
-
   blocks.forEach(block => {
-    if (!kw) {
-      filteredBlocks.push(block);
-      return;
-    }
-    const headerMatch = block.header.toLowerCase().includes(kw);
-    if (headerMatch) {
+    if (!kw || block.header.toLowerCase().includes(kw)) {
       filteredBlocks.push(block);
     } else {
-      const matchedLines = block.lines.filter(l => l.text.toLowerCase().includes(kw));
-      if (matchedLines.length) {
-        filteredBlocks.push({ header: block.header, isRevised: block.isRevised, lines: matchedLines });
-      }
+      const matched = block.lines.filter(l => l.text.toLowerCase().includes(kw));
+      if (matched.length) filteredBlocks.push({ header: block.header, isRevised: block.isRevised, lines: matched });
     }
   });
 
@@ -920,52 +632,38 @@ function renderEwChangesModalBody(keyword = '') {
   }
 
   body.innerHTML = filteredBlocks.map(block => {
-    const headerHtml = block.header
-      ? `<div class="ew-log-date ${block.isRevised ? 'is-revised' : ''}">${window.escapeHtml(block.header)}</div>`
-      : '';
-    const linesHtml = block.lines.map(l =>
-      `<div class="ew-log-line ${l.isRevised ? 'is-revised' : ''}">${window.escapeHtml(l.text)}</div>`
-    ).join('');
+    const headerHtml = block.header ? `<div class="ew-log-date ${block.isRevised ? 'is-revised' : ''}">${escapeHtml(block.header)}</div>` : '';
+    const linesHtml = block.lines.map(l => `<div class="ew-log-line ${l.isRevised ? 'is-revised' : ''}">${escapeHtml(l.text)}</div>`).join('');
     return `<div class="ew-log-block">${headerHtml}${linesHtml}</div>`;
   }).join('');
 }
 
 // =========================================================================
-// 7. ADMIN-ONLY EXCEL (.XLSX) PARSER & UPLOADER (ExcelJS Style Detection)
+// 6. ADMIN-ONLY EXCEL (.XLSX) PARSER & UPLOADER (ExcelJS Style Detection)
 // =========================================================================
 function isExcelColorRed(colorObj) {
   if (!colorObj) return false;
-  const argb = String(colorObj.argb || '').toUpperCase().trim();
-  if (!argb || argb.length < 6) return false;
+  const argb = trimVal(colorObj.argb).toUpperCase();
+  if (argb.length < 6) return false;
   const hex = argb.length === 8 ? argb.slice(2) : argb;
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  if (isNaN(r) || isNaN(g) || isNaN(b)) return false;
-  return r >= 180 && g <= 65 && b <= 65;
+  const r = parseInt(hex.slice(0, 2), 16), g = parseInt(hex.slice(2, 4), 16), b = parseInt(hex.slice(4, 6), 16);
+  return !isNaN(r) && !isNaN(g) && !isNaN(b) && r >= 180 && g <= 65 && b <= 65;
 }
 
 function extractExcelCellTextAndStyle(cell) {
   const val = cell?.value;
-  let text = '';
-  let isStrike = false;
-  let isFullRed = false;
-  let isPartialRed = false;
-
-  if (val === null || val === undefined) {
-    return { text: '', isStrike: false, isFullRed: false, isPartialRed: false };
-  }
+  let text = '', isStrike = false, isFullRed = false, isPartialRed = false;
+  if (val === null || val === undefined) return { text, isStrike, isFullRed, isPartialRed };
 
   if (typeof val === 'object' && Array.isArray(val.richText)) {
     const runs = val.richText;
     text = runs.map(rt => String(rt.text || '')).join('').trim();
     const nonEmptyRuns = runs.filter(rt => String(rt.text || '').trim() !== '');
     if (nonEmptyRuns.length) {
-      const strikeCount = nonEmptyRuns.filter(rt => Boolean(rt.font?.strike)).length;
-      const redCount = nonEmptyRuns.filter(rt => isExcelColorRed(rt.font?.color)).length;
-      if (strikeCount === nonEmptyRuns.length) isStrike = true;
-      if (redCount === nonEmptyRuns.length) isFullRed = true;
-      else if (redCount > 0) isPartialRed = true;
+      if (nonEmptyRuns.filter(rt => Boolean(rt.font?.strike)).length === nonEmptyRuns.length) isStrike = true;
+      const redCnt = nonEmptyRuns.filter(rt => isExcelColorRed(rt.font?.color)).length;
+      if (redCnt === nonEmptyRuns.length) isFullRed = true;
+      else if (redCnt > 0) isPartialRed = true;
     }
   } else if (typeof val === 'object' && val.text !== undefined) {
     text = String(val.text || '').trim();
@@ -981,42 +679,25 @@ function extractExcelCellTextAndStyle(cell) {
     if (cell.font?.strike) isStrike = true;
     if (!isPartialRed && isExcelColorRed(cell.font?.color)) isFullRed = true;
   }
-
   return { text, isStrike, isFullRed, isPartialRed };
 }
 
 function resolveRowRevStatus(cellInfos) {
   const nonEmpty = cellInfos.filter(c => c.text !== '');
   if (!nonEmpty.length) return '';
-
-  const strikeCount = nonEmpty.filter(c => c.isStrike).length;
-  if (strikeCount > 0 && strikeCount >= Math.ceil(nonEmpty.length / 2)) {
-    return 'Deprecated';
-  }
-  if (nonEmpty.some(c => c.isPartialRed)) {
-    return 'Updated';
-  }
-  if (nonEmpty.some(c => c.isFullRed)) {
-    return 'New';
-  }
+  if (nonEmpty.filter(c => c.isStrike).length >= Math.ceil(nonEmpty.length / 2)) return 'Deprecated';
+  if (nonEmpty.some(c => c.isPartialRed)) return 'Updated';
+  if (nonEmpty.some(c => c.isFullRed)) return 'New';
   return '';
 }
 
 async function parseImdsEwWorkbook(file) {
-  if (typeof window.ExcelJS === 'undefined') {
-    throw new Error('ExcelJS library is not loaded.');
-  }
+  if (typeof window.ExcelJS === 'undefined') throw new Error('ExcelJS library is not loaded.');
 
-  const buffer = await file.arrayBuffer();
   const workbook = new window.ExcelJS.Workbook();
-  await workbook.xlsx.load(buffer);
+  await workbook.xlsx.load(await file.arrayBuffer());
+  const findSheet = targetName => workbook.worksheets.find(ws => ws.name.toLowerCase().trim() === targetName.toLowerCase().trim()) || null;
 
-  const findSheet = targetName => {
-    const norm = targetName.toLowerCase().trim();
-    return workbook.worksheets.find(ws => ws.name.toLowerCase().trim() === norm) || null;
-  };
-
-  // 1. General (5 sheets merged into 10-column standard schema)
   const generalRows = [];
   EW_GENERAL_SOURCE_SHEETS.forEach(sheetName => {
     const ws = findSheet(sheetName);
@@ -1025,8 +706,7 @@ async function parseImdsEwWorkbook(file) {
     const headerRow = ws.getRow(1);
     const colMap = {};
     for (let c = 1; c <= ws.columnCount; c++) {
-      const hText = extractExcelCellTextAndStyle(headerRow.getCell(c)).text;
-      const norm = ewNormHeader(hText);
+      const norm = ewNormHeader(extractExcelCellTextAndStyle(headerRow.getCell(c)).text);
       if (norm === 'category') colMap.category = c;
       else if (norm === 'message') colMap.message = c;
       else if (norm === 'meaning') colMap.meaning = c;
@@ -1040,36 +720,12 @@ async function parseImdsEwWorkbook(file) {
     for (let r = 2; r <= ws.rowCount; r++) {
       const rowObj = ws.getRow(r);
       const getInfo = cIdx => (cIdx ? extractExcelCellTextAndStyle(rowObj.getCell(cIdx)) : { text: '', isStrike: false, isFullRed: false, isPartialRed: false });
-
-      const cCat = getInfo(colMap.category);
-      const cType = getInfo(colMap.type);
-      const cMsg = getInfo(colMap.message);
-      const cMean = getInfo(colMap.meaning);
-      const cFix = getInfo(colMap.fix);
-      const cRef = getInfo(colMap.withinRef);
-      const cComp = getInfo(colMap.company);
-      const cOem = getInfo(colMap.oemMod);
-
-      const allInfos = [cCat, cType, cMsg, cMean, cFix, cRef, cComp, cOem];
-      if (!allInfos.some(x => x.text !== '')) continue;
-
-      const revStatus = resolveRowRevStatus(allInfos);
-      generalRows.push([
-        sheetName,
-        cCat.text,
-        cType.text,
-        cMsg.text,
-        cMean.text,
-        cFix.text,
-        cRef.text,
-        cComp.text,
-        cOem.text,
-        revStatus
-      ]);
+      const infos = ['category', 'type', 'message', 'meaning', 'fix', 'withinRef', 'company', 'oemMod'].map(k => getInfo(colMap[k]));
+      if (!infos.some(x => x.text !== '')) continue;
+      generalRows.push([sheetName, ...infos.map(x => x.text), resolveRowRevStatus(infos)]);
     }
   });
 
-  // 2. SC90 Overview
   const sc90Intro = [];
   const wsSc90 = findSheet('SC90');
   if (wsSc90) {
@@ -1079,142 +735,74 @@ async function parseImdsEwWorkbook(file) {
     }
   }
 
-  // 3. SC90_SUBST (6 cols + Rev. Status)
-  const sc90SubstRows = [];
-  const wsSubst = findSheet('SC90_SUBST');
-  if (wsSubst && wsSubst.rowCount >= 2) {
-    for (let r = 2; r <= wsSubst.rowCount; r++) {
-      const rowObj = wsSubst.getRow(r);
-      const infos = [1, 2, 3, 4, 5, 6].map(c => extractExcelCellTextAndStyle(rowObj.getCell(c)));
+  const readSimpleSheet = (name, colCount) => {
+    const out = [];
+    const ws = findSheet(name);
+    if (!ws || ws.rowCount < 2) return out;
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const rowObj = ws.getRow(r);
+      const infos = Array.from({ length: colCount }, (_, i) => extractExcelCellTextAndStyle(rowObj.getCell(i + 1)));
       if (!infos.some(x => x.text !== '')) continue;
-      sc90SubstRows.push([...infos.map(x => x.text), resolveRowRevStatus(infos)]);
+      out.push([...infos.map(x => x.text), resolveRowRevStatus(infos)]);
     }
-  }
-
-  // 4. SC90_CLASSIF (4 cols + Rev. Status)
-  const sc90ClassifRows = [];
-  const wsClassif = findSheet('SC90_CLASSIF');
-  if (wsClassif && wsClassif.rowCount >= 2) {
-    for (let r = 2; r <= wsClassif.rowCount; r++) {
-      const rowObj = wsClassif.getRow(r);
-      const infos = [1, 2, 3, 4].map(c => extractExcelCellTextAndStyle(rowObj.getCell(c)));
-      if (!infos.some(x => x.text !== '')) continue;
-      sc90ClassifRows.push([...infos.map(x => x.text), resolveRowRevStatus(infos)]);
-    }
-  }
-
-  // 5. Changes (1 col + Rev. Status)
-  const changesRows = [];
-  const wsChanges = findSheet('Changes');
-  if (wsChanges && wsChanges.rowCount >= 2) {
-    for (let r = 2; r <= wsChanges.rowCount; r++) {
-      const info = extractExcelCellTextAndStyle(wsChanges.getRow(r).getCell(1));
-      if (!info.text) continue;
-      changesRows.push([info.text, resolveRowRevStatus([info])]);
-    }
-  }
+    return out;
+  };
 
   return {
     sourceFileName: file.name,
     sc90Intro,
     general: { headers: EW_GENERAL_HEADERS, rows: generalRows },
-    sc90Subst: { headers: EW_SC90_SUBST_HEADERS, rows: sc90SubstRows },
-    sc90Classif: { headers: EW_SC90_CLASSIF_HEADERS, rows: sc90ClassifRows },
-    changes: { headers: ['Modification Log', 'Rev. Status'], rows: changesRows }
+    sc90Subst: { headers: EW_SC90_SUBST_HEADERS, rows: readSimpleSheet('SC90_SUBST', 6) },
+    sc90Classif: { headers: EW_SC90_CLASSIF_HEADERS, rows: readSimpleSheet('SC90_CLASSIF', 4) },
+    changes: { headers: ['Modification Log', 'Rev. Status'], rows: readSimpleSheet('Changes', 1) }
   };
 }
 
-let ewPendingParsedPayload = null;
-let ewIsUploading = false;
-
 function openEwUploadModal() {
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
   resetEwUploadModalState();
-  const modal = document.getElementById('ewUploadModal');
-  if (modal) modal.style.display = 'flex';
+  document.getElementById('ewUploadModal')?.style.setProperty('display', 'flex');
 }
 
 function closeEwUploadModal() {
   if (ewIsUploading) return;
-  const modal = document.getElementById('ewUploadModal');
-  if (modal) modal.style.display = 'none';
+  document.getElementById('ewUploadModal')?.style.setProperty('display', 'none');
   resetEwUploadModalState();
 }
 
 function resetEwUploadModalState() {
   ewPendingParsedPayload = null;
-  const input = document.getElementById('ewExcelFileInput');
-  if (input) input.value = '';
-
-  const dz = document.getElementById('ewDropZone');
-  if (dz) dz.classList.remove('is-dragover', 'has-file');
-
-  const title = document.getElementById('ewDropZoneTitle');
-  if (title) title.innerHTML = 'Drag &amp; drop <code>warnings_errors_in_imds_*.xlsx</code> here';
-
-  const sub = document.getElementById('ewDropZoneSub');
-  if (sub) sub.textContent = 'or click to browse file from your computer';
-
-  const summaryBox = document.getElementById('ewUploadSummaryBox');
-  if (summaryBox) { summaryBox.style.display = 'none'; summaryBox.innerHTML = ''; }
-
-  const statusBox = document.getElementById('ewUploadStatusBox');
-  if (statusBox) { statusBox.style.display = 'none'; statusBox.textContent = ''; }
-
+  const input = document.getElementById('ewExcelFileInput'); if (input) input.value = '';
+  document.getElementById('ewDropZone')?.classList.remove('is-dragover', 'has-file');
+  document.getElementById('ewDropZoneTitle').innerHTML = 'Drag &amp; drop <code>warnings_errors_in_imds_*.xlsx</code> here';
+  document.getElementById('ewDropZoneSub').textContent = 'or click to browse file from your computer';
+  ['ewUploadSummaryBox', 'ewUploadStatusBox'].forEach(id => {
+    const el = document.getElementById(id); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+  });
   const submitBtn = document.getElementById('btnEwUploadSubmit');
-  if (submitBtn) {
-    submitBtn.style.display = 'none';
-    submitBtn.disabled = false;
-    submitBtn.textContent = 'Upload to DB';
-  }
+  if (submitBtn) { submitBtn.style.display = 'none'; submitBtn.disabled = false; submitBtn.textContent = 'Upload to DB'; }
 }
 
 function setEwUploadStatus(type, msg) {
   const box = document.getElementById('ewUploadStatusBox');
   if (!box) return;
-  if (!msg) {
-    box.style.display = 'none';
-    box.textContent = '';
-    return;
-  }
+  if (!msg) { box.style.display = 'none'; box.textContent = ''; return; }
   box.className = `ew-upload-status is-${type}`;
   box.textContent = msg;
   box.style.display = 'block';
 }
 
-function handleEwDragOver(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  if (ewIsUploading) return;
-  document.getElementById('ewDropZone')?.classList.add('is-dragover');
-}
-
-function handleEwDragLeave(event) {
-  event.preventDefault();
-  event.stopPropagation();
+const handleEwDragOver = e => { e.preventDefault(); e.stopPropagation(); if (!ewIsUploading) document.getElementById('ewDropZone')?.classList.add('is-dragover'); };
+const handleEwDragLeave = e => { e.preventDefault(); e.stopPropagation(); document.getElementById('ewDropZone')?.classList.remove('is-dragover'); };
+const handleEwDrop = e => {
+  e.preventDefault(); e.stopPropagation();
   document.getElementById('ewDropZone')?.classList.remove('is-dragover');
-}
-
-function handleEwDrop(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  document.getElementById('ewDropZone')?.classList.remove('is-dragover');
-  if (ewIsUploading) return;
-
-  const file = event.dataTransfer?.files?.[0];
-  if (file) processEwSelectedFile(file);
-}
-
-function handleEwExcelFileInput(event) {
-  const file = event?.target?.files?.[0];
-  if (file) processEwSelectedFile(file);
-}
+  if (!ewIsUploading && e.dataTransfer?.files?.[0]) processEwSelectedFile(e.dataTransfer.files[0]);
+};
+const handleEwExcelFileInput = e => { if (e?.target?.files?.[0]) processEwSelectedFile(e.target.files[0]); };
 
 async function processEwSelectedFile(file) {
-  if (!file.name.toLowerCase().endsWith('.xlsx')) {
-    setEwUploadStatus('error', 'Invalid file format. Please select an .xlsx Excel file.');
-    return;
-  }
+  if (!file.name.toLowerCase().endsWith('.xlsx')) return setEwUploadStatus('error', 'Invalid file format. Please select an .xlsx Excel file.');
 
   ewPendingParsedPayload = null;
   const submitBtn = document.getElementById('btnEwUploadSubmit');
@@ -1222,13 +810,9 @@ async function processEwSelectedFile(file) {
   if (submitBtn) submitBtn.style.display = 'none';
   if (summaryBox) summaryBox.style.display = 'none';
 
-  const dz = document.getElementById('ewDropZone');
-  const title = document.getElementById('ewDropZoneTitle');
-  const sub = document.getElementById('ewDropZoneSub');
-  if (dz) dz.classList.add('has-file');
-  if (title) title.textContent = file.name;
-  if (sub) sub.textContent = 'Drop another .xlsx file or click to replace';
-
+  document.getElementById('ewDropZone')?.classList.add('has-file');
+  document.getElementById('ewDropZoneTitle').textContent = file.name;
+  document.getElementById('ewDropZoneSub').textContent = 'Drop another .xlsx file or click to replace';
   setEwUploadStatus('info', 'Parsing workbook structure and revision styles...');
 
   try {
@@ -1239,8 +823,7 @@ async function processEwSelectedFile(file) {
     const revDep = parsed.general.rows.filter(r => r[9] === 'Deprecated').length;
 
     if (!totalGen && !parsed.sc90Subst.rows.length && !parsed.sc90Classif.rows.length) {
-      setEwUploadStatus('error', 'No valid IMDS Warnings & Errors sheets found in this workbook.');
-      return;
+      return setEwUploadStatus('error', 'No valid IMDS Warnings & Errors sheets found in this workbook.');
     }
 
     ewPendingParsedPayload = parsed;
@@ -1249,37 +832,12 @@ async function processEwSelectedFile(file) {
     if (summaryBox) {
       summaryBox.innerHTML = `
         <table class="ew-upload-summary-table">
-          <thead>
-            <tr>
-              <th>General</th>
-              <th>New</th>
-              <th>Updated</th>
-              <th>Deprecated</th>
-              <th>SC90_SUB</th>
-              <th>SC90_CLA</th>
-              <th>Changes</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>${totalGen.toLocaleString()}</td>
-              <td style="color:var(--danger-red);">${revNew}</td>
-              <td style="color:var(--danger-red);">${revUpd}</td>
-              <td style="color:#64748b;">${revDep}</td>
-              <td>${parsed.sc90Subst.rows.length}</td>
-              <td>${parsed.sc90Classif.rows.length}</td>
-              <td>${parsed.changes.rows.length}</td>
-            </tr>
-          </tbody>
+          <thead><tr><th>General</th><th>New</th><th>Updated</th><th>Deprecated</th><th>SC90_SUB</th><th>SC90_CLA</th><th>Changes</th></tr></thead>
+          <tbody><tr><td>${totalGen.toLocaleString()}</td><td class="text-danger">${revNew}</td><td class="text-danger">${revUpd}</td><td class="text-muted">${revDep}</td><td>${parsed.sc90Subst.rows.length}</td><td>${parsed.sc90Classif.rows.length}</td><td>${parsed.changes.rows.length}</td></tr></tbody>
         </table>`;
       summaryBox.style.display = 'block';
     }
-
-    if (submitBtn) {
-      submitBtn.textContent = 'Upload to DB';
-      submitBtn.disabled = false;
-      submitBtn.style.display = 'inline-flex';
-    }
+    if (submitBtn) { submitBtn.textContent = 'Upload to DB'; submitBtn.disabled = false; submitBtn.style.display = 'inline-flex'; }
   } catch (err) {
     console.error('processEwSelectedFile Error:', err);
     setEwUploadStatus('error', `Failed to parse Excel file: ${err.message}`);
@@ -1288,13 +846,11 @@ async function processEwSelectedFile(file) {
 
 async function submitEwParsedUpload() {
   if (!ewPendingParsedPayload || ewIsUploading) return;
-
   ewIsUploading = true;
   const submitBtn = document.getElementById('btnEwUploadSubmit');
   const cancelBtn = document.getElementById('btnEwUploadCancel');
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Uploading...'; }
   if (cancelBtn) cancelBtn.disabled = true;
-
   setEwUploadStatus('info', 'Writing parsed data and upload log to Supabase DB...');
 
   try {
@@ -1303,31 +859,25 @@ async function submitEwParsedUpload() {
 
     const parsed = ewPendingParsedPayload;
     const genRows = parsed.general.rows || [];
-    const summaryObj = {
-      general: genRows.length,
-      new: genRows.filter(r => r[9] === 'New').length,
-      updated: genRows.filter(r => r[9] === 'Updated').length,
-      deprecated: genRows.filter(r => r[9] === 'Deprecated').length,
-      sc90_sub: (parsed.sc90Subst.rows || []).length,
-      sc90_cla: (parsed.sc90Classif.rows || []).length,
-      changes: (parsed.changes.rows || []).length
-    };
-
-    let latestReleaseInfo = '';
     const chgRows = parsed.changes.rows || [];
+    let latestReleaseInfo = '';
     for (let i = chgRows.length - 1; i >= 0; i--) {
-      const line = ewTrim(chgRows[i][0]);
-      if (isEwChangesDateHeader(line)) {
-        latestReleaseInfo = line;
-        break;
-      }
+      if (isEwChangesDateHeader(chgRows[i][0])) { latestReleaseInfo = trimVal(chgRows[i][0]); break; }
     }
 
     const { data: res, error } = await sb.rpc('upload_imds_ew', {
       p_source_file_name: parsed.sourceFileName,
       p_latest_release: latestReleaseInfo,
       p_sc90_intro: parsed.sc90Intro || [],
-      p_summary: summaryObj,
+      p_summary: {
+        general: genRows.length,
+        new: genRows.filter(r => r[9] === 'New').length,
+        updated: genRows.filter(r => r[9] === 'Updated').length,
+        deprecated: genRows.filter(r => r[9] === 'Deprecated').length,
+        sc90_sub: (parsed.sc90Subst.rows || []).length,
+        sc90_cla: (parsed.sc90Classif.rows || []).length,
+        changes: chgRows.length
+      },
       p_general_rows: genRows,
       p_sc90_sub_rows: parsed.sc90Subst.rows || [],
       p_sc90_cla_rows: parsed.sc90Classif.rows || [],
@@ -1345,9 +895,8 @@ async function submitEwParsedUpload() {
         sc90ClassifRows: parsed.sc90Classif.rows,
         changesRows: chgRows
       };
-      await saveEwToDB(statePayload);
+      await ewIdb.save(statePayload);
       applyEwPayloadToState(statePayload);
-
       ewPendingParsedPayload = null;
       if (submitBtn) submitBtn.style.display = 'none';
       setEwUploadStatus('success', `DB updated and logged to ws_imds_upload_logs (${res.lastUpdated} KST).`);
@@ -1365,33 +914,28 @@ async function submitEwParsedUpload() {
   }
 }
 
-// =========================================================================
-// 8. GLOBAL WINDOW EXPORTS
-// =========================================================================
-window.initImdsEwModule = initImdsEwModule;
-window.fetchEwData = fetchEwData;
-window.clearEwIndexedDB = clearEwIndexedDB;
-window.switchEwInnerTab = switchEwInnerTab;
-window.openEwSc90GuideModal = openEwSc90GuideModal;
-window.closeEwSc90GuideModal = closeEwSc90GuideModal;
-window.toggleEwGenDropdown = toggleEwGenDropdown;
-window.selectAllEwGenDropdown = selectAllEwGenDropdown;
-window.onEwGenDropdownItemToggle = onEwGenDropdownItemToggle;
-window.onEwGeneralTextFilter = onEwGeneralTextFilter;
-window.goToEwPage = goToEwPage;
-window.changeEwPageSize = changeEwPageSize;
-window.onEwSc90TextFilter = onEwSc90TextFilter;
-window.toggleEwSc90RevDropdown = toggleEwSc90RevDropdown;
-window.selectAllEwSc90Rev = selectAllEwSc90Rev;
-window.onEwSc90RevToggle = onEwSc90RevToggle;
-window.resetEwFilters = resetEwFilters;
-window.openEwChangesModal = openEwChangesModal;
-window.closeEwChangesModal = closeEwChangesModal;
-window.renderEwChangesModalBody = renderEwChangesModalBody;
-window.openEwUploadModal = openEwUploadModal;
-window.closeEwUploadModal = closeEwUploadModal;
-window.handleEwDragOver = handleEwDragOver;
-window.handleEwDragLeave = handleEwDragLeave;
-window.handleEwDrop = handleEwDrop;
-window.handleEwExcelFileInput = handleEwExcelFileInput;
-window.submitEwParsedUpload = submitEwParsedUpload;
+Object.assign(window, {
+  initImdsEwModule,
+  fetchEwData,
+  clearEwIndexedDB,
+  switchEwInnerTab,
+  openEwSc90GuideModal,
+  closeEwSc90GuideModal,
+  toggleEwGenDropdown,
+  onEwGeneralTextFilter,
+  goToEwPage,
+  changeEwPageSize,
+  onEwSc90TextFilter,
+  toggleEwSc90RevDropdown,
+  resetEwFilters,
+  openEwChangesModal,
+  closeEwChangesModal,
+  renderEwChangesModalBody,
+  openEwUploadModal,
+  closeEwUploadModal,
+  handleEwDragOver,
+  handleEwDragLeave,
+  handleEwDrop,
+  handleEwExcelFileInput,
+  submitEwParsedUpload
+});

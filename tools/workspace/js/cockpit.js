@@ -1,6 +1,6 @@
 /**
- * a2MDS Cockpit Module (Refactored Single-File Edition)
- * 4 Main Domains: Strategy | Finance & Tax (Dashboard + Fixed Costs, Financial Records, Tax Filing) | CRM & Outreach (Contacts, Job Postings) | Accounts
+ * a2MDS Cockpit Module
+ * 5 Domains: Strategy | Finance & Tax (Dashboard + Fixed Costs, Financial Records, Tax Filing) | CRM & Outreach (Contacts, Job Postings) | Accounts | WS Users
  */
 
 const COCKPIT_API_URL = window.APP_CONFIG?.COCKPIT_API_URL || 'https://script.google.com/macros/s/AKfycbxwPeAGqxjvBHPRF0S4zrXKOJ-luwhdJk7yFAMYqbDAhS4LR_7s11XWbXM62wERlQkn2A/exec';
@@ -57,36 +57,27 @@ let cockpitState = {
 };
 
 // =========================================================================
-// 0. COMMON UTILITIES & HTML BUILDERS
+// 0. COMMON HELPERS & HTML BUILDERS
 // =========================================================================
-function escapeCockpitHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function cleanCellVal(v) {
-  const s = String(v !== undefined && v !== null ? v : '').trim();
-  return (s === '-' || !s) ? '' : s;
-}
-
 function getCockpitAuthKey() {
-  const key = (typeof getStoredAuthKey === 'function') ? getStoredAuthKey() : '';
+  const key = typeof getStoredAuthKey === 'function' ? getStoredAuthKey() : '';
   if (!key) document.getElementById('authLockOverlay')?.style.setProperty('display', 'flex');
   return key;
+}
+
+function parseCleanInt(val, fallback = 0) {
+  const num = parseInt(String(val || '').replace(/[^\d-]/g, ''), 10);
+  return isNaN(num) ? fallback : num;
 }
 
 function buildMsFilterTh(tab, key) {
   const pfx = TAB_META[tab].pfx;
   return `
-    <th class="filter-th" style="padding: 3px 2px;">
+    <th class="filter-th">
       <div class="multiselect-container">
-        <button type="button" class="multiselect-btn" id="${pfx}MsBtn_${key}" onclick="toggleCockpitDropdown('${tab}', '${key}')" style="padding: 2px 3px; font-size: 0.73rem;">
+        <button type="button" class="multiselect-btn" id="${pfx}MsBtn_${key}" onclick="toggleCockpitDropdown('${tab}', '${key}')">
           <span class="multiselect-btn-text" id="${pfx}MsText_${key}">All</span>
-          <span style="font-size: 0.6rem; color: #64748b;">▼</span>
+          <span class="text-xs text-muted">▼</span>
         </button>
         <div class="multiselect-dropdown" id="${pfx}MsDropdown_${key}"></div>
       </div>
@@ -95,32 +86,26 @@ function buildMsFilterTh(tab, key) {
 
 function buildTextFilterTh(tab, col, placeholder, id = '') {
   const idAttr = id ? `id="${id}"` : '';
-  return `<th class="filter-th"><input type="text" ${idAttr} class="filter-input" placeholder="${placeholder}" oninput="onCockpitTextFilter('${tab}', '${col}', this.value)" style="padding: 2px 4px; font-size: 0.73rem;"></th>`;
+  return `<th class="filter-th"><input type="text" ${idAttr} class="filter-input" placeholder="${placeholder}" oninput="onCockpitTextFilter('${tab}', '${col}', this.value)"></th>`;
 }
 
-function buildPaginationBar(tab) {
+function buildCockpitPaginationBar(tab) {
   const pfx = TAB_META[tab].pfx;
-  return `
-    <div class="pagination-bar">
-      <div class="flex-start gap-1">
-        <span>Show</span>
-        <select id="${pfx}PageSizeSelect" class="filter-input" onchange="changeCockpitPageSize('${tab}', this.value)" style="padding: 2px 6px; font-size: 0.76rem; border: 1px solid #cbd5e1; border-radius: 4px;">
-          <option value="25">25</option>
-          <option value="50" selected>50</option>
-          <option value="100">100</option>
-        </select>
-        <span>per page</span>
-      </div>
-      <div class="flex-start" style="gap: 10px;">
-        <button type="button" class="btn-act" id="${pfx}BtnPrevPage" onclick="goToCockpitPage('${tab}', cockpitState.pagination['${tab}'].page - 1)" style="padding: 3px 8px; font-size: 0.75rem;">◀ Prev</button>
-        <span id="${pfx}PageInfoDisplay" class="font-normal text-main">Page 1 of 1</span>
-        <button type="button" class="btn-act" id="${pfx}BtnNextPage" onclick="goToCockpitPage('${tab}', cockpitState.pagination['${tab}'].page + 1)" style="padding: 3px 8px; font-size: 0.75rem;">Next ▶</button>
-      </div>
-    </div>`;
+  return `<div class="pagination-bar">${buildPaginationBarHtml({
+    pageSizeId: `${pfx}PageSizeSelect`,
+    prevId: `${pfx}BtnPrevPage`,
+    nextId: `${pfx}BtnNextPage`,
+    infoId: `${pfx}PageInfoDisplay`,
+    pageSize: 50,
+    pageSizeOptions: [25, 50, 100],
+    onPageSizeChange: `changeCockpitPageSize('${tab}', this.value)`,
+    onPrev: `goToCockpitPage('${tab}', cockpitState.pagination['${tab}'].page - 1)`,
+    onNext: `goToCockpitPage('${tab}', cockpitState.pagination['${tab}'].page + 1)`
+  })}</div>`;
 }
 
 // =========================================================================
-// 1. MODULE ENTRY & BASE LAYOUT (4 MAIN GROUPS)
+// 1. MODULE ENTRY & BASE LAYOUT
 // =========================================================================
 function initCockpitModule(forceReload = false) {
   if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
@@ -136,8 +121,7 @@ function initCockpitModule(forceReload = false) {
 
 function renderCockpitBase(container) {
   container.innerHTML = `
-    <!-- 1단 메인 서브탭 (4개 그룹) & 외부 링크 -->
-    <div class="smelter-sub-tabs-wrapper flex-between" style="margin-top: 4px;">
+    <div class="smelter-sub-tabs-wrapper flex-between" style="margin-top:4px;">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnCockpitGroup_strategy" onclick="switchCockpitGroup('strategy')">🎯 Strategy</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_financeGroup" onclick="switchCockpitGroup('financeGroup')">💰 Finance &amp; Tax</button>
@@ -145,10 +129,8 @@ function renderCockpitBase(container) {
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_accounts" onclick="switchCockpitGroup('accounts')">🔑 Accounts</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_wsUsers" onclick="switchCockpitGroup('wsUsers')">👥 WS Users</button>
       </div>
-      <div class="flex-start gap-1" style="padding-right: 4px;">
-        <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" class="btn-action-soft" style="display: inline-flex; align-items: center; gap: 5px; text-decoration: none; font-size: 0.76rem; font-weight: 600; padding: 4px 10px; border-radius: 6px; color: var(--text-main); background: #ffffff; border: 1px solid var(--border-darker);" data-tooltip="Open Google Calendar">
-          📅 Calendar ↗
-        </a>
+      <div class="flex-start gap-1" style="padding-right:4px;">
+        <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" class="btn-action-soft btn-gnb-pw" style="text-decoration:none;" data-tooltip="Open Google Calendar">📅 Calendar ↗</a>
       </div>
     </div>
 
@@ -162,8 +144,8 @@ function renderCockpitBase(container) {
       </div>
     </div>
 
-    <!-- GROUP 2: Finance & Tax (Dashboard + Fixed Costs | Financial Records | Tax Filing) -->
-    <div id="cockpitGroup_financeGroup" class="smelter-sub-pane" style="display: none;">
+    <!-- GROUP 2: Finance & Tax -->
+    <div id="cockpitGroup_financeGroup" class="smelter-sub-pane" style="display:none;">
       <div class="flex-start mb-3">
         <div class="gadsl-sub-tabs">
           <button type="button" class="gadsl-sub-tab-btn active" id="btnFinSub_dashboard" onclick="switchFinanceSubView('dashboard')">📊 Dashboard</button>
@@ -172,25 +154,25 @@ function renderCockpitBase(container) {
         </div>
       </div>
 
-      <!-- 2-A. Dashboard (+ Fixed Costs 하단 통합) -->
+      <!-- 2-A. Dashboard (+ Fixed Costs) -->
       <div id="cockpitSubPaneDashboard" class="gadsl-tab-pane active">
         <div class="viewer-box">
           <div class="viewer-header">
             <div class="viewer-title">Financial Status &amp; Category Breakdown</div>
             <div class="viewer-actions flex-start gap-2">
               <label class="text-sm font-semibold text-muted">Year Filter:</label>
-              <select id="cockpitDashboardYearSelect" class="filter-input font-medium text-sm" onchange="onDashboardYearChange(this.value)" style="padding: 4px 8px; min-width: 110px;"></select>
+              <select id="cockpitDashboardYearSelect" class="page-select" onchange="onDashboardYearChange(this.value)" style="min-width:110px;"></select>
             </div>
           </div>
-          <div id="cockpitDashboardContainer" class="flex-col" style="padding: 16px 20px; gap: 20px;">
+          <div id="cockpitDashboardContainer" class="flex-col" style="padding:16px 20px; gap:20px;">
             <div>
               <div class="flex-between mb-2">
-                <h4 class="text-main font-bold" style="margin: 0; font-size: 0.95rem;">📌 Type Summary</h4>
+                <h4 class="text-main font-bold" style="margin:0; font-size:0.95rem;">📌 Type Summary</h4>
                 <span class="text-xs text-muted">💡 카드를 클릭하면 Financial Records 해당 장부로 즉시 이동합니다.</span>
               </div>
               <div id="dashTypeCardsWrap" class="kpi-grid"></div>
             </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px;">
               <div class="cat-breakdown-box">
                 <div class="cat-breakdown-header">
                   <h5 class="cat-breakdown-title kpi-val-green">🟢 Revenue by Category (매출)</h5>
@@ -209,26 +191,25 @@ function renderCockpitBase(container) {
           </div>
         </div>
 
-        <!-- Fixed Costs 통합 섹션 -->
         <div class="viewer-box">
           <div class="viewer-header">
             <div class="viewer-title">📌 Fixed Costs Management <span class="viewer-badge" id="fixedBadgeCount">0 items</span></div>
             <div class="viewer-actions flex-start gap-2">
-              <span id="fixedTotalCostBadge" class="text-sm font-normal text-main" style="background: #f1f5f9; border: 1px solid var(--border-gray); padding: 4px 10px; border-radius: 6px;">Total Cost: ₩0</span>
+              <span id="fixedTotalCostBadge" class="text-sm font-normal text-main" style="background:#f1f5f9; border:1px solid var(--border-gray); padding:4px 10px; border-radius:6px;">Total Cost: ₩0</span>
             </div>
           </div>
-          <div class="table-wrapper" style="min-height: auto; overflow-x: auto;">
-            <table class="data-table" id="cockpitFixedTable" style="table-layout: fixed; width: 100%; min-width: 940px; font-size: 0.78rem;">
+          <div class="table-wrapper" style="min-height:auto;">
+            <table class="data-table" id="cockpitFixedTable">
               <thead>
                 <tr>
-                  <th class="data-table-th" style="width: 45px;">No</th>
-                  <th class="data-table-th" style="width: 220px;">Item</th>
-                  <th class="data-table-th" style="width: 150px;">Vendor</th>
-                  <th class="data-table-th" style="width: 110px;">Cost</th>
-                  <th class="data-table-th" style="width: 100px;">VAT</th>
-                  <th class="data-table-th" style="width: 120px;">First Purchase</th>
-                  <th class="data-table-th" style="width: 100px;">Interval</th>
-                  <th class="data-table-th">Remarks</th>
+                  <th class="data-table-th col-cf-no">No</th>
+                  <th class="data-table-th col-cf-item">Item</th>
+                  <th class="data-table-th col-cf-vendor">Vendor</th>
+                  <th class="data-table-th col-cf-cost">Cost</th>
+                  <th class="data-table-th col-cf-vat">VAT</th>
+                  <th class="data-table-th col-cf-first">First Purchase</th>
+                  <th class="data-table-th col-cf-interval">Interval</th>
+                  <th class="data-table-th col-cf-remarks">Remarks</th>
                 </tr>
               </thead>
               <tbody id="cockpitFixedTableBody"></tbody>
@@ -238,31 +219,31 @@ function renderCockpitBase(container) {
       </div>
 
       <!-- 2-B. Financial Records -->
-      <div id="cockpitSubPaneFinance" class="gadsl-tab-pane" style="display: none;">
+      <div id="cockpitSubPaneFinance" class="gadsl-tab-pane" style="display:none;">
         <div class="viewer-box">
           <div class="viewer-header">
             <div class="viewer-title">Master Index <span class="viewer-badge" id="finBadgeCount">0 entries</span></div>
             <div class="viewer-actions flex-start gap-2">
-              <span id="finFilteredSummaryBadge" class="text-sm font-normal text-main" style="background: #f1f5f9; border: 1px solid var(--border-gray); padding: 4px 10px; border-radius: 6px;">Total(₩): ₩0 | Supply: ₩0 | Tax: ₩0</span>
-              <button type="button" class="btn-act" onclick="resetCockpitFilters('finance')">🧹 Clear Filters</button>
+              <span id="finFilteredSummaryBadge" class="text-sm font-normal text-main" style="background:#f1f5f9; border:1px solid var(--border-gray); padding:4px 10px; border-radius:6px;">Total(₩): ₩0 | Supply: ₩0 | Tax: ₩0</span>
+              <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('finance')" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
           </div>
-          <div class="table-wrapper" style="overflow-x: auto;">
-            <table class="data-table" id="cockpitFinanceTable" style="table-layout: fixed; width: 100%; min-width: 1030px; font-size: 0.76rem;">
+          <div class="table-wrapper">
+            <table class="data-table" id="cockpitFinanceTable">
               <thead>
                 <tr>
-                  <th class="data-table-th" style="width: 45px;">No.</th>
-                  <th class="data-table-th" style="width: 90px;">Date</th>
-                  <th class="data-table-th" style="width: 52px;">Type</th>
-                  <th class="data-table-th" style="width: 82px;">Category</th>
-                  <th class="data-table-th" style="width: 130px;">Client</th>
-                  <th class="data-table-th" style="width: 105px;">Transaction</th>
-                  <th class="data-table-th" style="min-width: 140px;">Description</th>
-                  <th class="data-table-th" style="width: 78px;">Tax_Type</th>
-                  <th class="data-table-th" style="width: 65px;">Total($)</th>
-                  <th class="data-table-th" style="width: 92px;">Total(₩)</th>
-                  <th class="data-table-th" style="width: 88px;">Supply</th>
-                  <th class="data-table-th" style="width: 78px;">Tax</th>
+                  <th class="data-table-th col-fin-no">No.</th>
+                  <th class="data-table-th col-fin-date">Date</th>
+                  <th class="data-table-th col-fin-type">Type</th>
+                  <th class="data-table-th col-fin-cat">Category</th>
+                  <th class="data-table-th col-fin-client">Client</th>
+                  <th class="data-table-th col-fin-tx">Transaction</th>
+                  <th class="data-table-th col-fin-desc">Description</th>
+                  <th class="data-table-th col-fin-tax-type">Tax_Type</th>
+                  <th class="data-table-th col-fin-usd">Total($)</th>
+                  <th class="data-table-th col-fin-krw">Total(₩)</th>
+                  <th class="data-table-th col-fin-supply">Supply</th>
+                  <th class="data-table-th col-fin-tax">Tax</th>
                 </tr>
                 <tr id="finTableFilterRow">
                   <th class="filter-th"></th>
@@ -282,36 +263,36 @@ function renderCockpitBase(container) {
               <tbody id="cockpitFinanceTableBody"></tbody>
             </table>
           </div>
-          ${buildPaginationBar('finance')}
+          ${buildCockpitPaginationBar('finance')}
         </div>
       </div>
 
       <!-- 2-C. Tax Filing -->
-      <div id="cockpitSubPaneTax" class="gadsl-tab-pane" style="display: none;">
+      <div id="cockpitSubPaneTax" class="gadsl-tab-pane" style="display:none;">
         <div class="viewer-box">
           <div class="viewer-header">
             <div class="viewer-title">Tax Filing Report</div>
-            <div class="viewer-actions flex-start" style="gap: 10px;">
-              <span class="text-xs" style="color: #64748b; background: #f1f5f9; padding: 4px 8px; border-radius: 4px; border: 1px solid #e2e8f0; white-space: nowrap;">
-                🗓 부가세 신고: <strong>1월 &amp; 7월</strong> <span style="color: #cbd5e1; margin: 0 4px;">|</span> 종소세 신고: <strong>5월</strong>
+            <div class="viewer-actions flex-start" style="gap:10px;">
+              <span class="text-xs text-muted" style="background:#f1f5f9; padding:4px 8px; border-radius:4px; border:1px solid #e2e8f0; white-space:nowrap;">
+                🗓 부가세 신고: <strong>1월 &amp; 7월</strong> <span style="color:#cbd5e1; margin:0 4px;">|</span> 종소세 신고: <strong>5월</strong>
               </span>
-              <select id="taxFilingPeriodSelect" class="filter-input font-medium" style="padding: 4px 8px; min-width: 230px;" onchange="onTaxPeriodChange(this.value)"></select>
+              <select id="taxFilingPeriodSelect" class="page-select" style="min-width:230px;" onchange="onTaxPeriodChange(this.value)"></select>
             </div>
           </div>
-          <div style="padding: 16px;">
-            <div id="taxVatSectionBlock" style="display: none;">
-              <h4 class="text-main flex-between mb-2" style="margin-top: 0; font-size: 0.95rem; font-weight: 600;">
+          <div style="padding:16px;">
+            <div id="taxVatSectionBlock" style="display:none;">
+              <h4 class="text-main flex-between mb-2" style="margin-top:0; font-size:0.95rem; font-weight:600;">
                 <span>VAT Declaration</span>
-                <span id="taxVatNetBadge" class="text-sm font-medium" style="padding: 2px 8px; border-radius: 4px;">-</span>
+                <span id="taxVatNetBadge" class="text-sm font-medium" style="padding:2px 8px; border-radius:4px;">-</span>
               </h4>
-              <div class="table-wrapper" style="border: 1px solid var(--border-gray); border-radius: 4px; min-height: auto; max-height: none; overflow-y: visible;">
-                <table class="data-table" style="table-layout: fixed; width: 100%;">
+              <div class="table-wrapper" style="border:1px solid var(--border-gray); border-radius:4px; min-height:auto; max-height:none; overflow-y:visible;">
+                <table class="data-table" id="taxVatTable">
                   <thead>
-                    <tr style="background: #f8fafc;">
-                      <th class="data-table-th" style="width: 220px;">구분 (Hometax Entry)</th>
-                      <th class="data-table-th">세부 내역 및 증빙</th>
-                      <th class="data-table-th" style="width: 185px;">공급가액 (Supply Value)</th>
-                      <th class="data-table-th" style="width: 145px;">세액 (Tax Amount)</th>
+                    <tr>
+                      <th class="data-table-th col-vat-entry">구분 (Hometax Entry)</th>
+                      <th class="data-table-th col-vat-detail">세부 내역 및 증빙</th>
+                      <th class="data-table-th col-vat-supply">공급가액 (Supply Value)</th>
+                      <th class="data-table-th col-vat-tax">세액 (Tax Amount)</th>
                     </tr>
                   </thead>
                   <tbody id="taxVatTableBody"></tbody>
@@ -319,25 +300,25 @@ function renderCockpitBase(container) {
               </div>
             </div>
 
-            <div id="taxIncomeSectionBlock" style="display: none;">
+            <div id="taxIncomeSectionBlock" style="display:none;">
               <div class="flex-between mb-2">
-                <h4 class="text-main flex-start gap-2" style="margin: 0; font-size: 0.95rem; font-weight: 600;">
+                <h4 class="text-main flex-start gap-2" style="margin:0; font-size:0.95rem; font-weight:600;">
                   <span>절세전략비교 (종합소득세 시뮬레이션)</span>
-                  <span class="text-xs font-normal" style="color: #0369a1; background: #e0f2fe; padding: 2px 8px; border-radius: 12px; border: 1px solid #bae6fd;">간편장부 입력 시 기준경비 자동 반영</span>
+                  <span class="text-xs font-normal" style="color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:12px; border:1px solid #bae6fd;">간편장부 입력 시 기준경비 자동 반영</span>
                 </h4>
                 <div class="flex-start gap-2">
-                  <button type="button" class="btn-act text-xs" onclick="resetTaxInputsToDefault()" style="padding: 3px 8px;" title="시트 원본 기본값으로 복원">↺ 원본값 리셋</button>
-                  <span id="taxIncomeNetBadge" class="text-sm font-medium" style="padding: 2px 8px; border-radius: 4px;">-</span>
+                  <button type="button" class="btn-action-soft text-xs" onclick="resetTaxInputsToDefault()" style="padding:3px 8px;" title="시트 원본 기본값으로 복원">↺ 원본값 리셋</button>
+                  <span id="taxIncomeNetBadge" class="text-sm font-medium" style="padding:2px 8px; border-radius:4px;">-</span>
                 </div>
               </div>
-              <div class="table-wrapper mb-4" style="border: 1px solid var(--border-gray); border-radius: 4px; min-height: auto; max-height: none; overflow-y: visible; overflow-x: hidden;">
-                <table class="data-table" id="taxStrategyTable" style="table-layout: fixed; width: 100%; font-size: 0.78rem;">
-                  <thead><tr style="background: #f8fafc;"></tr></thead>
+              <div class="table-wrapper mb-4" style="border:1px solid var(--border-gray); border-radius:4px; min-height:auto; max-height:none; overflow:visible;">
+                <table class="data-table" id="taxStrategyTable">
+                  <thead><tr></tr></thead>
                   <tbody id="taxStrategyTableBody"></tbody>
                 </table>
               </div>
-              <div style="background: #f8fafc; border: 1px solid var(--border-gray); border-radius: 4px; padding: 12px 16px; font-size: 0.82rem; line-height: 1.6;">
-                <div class="font-semibold mb-1" style="color: #15803d;">💡 무엇이 유리한지 여기서 비교 &amp; 3대 절세 행동 요령</div>
+              <div class="bg-slate" style="border:1px solid var(--border-gray); border-radius:4px; padding:12px 16px; font-size:0.82rem; line-height:1.6;">
+                <div class="font-semibold mb-1" style="color:#15803d;">💡 무엇이 유리한지 여기서 비교 &amp; 3대 절세 행동 요령</div>
                 <div class="text-body">
                   1. <strong>간편장부 작성 필수:</strong> 용인시 일반 창업 감면(산출세액 50%)은 간편장부 기장 시에만 적용되며, 기준경비 추계신고 시 전액 배제됩니다.<br>
                   2. <strong>공제 한도 최대 채우기:</strong> 노란우산공제(최대 500만 원)와 개인연금저축(최대 600만 원)은 한도까지 납입하여 세액공제를 극대화합니다.<br>
@@ -350,8 +331,8 @@ function renderCockpitBase(container) {
       </div>
     </div>
 
-    <!-- GROUP 3: CRM & Outreach (Contacts 기본 | Job Postings) -->
-    <div id="cockpitGroup_crmGroup" class="smelter-sub-pane" style="display: none;">
+    <!-- GROUP 3: CRM & Outreach -->
+    <div id="cockpitGroup_crmGroup" class="smelter-sub-pane" style="display:none;">
       <div class="flex-start mb-3">
         <div class="gadsl-sub-tabs">
           <button type="button" class="gadsl-sub-tab-btn active" id="btnCrmSub_contacts" onclick="switchCrmSubView('contacts')">📇 Contacts</button>
@@ -365,24 +346,24 @@ function renderCockpitBase(container) {
           <div class="viewer-header">
             <div class="viewer-title">Contacts Directory <span class="viewer-badge" id="conBadgeCount">0 entries</span></div>
             <div class="viewer-actions">
-              <button type="button" class="btn-act" onclick="resetCockpitFilters('contacts')">🧹 Clear Filters</button>
+              <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('contacts')" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
           </div>
-          <div class="table-wrapper" style="overflow-x: auto;">
-            <table class="data-table" id="cockpitContactsTable" style="table-layout: fixed; width: 100%; min-width: 1200px; font-size: 0.76rem;">
+          <div class="table-wrapper">
+            <table class="data-table" id="cockpitContactsTable">
               <thead>
                 <tr>
-                  <th class="data-table-th" style="width: 3.5%;">No.</th>
-                  <th class="data-table-th" style="width: 8%;">Name (Email)</th>
-                  <th class="data-table-th" style="width: 12%;">Company</th>
-                  <th class="data-table-th" style="width: 8%;">Job Title</th>
-                  <th class="data-table-th" style="width: 6%;">IMDS</th>
-                  <th class="data-table-th" style="width: 6%;">Reg/RM</th>
-                  <th class="data-table-th" style="width: 6%;">Inquiry</th>
-                  <th class="data-table-th" style="width: 8%;">Supply Chain</th>
-                  <th class="data-table-th" style="width: 6%;">KORECA</th>
-                  <th class="data-table-th" style="width: 6%;">MDSK</th>
-                  <th class="data-table-th" style="width: auto;">Remarks</th>
+                  <th class="data-table-th col-con-no">No.</th>
+                  <th class="data-table-th col-con-name">Name (Email)</th>
+                  <th class="data-table-th col-con-company">Company</th>
+                  <th class="data-table-th col-con-title">Job Title</th>
+                  <th class="data-table-th col-con-imds">IMDS</th>
+                  <th class="data-table-th col-con-reg">Reg/RM</th>
+                  <th class="data-table-th col-con-inquiry">Inquiry</th>
+                  <th class="data-table-th col-con-sc">Supply Chain</th>
+                  <th class="data-table-th col-con-koreca">KORECA</th>
+                  <th class="data-table-th col-con-mdsk">MDSK</th>
+                  <th class="data-table-th col-con-remarks">Remarks</th>
                 </tr>
                 <tr id="conTableFilterRow">
                   <th class="filter-th"></th>
@@ -401,39 +382,39 @@ function renderCockpitBase(container) {
               <tbody id="cockpitContactsTableBody"></tbody>
             </table>
           </div>
-          ${buildPaginationBar('contacts')}
+          ${buildCockpitPaginationBar('contacts')}
         </div>
       </div>
 
       <!-- 3-B. Job Postings -->
-      <div id="cockpitSubPaneJob" class="gadsl-tab-pane" style="display: none;">
+      <div id="cockpitSubPaneJob" class="gadsl-tab-pane" style="display:none;">
         <div class="viewer-box">
           <div class="viewer-header">
             <div class="viewer-title">Job Postings <span class="viewer-badge" id="jobBadgeCount">0 entries</span></div>
             <div class="viewer-actions">
-              <button type="button" class="btn-act" onclick="resetCockpitFilters('job')">🧹 Clear Filters</button>
+              <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('job')" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
           </div>
-          <div style="border-bottom: 1px solid var(--border-gray); background: #f8fafc;">
-            <div class="flex-start gap-2" style="padding: 8px 14px;">
+          <div class="bg-slate" style="border-bottom:1px solid var(--border-gray);">
+            <div class="flex-start gap-2" style="padding:8px 14px;">
               <span class="text-sm font-semibold text-main">💼 Screening Status Overview</span>
-              <span class="viewer-badge text-muted text-xs" id="jobOutreachTotalBadge" style="background: #e2e8f0; padding: 1px 6px;">0 entries</span>
+              <span class="viewer-badge text-muted text-xs" id="jobOutreachTotalBadge" style="background:#e2e8f0; padding:1px 6px;">0 entries</span>
             </div>
-            <div id="jobOutreachSummaryBody" class="flex-start gap-1 flex-wrap" style="padding: 6px 14px 12px 14px; background: #ffffff; border-top: 1px solid #f1f5f9;"></div>
+            <div id="jobOutreachSummaryBody" class="flex-start gap-1 flex-wrap" style="padding:6px 14px 12px; background:#fff; border-top:1px solid #f1f5f9;"></div>
           </div>
-          <div class="table-wrapper" style="overflow-x: auto;">
-            <table class="data-table" id="cockpitJobPostingsTable" style="table-layout: fixed; width: 100%; font-size: 0.76rem;">
+          <div class="table-wrapper">
+            <table class="data-table" id="cockpitJobPostingsTable">
               <thead>
                 <tr>
-                  <th class="data-table-th" style="width: 3.5%;">No.</th>
-                  <th class="data-table-th" style="width: 6.5%;">Source</th>
-                  <th class="data-table-th" style="width: 7%;">Searched</th>
-                  <th class="data-table-th" style="width: 11%;">Company</th>
-                  <th class="data-table-th" style="width: 21%;">Job Title (Link)</th>
-                  <th class="data-table-th" style="width: 8.5%;">Screening</th>
-                  <th class="data-table-th" style="width: 8.5%;">Outreach Status</th>
-                  <th class="data-table-th" style="width: 13%;">Contact (E-mail)</th>
-                  <th class="data-table-th" style="width: 21%;">Remarks</th>
+                  <th class="data-table-th col-job-no">No.</th>
+                  <th class="data-table-th col-job-source">Source</th>
+                  <th class="data-table-th col-job-searched">Searched</th>
+                  <th class="data-table-th col-job-company">Company</th>
+                  <th class="data-table-th col-job-title">Job Title (Link)</th>
+                  <th class="data-table-th col-job-screen">Screening</th>
+                  <th class="data-table-th col-job-outreach">Outreach Status</th>
+                  <th class="data-table-th col-job-contact">Contact (E-mail)</th>
+                  <th class="data-table-th col-job-remarks">Remarks</th>
                 </tr>
                 <tr id="jobTableFilterRow">
                   <th class="filter-th"></th>
@@ -450,30 +431,30 @@ function renderCockpitBase(container) {
               <tbody id="cockpitJobPostingsTableBody"></tbody>
             </table>
           </div>
-          ${buildPaginationBar('job')}
+          ${buildCockpitPaginationBar('job')}
         </div>
       </div>
     </div>
 
     <!-- GROUP 4: Accounts -->
-    <div id="cockpitGroup_accounts" class="smelter-sub-pane" style="display: none;">
+    <div id="cockpitGroup_accounts" class="smelter-sub-pane" style="display:none;">
       <div class="viewer-box">
         <div class="viewer-header">
           <div class="viewer-title">System &amp; Service Accounts <span class="viewer-badge" id="accountsBadgeCount">0 entries</span></div>
           <div class="viewer-actions">
-            <button type="button" class="btn-act" onclick="resetCockpitFilters('accounts')">🧹 Clear Filters</button>
+            <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('accounts')" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
-        <div class="table-wrapper" style="overflow-x: auto;">
-          <table class="data-table" id="cockpitAccountsTable" style="table-layout: fixed; width: 100%; min-width: 950px; font-size: 0.78rem;">
+        <div class="table-wrapper">
+          <table class="data-table" id="cockpitAccountsTable">
             <thead>
               <tr>
-                <th class="data-table-th" style="width: 45px;">No.</th>
-                <th class="data-table-th" style="width: 140px;">Site</th>
-                <th class="data-table-th" style="width: 130px;">Company ID</th>
-                <th class="data-table-th" style="width: 140px;">Root / Org Unit</th>
-                <th class="data-table-th" style="width: 240px;">ID / Email</th>
-                <th class="data-table-th">Remarks</th>
+                <th class="data-table-th col-acc-no">No.</th>
+                <th class="data-table-th col-acc-site">Site</th>
+                <th class="data-table-th col-acc-compid">Company ID</th>
+                <th class="data-table-th col-acc-orgunit">Root / Org Unit</th>
+                <th class="data-table-th col-acc-id">ID / Email</th>
+                <th class="data-table-th col-acc-remarks">Remarks</th>
               </tr>
               <tr id="accTableFilterRow">
                 <th class="filter-th"></th>
@@ -487,37 +468,37 @@ function renderCockpitBase(container) {
             <tbody id="cockpitAccountsTableBody"></tbody>
           </table>
         </div>
-        ${buildPaginationBar('accounts')}
+        ${buildCockpitPaginationBar('accounts')}
       </div>
     </div>
 
-    <!-- GROUP 5: WS Users (Supabase Auth & ws_profiles 관리) -->
-    <div id="cockpitGroup_wsUsers" class="smelter-sub-pane" style="display: none;">
+    <!-- GROUP 5: WS Users -->
+    <div id="cockpitGroup_wsUsers" class="smelter-sub-pane" style="display:none;">
       <div class="viewer-box">
         <div class="viewer-header">
           <div class="viewer-title">Workspace Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
           <div class="viewer-actions flex-start gap-2">
-            <button type="button" class="btn-act" onclick="loadWsUsersData()">🔄 Refresh</button>
-            <button type="button" class="btn-act" onclick="resetCockpitFilters('wsUsers')">🧹 Clear Filters</button>
+            <button type="button" class="btn-action-soft" onclick="loadWsUsersData()">🔄 Refresh</button>
+            <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>
             <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
           </div>
         </div>
         <div class="table-wrapper">
-          <table class="data-table" id="cockpitWsUsersTable" style="table-layout: fixed; width: 100%; font-size: 0.77rem;">
+          <table class="data-table" id="cockpitWsUsersTable">
             <thead>
               <tr>
-                <th class="data-table-th" style="width: 3.5%;">No.</th>
-                <th class="data-table-th" style="width: 13.5%;">Email (User ID)</th>
-                <th class="data-table-th" style="width: 8%;">Name</th>
-                <th class="data-table-th" style="width: 9.5%;">Company</th>
-                <th class="data-table-th" style="width: 6.5%;">Company ID</th>
-                <th class="data-table-th" style="width: 11%;">Allowed Tabs</th>
-                <th class="data-table-th" style="width: 5.5%;">Status</th>
-                <th class="data-table-th" style="width: 5%;">Role</th>
-                <th class="data-table-th" style="width: 11%;">Last Logged In</th>
-                <th class="data-table-th" style="width: 7.5%;">Expires At</th>
-                <th class="data-table-th" style="width: auto;">Remarks</th>
-                <th class="data-table-th" style="width: 6.5%;">Actions</th>
+                <th class="data-table-th col-wsu-no">No.</th>
+                <th class="data-table-th col-wsu-email">Email (User ID)</th>
+                <th class="data-table-th col-wsu-name">Name</th>
+                <th class="data-table-th col-wsu-company">Company</th>
+                <th class="data-table-th col-wsu-compid">Company ID</th>
+                <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
+                <th class="data-table-th col-wsu-status">Status</th>
+                <th class="data-table-th col-wsu-role">Role</th>
+                <th class="data-table-th col-wsu-login">Last Logged In</th>
+                <th class="data-table-th col-wsu-expires">Expires At</th>
+                <th class="data-table-th col-wsu-remarks">Remarks</th>
+                <th class="data-table-th col-wsu-actions">Actions</th>
               </tr>
               <tr id="wsuTableFilterRow">
                 <th class="filter-th"></th>
@@ -537,7 +518,7 @@ function renderCockpitBase(container) {
             <tbody id="cockpitWsUsersTableBody"></tbody>
           </table>
         </div>
-        ${buildPaginationBar('wsUsers')}
+        ${buildCockpitPaginationBar('wsUsers')}
       </div>
     </div>
   `;
@@ -573,21 +554,17 @@ async function loadCockpitData() {
       cockpitState.jobPostings = json.data.jobPostings || [];
       cockpitState.fixedCosts = (json.data.fixedCosts || []).map((r, idx) => Array.isArray(r) ? ({
         no: idx + 1,
-        item: String(r[0] || '').trim(),
-        vendor: String(r[1] || '').trim(),
-        vendorLink: String(r[2] || '').trim(),
+        item: trimVal(r[0]),
+        vendor: trimVal(r[1]),
+        vendorLink: trimVal(r[2]),
         cost: parseCleanInt(r[3], 0),
         vat: parseCleanInt(r[4], 0),
         firstPurchase: String(r[5] || '').slice(0, 10),
-        interval: String(r[6] || 'Annual').trim(),
-        remarks: String(r[7] || '').trim()
+        interval: trimVal(r[6]) || 'Annual',
+        remarks: trimVal(r[7])
       }) : { ...r, no: idx + 1 });
 
       cockpitState.isLoaded = true;
-
-      Object.keys(cockpitState.multiFilters).forEach(tab => {
-        Object.keys(cockpitState.multiFilters[tab]).forEach(k => populateCockpitDropdown(tab, k));
-      });
       setDefaultJobScreeningFilters();
       populateTaxPeriodDropdown();
       populateDashboardYearDropdown();
@@ -609,17 +586,14 @@ async function loadCockpitData() {
 }
 
 // =========================================================================
-// 3. TAB NAVIGATION (2-TIER)
+// 3. TAB NAVIGATION
 // =========================================================================
 function switchCockpitGroup(group) {
   cockpitState.currentGroup = group;
   ['strategy', 'financeGroup', 'crmGroup', 'accounts', 'wsUsers'].forEach(g => {
-    const btn = document.getElementById(`btnCockpitGroup_${g}`);
+    document.getElementById(`btnCockpitGroup_${g}`)?.classList.toggle('active', g === group);
     const pane = document.getElementById(`cockpitGroup_${g}`);
-    if (btn && pane) {
-      btn.classList.toggle('active', g === group);
-      pane.style.display = (g === group) ? 'block' : 'none';
-    }
+    if (pane) pane.style.display = (g === group) ? 'block' : 'none';
   });
 
   if (group === 'strategy') renderStrategyView();
@@ -636,12 +610,9 @@ function switchFinanceSubView(sub) {
   cockpitState.currentFinSub = sub;
   const map = { dashboard: 'cockpitSubPaneDashboard', finance: 'cockpitSubPaneFinance', tax: 'cockpitSubPaneTax' };
   Object.entries(map).forEach(([k, paneId]) => {
-    const btn = document.getElementById(`btnFinSub_${k}`);
+    document.getElementById(`btnFinSub_${k}`)?.classList.toggle('active', k === sub);
     const pane = document.getElementById(paneId);
-    if (btn && pane) {
-      btn.classList.toggle('active', k === sub);
-      pane.style.display = (k === sub) ? 'block' : 'none';
-    }
+    if (pane) pane.style.display = (k === sub) ? 'block' : 'none';
   });
 
   if (sub === 'dashboard') { renderDashboardView(); renderFixedCostsTable(); }
@@ -653,12 +624,9 @@ function switchCrmSubView(sub) {
   cockpitState.currentCrmSub = sub;
   const map = { contacts: 'cockpitSubPaneContacts', job: 'cockpitSubPaneJob' };
   Object.entries(map).forEach(([k, paneId]) => {
-    const btn = document.getElementById(`btnCrmSub_${k}`);
+    document.getElementById(`btnCrmSub_${k}`)?.classList.toggle('active', k === sub);
     const pane = document.getElementById(paneId);
-    if (btn && pane) {
-      btn.classList.toggle('active', k === sub);
-      pane.style.display = (k === sub) ? 'block' : 'none';
-    }
+    if (pane) pane.style.display = (k === sub) ? 'block' : 'none';
   });
 
   if (sub === 'contacts') renderContactsTable();
@@ -668,105 +636,65 @@ function switchCrmSubView(sub) {
 // =========================================================================
 // 4. UNIFIED MULTISELECT DROPDOWN & PAGINATION / FILTER ENGINE
 // =========================================================================
-function getCockpitDataset(tab) {
-  if (tab === 'job') return cockpitState.jobPostings || [];
-  return cockpitState[tab] || [];
-}
+const getCockpitDataset = tab => (tab === 'job' ? cockpitState.jobPostings : cockpitState[tab]) || [];
 
 function checkCockpitMultiMatch(cellVal, set) {
-  if (!set || set.size === 0) return true;
-  const v = cleanCellVal(cellVal);
+  if (!set || !set.size) return true;
+  const v = cleanVal(cellVal);
   return v ? set.has(v) : set.has('(blank)');
-}
-
-function populateCockpitDropdown(tab, key) {
-  const pfx = TAB_META[tab].pfx;
-  const dd = document.getElementById(`${pfx}MsDropdown_${key}`);
-  if (!dd) return;
-
-  const currentSet = cockpitState.multiFilters[tab][key];
-  const uniqueSet = new Set();
-  let hasBlank = false;
-
-  getCockpitDataset(tab).forEach(item => {
-    const rawVal = (tab === 'job' && key === 'status') ? (item.status || item.screening) : item[key];
-    const val = cleanCellVal(rawVal);
-    if (!val) hasBlank = true;
-    else uniqueSet.add(val);
-  });
-
-  const unique = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
-  if (hasBlank) unique.unshift('(blank)');
-
-  const validSet = new Set(unique);
-  for (const v of currentSet) {
-    if (!validSet.has(v)) currentSet.delete(v);
-  }
-
-  const msText = document.getElementById(`${pfx}MsText_${key}`);
-  if (msText) msText.textContent = !currentSet.size ? 'All' : `${currentSet.size} selected`;
-
-  dd.innerHTML = `
-    <label class="multiselect-item">
-      <input type="checkbox" id="${pfx}ChkAll_${key}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllCockpitDropdown('${tab}', '${key}', this)">
-      <span>(Select All)</span>
-    </label>
-    <hr style="margin: 3px 0; border: 0; border-top: 1px solid #e5e7eb;">` +
-    unique.map(val => {
-      const label = val === '(blank)' ? '<span class="text-muted font-normal">(blank)</span>' : escapeCockpitHtml(val);
-      return `
-        <label class="multiselect-item">
-          <input type="checkbox" data-tab="${tab}" data-key="${key}" data-val="${escapeCockpitHtml(val)}" ${currentSet.has(val) ? 'checked' : ''} onchange="toggleCockpitDropdownItemElement(this)">
-          <span>${label}</span>
-        </label>`;
-    }).join('');
 }
 
 function toggleCockpitDropdown(tab, key) {
   const pfx = TAB_META[tab].pfx;
-  const dd = document.getElementById(`${pfx}MsDropdown_${key}`);
-  const btn = document.getElementById(`${pfx}MsBtn_${key}`);
-  if (!dd || !btn) return;
+  const ddId = `${pfx}MsDropdown_${key}`;
+  const btnId = `${pfx}MsBtn_${key}`;
+  const txtId = `${pfx}MsText_${key}`;
+  const chkAllId = `${pfx}ChkAll_${key}`;
 
-  const isShowing = dd.classList.contains('show');
-  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  WsDropdown.toggle(ddId, btnId, dd => {
+    const currentSet = cockpitState.multiFilters[tab][key];
+    const uniqueSet = new Set();
+    let hasBlank = false;
 
-  if (!isShowing) {
-    populateCockpitDropdown(tab, key);
-    const r = btn.getBoundingClientRect();
-    dd.style.top = `${r.bottom + 4}px`;
-    dd.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - 240))}px`;
-    dd.classList.add('show');
-  }
-}
+    getCockpitDataset(tab).forEach(item => {
+      const rawVal = (tab === 'job' && key === 'status') ? (item.status || item.screening) : item[key];
+      const v = cleanVal(rawVal);
+      if (!v) hasBlank = true;
+      else uniqueSet.add(v);
+    });
 
-function selectAllCockpitDropdown(tab, key, chk) {
-  const pfx = TAB_META[tab].pfx;
-  cockpitState.multiFilters[tab][key].clear();
-  document.querySelectorAll(`#${pfx}MsDropdown_${key} input[type="checkbox"]`).forEach(c => { if (c !== chk) c.checked = false; });
-  const msText = document.getElementById(`${pfx}MsText_${key}`);
-  if (msText) msText.textContent = 'All';
-  triggerCockpitTableRender(tab);
-}
+    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
+    if (hasBlank) values.unshift('(blank)');
 
-function toggleCockpitDropdownItemElement(chk) {
-  if (!chk) return;
-  const tab = chk.getAttribute('data-tab');
-  const key = chk.getAttribute('data-key');
-  const val = chk.getAttribute('data-val');
-  const pfx = TAB_META[tab].pfx;
-  const set = cockpitState.multiFilters[tab][key];
+    const validSet = new Set(values);
+    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+    WsDropdown.syncLabel(txtId, currentSet);
 
-  chk.checked ? set.add(val) : set.delete(val);
-  const chkAll = document.getElementById(`${pfx}ChkAll_${key}`);
-  if (chkAll) chkAll.checked = !set.size;
-  const msText = document.getElementById(`${pfx}MsText_${key}`);
-  if (msText) msText.textContent = !set.size ? 'All' : `${set.size} selected`;
-  triggerCockpitTableRender(tab);
+    WsDropdown.render(dd, {
+      values,
+      selectedSet: currentSet,
+      chkAllId,
+      onSelectAll: chk => {
+        currentSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        WsDropdown.syncLabel(txtId, currentSet, chkAllId);
+        triggerCockpitTableRender(tab);
+      },
+      onToggle: (val, checked) => {
+        checked ? currentSet.add(val) : currentSet.delete(val);
+        WsDropdown.syncLabel(txtId, currentSet, chkAllId);
+        triggerCockpitTableRender(tab);
+      }
+    });
+  });
 }
 
 function triggerCockpitTableRender(tab) {
   cockpitState.pagination[tab].page = 1;
+  renderCockpitTab(tab);
+}
+
+function renderCockpitTab(tab) {
   if (tab === 'finance') renderFinanceTable();
   else if (tab === 'accounts') renderAccountsTable();
   else if (tab === 'contacts') renderContactsTable();
@@ -796,11 +724,7 @@ function goToCockpitPage(tab, page) {
   const totalPages = p.totalPages || 1;
   if (page < 1 || page > totalPages) return;
   p.page = page;
-  if (tab === 'finance') renderFinanceTable();
-  else if (tab === 'accounts') renderAccountsTable();
-  else if (tab === 'contacts') renderContactsTable();
-  else if (tab === 'job') renderJobPostingsTable();
-  else if (tab === 'wsUsers') renderWsUsersTable();
+  renderCockpitTab(tab);
 }
 
 function changeCockpitPageSize(tab, newSize) {
@@ -820,14 +744,15 @@ function paginateAndSync(tab, filteredRows) {
   const pagedRows = filteredRows.slice(startIdx, startIdx + p.pageSize);
 
   const badge = document.getElementById(badgeId);
-  if (badge) badge.innerText = `${totalItems} entries`;
+  if (badge) badge.textContent = tab === 'wsUsers' ? `${totalItems} users` : `${totalItems} entries`;
 
-  const pageInfo = document.getElementById(`${pfx}PageInfoDisplay`);
-  const btnPrev = document.getElementById(`${pfx}BtnPrevPage`);
-  const btnNext = document.getElementById(`${pfx}BtnNextPage`);
-  if (pageInfo) pageInfo.innerText = `Page ${p.page} of ${totalPages}`;
-  if (btnPrev) btnPrev.disabled = (p.page <= 1);
-  if (btnNext) btnNext.disabled = (p.page >= totalPages);
+  syncPaginationUI({
+    infoId: `${pfx}PageInfoDisplay`,
+    prevId: `${pfx}BtnPrevPage`,
+    nextId: `${pfx}BtnNextPage`,
+    page: p.page,
+    totalPages
+  });
 
   return { pagedRows, startIdx };
 }
@@ -841,14 +766,14 @@ function renderStrategyView() {
   if (!container) return;
 
   const list = cockpitState.strategy || [];
-  if (badge) badge.innerText = `${list.length} pillars`;
+  if (badge) badge.textContent = `${list.length} pillars`;
 
   if (!list.length) {
-    container.innerHTML = '<div class="empty-state-row" style="grid-column: 1 / -1; padding: 40px;">등록된 전략 데이터가 없습니다. Google Sheets의 Strategy 탭을 확인해 주세요.</div>';
+    container.innerHTML = '<div class="empty-state-row" style="grid-column:1/-1; padding:40px;">등록된 전략 데이터가 없습니다. Google Sheets의 Strategy 탭을 확인해 주세요.</div>';
     return;
   }
 
-  const getTheme = (title) => {
+  const getTheme = title => {
     const t = String(title || '').toLowerCase();
     if (t.includes('목표') || t.includes('objective')) return { cls: 'theme-objective', badge: 'Core Missions' };
     if (t.includes('기본') || t.includes('fundamental')) return { cls: 'theme-activities', badge: 'Daily Operations' };
@@ -867,15 +792,15 @@ function renderStrategyView() {
     for (let i = 0; i < count; i++) {
       itemsHtml += `
         <li class="strategy-item-box">
-          <div class="strategy-item-kor"><span class="strategy-bullet-icon">▪</span><span>${escapeCockpitHtml(korItems[i] || '')}</span></div>
-          ${engItems[i] ? `<div class="strategy-item-eng">${escapeCockpitHtml(engItems[i])}</div>` : ''}
+          <div class="strategy-item-kor"><span class="strategy-bullet-icon">▪</span><span>${escapeHtml(korItems[i] || '')}</span></div>
+          ${engItems[i] ? `<div class="strategy-item-eng">${escapeHtml(engItems[i])}</div>` : ''}
         </li>`;
     }
 
     return `
       <div class="strategy-card ${meta.cls}">
         <div class="strategy-card-header">
-          <h4 class="strategy-card-title"><span>${escapeCockpitHtml(item.title)}</span></h4>
+          <h4 class="strategy-card-title"><span>${escapeHtml(item.title)}</span></h4>
           <span class="strategy-card-badge">${meta.badge}</span>
         </div>
         <ul class="strategy-items-list">${itemsHtml || '<li class="text-muted text-xs">내역 없음</li>'}</ul>
@@ -884,7 +809,7 @@ function renderStrategyView() {
 }
 
 // =========================================================================
-// 6. DASHBOARD & FIXED COSTS (INTEGRATED)
+// 6. DASHBOARD & FIXED COSTS
 // =========================================================================
 function populateDashboardYearDropdown() {
   const select = document.getElementById('cockpitDashboardYearSelect');
@@ -894,7 +819,7 @@ function populateDashboardYearDropdown() {
     cockpitState.finance.map(r => (r.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y))
   )).sort((a, b) => Number(b) - Number(a));
 
-  select.innerHTML = `<option value="ALL">All Years</option>` + years.map(y => `<option value="${y}">${y}</option>`).join('');
+  select.innerHTML = '<option value="ALL">All Years</option>' + years.map(y => `<option value="${y}">${y}</option>`).join('');
   const currentYear = String(new Date().getFullYear());
   const defaultYear = years.includes(currentYear) ? currentYear : (years[0] || 'ALL');
   cockpitState.dashboardYear = (cockpitState.dashboardYear === 'ALL' || years.includes(cockpitState.dashboardYear)) ? cockpitState.dashboardYear : defaultYear;
@@ -916,13 +841,11 @@ function navigateToFinanceWithFilter(type = null, category = null) {
   }
   if (type) {
     cockpitState.multiFilters.finance.type.add(type);
-    const msText = document.getElementById('finMsText_type');
-    if (msText) msText.textContent = '1 selected';
+    WsDropdown.syncLabel('finMsText_type', cockpitState.multiFilters.finance.type);
   }
   if (category) {
     cockpitState.multiFilters.finance.category.add(category);
-    const msText = document.getElementById('finMsText_category');
-    if (msText) msText.textContent = '1 selected';
+    WsDropdown.syncLabel('finMsText_category', cockpitState.multiFilters.finance.category);
   }
 
   switchCockpitGroup('financeGroup');
@@ -940,7 +863,7 @@ function renderDashboardView() {
     const krw = Math.round(Number(r.totalKRW) || 0);
     const supply = Math.round(Number(r.supply) || 0);
     const tax = Math.round(Number(r.tax) || 0);
-    const cat = String(r.category || '기타').trim() || '기타';
+    const cat = trimVal(r.category) || '기타';
 
     if (r.type === '매출') {
       revTotal += krw; revSupply += supply; revTax += tax;
@@ -968,7 +891,7 @@ function renderDashboardView() {
     wrap.innerHTML = cards.map(c => `
       <div class="kpi-card clickable" onclick="navigateToFinanceWithFilter(${c.type}, null)">
         <div class="kpi-card-header">
-          <span class="kpi-card-title text-body font-bold" style="font-size: 0.82rem;">${c.title}</span>
+          <span class="kpi-card-title text-body font-bold" style="font-size:0.82rem;">${c.title}</span>
           <span class="kpi-card-badge ${c.cls}">${c.badge}</span>
         </div>
         <div class="kpi-card-value ${c.cls}">₩${c.val.toLocaleString('ko-KR')}</div>
@@ -979,24 +902,24 @@ function renderDashboardView() {
   const renderBars = (map, total, listId, badgeId, color, typeParam) => {
     const listEl = document.getElementById(listId);
     const badgeEl = document.getElementById(badgeId);
-    if (badgeEl) badgeEl.innerText = `₩${total.toLocaleString('ko-KR')}`;
+    if (badgeEl) badgeEl.textContent = `₩${total.toLocaleString('ko-KR')}`;
     if (!listEl) return;
 
     const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
     if (!sorted.length || !total) {
-      listEl.innerHTML = '<div class="empty-state-row text-sm" style="padding: 16px;">내역이 없습니다.</div>';
+      listEl.innerHTML = '<div class="empty-state-row text-sm" style="padding:16px;">내역이 없습니다.</div>';
       return;
     }
 
     listEl.innerHTML = sorted.map(([name, amt]) => {
       const pct = Math.round((amt / total) * 100);
       return `
-        <div class="cat-item" onclick="navigateToFinanceWithFilter('${typeParam}', '${escapeCockpitHtml(name)}')">
+        <div class="cat-item" onclick="navigateToFinanceWithFilter('${typeParam}', '${escapeHtmlAttr(name)}')">
           <div class="cat-item-top">
-            <span class="cat-item-name">${escapeCockpitHtml(name)}</span>
+            <span class="cat-item-name">${escapeHtml(name)}</span>
             <span class="cat-item-val">₩${amt.toLocaleString('ko-KR')} (${pct}%) ↗</span>
           </div>
-          <div class="cat-bar-bg"><div class="cat-bar-fill" style="width: ${pct}%; background: ${color};"></div></div>
+          <div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${pct}%; background:${color};"></div></div>
         </div>`;
     }).join('');
   };
@@ -1013,8 +936,8 @@ function renderFixedCostsTable() {
 
   const list = cockpitState.fixedCosts || [];
   const sumCost = list.reduce((acc, item) => acc + (Number(item.cost) || 0), 0);
-  if (badge) badge.innerText = `${list.length} items`;
-  if (totalBadge) totalBadge.innerText = `Total Cost: ₩${sumCost.toLocaleString('ko-KR')}`;
+  if (badge) badge.textContent = `${list.length} items`;
+  if (totalBadge) totalBadge.textContent = `Total Cost: ₩${sumCost.toLocaleString('ko-KR')}`;
 
   if (!list.length) {
     tbody.innerHTML = '<tr><td colspan="8" class="empty-state-row text-sm">No fixed costs found.</td></tr>';
@@ -1022,20 +945,22 @@ function renderFixedCostsTable() {
   }
 
   tbody.innerHTML = list.map((r, idx) => {
-    const vLink = cleanCellVal(r.vendorLink);
-    const vName = escapeCockpitHtml(r.vendor || '');
-    const vendorHtml = vLink ? `<a href="${escapeCockpitHtml(vLink)}" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration: none;">${vName}</a>` : vName;
+    const vLink = cleanVal(r.vendorLink);
+    const vName = escapeHtml(r.vendor || '');
+    const vendorHtml = vLink
+      ? `<a href="${escapeHtmlAttr(vLink)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;">${vName}</a>`
+      : vName;
 
     return `
       <tr>
-        <td class="data-cell cell-center text-muted text-sm font-normal">${idx + 1}</td>
-        <td class="data-cell text-main font-normal">${escapeCockpitHtml(r.item || '')}</td>
-        <td class="data-cell font-normal">${vendorHtml}</td>
-        <td class="data-cell cell-right font-normal">₩${(Number(r.cost) || 0).toLocaleString('ko-KR')}</td>
-        <td class="data-cell cell-right text-muted font-normal">${Number(r.vat) ? `₩${Number(r.vat).toLocaleString('ko-KR')}` : ''}</td>
-        <td class="data-cell cell-center text-muted font-normal">${escapeCockpitHtml(r.firstPurchase || '')}</td>
-        <td class="data-cell cell-center"><span class="text-xs text-muted font-normal" style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${escapeCockpitHtml(r.interval || 'Annual')}</span></td>
-        <td class="data-cell text-muted font-normal cell-ellipsis" title="${escapeCockpitHtml(r.remarks || '')}">${escapeCockpitHtml(r.remarks || '')}</td>
+        <td class="data-cell cell-center text-muted text-sm">${idx + 1}</td>
+        <td class="data-cell text-main">${escapeHtml(r.item || '')}</td>
+        <td class="data-cell">${vendorHtml}</td>
+        <td class="data-cell cell-right">₩${(Number(r.cost) || 0).toLocaleString('ko-KR')}</td>
+        <td class="data-cell cell-right text-muted">${Number(r.vat) ? `₩${Number(r.vat).toLocaleString('ko-KR')}` : ''}</td>
+        <td class="data-cell cell-center text-muted">${escapeHtml(r.firstPurchase || '')}</td>
+        <td class="data-cell cell-center"><span class="text-xs text-muted" style="background:#f1f5f9; padding:2px 6px; border-radius:4px;">${escapeHtml(r.interval || 'Annual')}</span></td>
+        <td class="data-cell text-muted cell-ellipsis" title="${escapeHtmlAttr(r.remarks || '')}">${escapeHtml(r.remarks || '')}</td>
       </tr>`;
   }).join('');
 }
@@ -1074,7 +999,7 @@ function renderFinanceTable() {
   const sumBadge = document.getElementById('finFilteredSummaryBadge');
   if (sumBadge) {
     const usdPart = totals.usd ? `Total($): $${totals.usd.toLocaleString('en-US')} | ` : '';
-    sumBadge.innerText = `${usdPart}Total(₩): ₩${totals.krw.toLocaleString('ko-KR')} | Supply: ₩${totals.supply.toLocaleString('ko-KR')} | Tax: ₩${totals.tax.toLocaleString('ko-KR')}`;
+    sumBadge.textContent = `${usdPart}Total(₩): ₩${totals.krw.toLocaleString('ko-KR')} | Supply: ₩${totals.supply.toLocaleString('ko-KR')} | Tax: ₩${totals.tax.toLocaleString('ko-KR')}`;
   }
 
   const { pagedRows, startIdx } = paginateAndSync('finance', filtered);
@@ -1091,18 +1016,18 @@ function renderFinanceTable() {
 
     return `
       <tr>
-        <td class="data-cell cell-center text-muted text-sm font-normal">${startIdx + idx + 1}</td>
-        <td class="data-cell font-normal" style="white-space: nowrap;">${escapeCockpitHtml(r.date)}</td>
-        <td class="data-cell cell-center font-normal"><span style="background: ${tagBg}; color: ${tagColor}; padding: 1px 4px; border-radius: 4px; font-size: 0.72rem;">${escapeCockpitHtml(r.type)}</span></td>
-        <td class="data-cell text-body font-normal">${escapeCockpitHtml(r.category)}</td>
-        <td class="data-cell font-normal" style="white-space: nowrap;">${escapeCockpitHtml(r.client)}</td>
-        <td class="data-cell text-muted font-normal">${escapeCockpitHtml(r.transaction)}</td>
-        <td class="data-cell cell-ellipsis font-normal" title="${escapeCockpitHtml(r.description)}">${escapeCockpitHtml(r.description)}</td>
-        <td class="data-cell cell-center text-muted font-normal text-xs">${escapeCockpitHtml(r.taxType)}</td>
-        <td class="data-cell cell-right kpi-val-green font-normal">${usd}</td>
-        <td class="data-cell cell-right font-normal">₩${Math.round(Number(r.totalKRW) || 0).toLocaleString('ko-KR')}</td>
-        <td class="data-cell cell-right text-muted font-normal">₩${Math.round(Number(r.supply) || 0).toLocaleString('ko-KR')}</td>
-        <td class="data-cell cell-right text-muted font-normal">₩${Math.round(Number(r.tax) || 0).toLocaleString('ko-KR')}</td>
+        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
+        <td class="data-cell">${escapeHtml(r.date)}</td>
+        <td class="data-cell cell-center"><span style="background:${tagBg}; color:${tagColor}; padding:1px 4px; border-radius:4px; font-size:0.72rem;">${escapeHtml(r.type)}</span></td>
+        <td class="data-cell text-body">${escapeHtml(r.category)}</td>
+        <td class="data-cell">${escapeHtml(r.client)}</td>
+        <td class="data-cell text-muted">${escapeHtml(r.transaction)}</td>
+        <td class="data-cell cell-ellipsis" title="${escapeHtmlAttr(r.description)}">${escapeHtml(r.description)}</td>
+        <td class="data-cell cell-center text-muted text-xs">${escapeHtml(r.taxType)}</td>
+        <td class="data-cell cell-right kpi-val-green">${usd}</td>
+        <td class="data-cell cell-right">₩${Math.round(Number(r.totalKRW) || 0).toLocaleString('ko-KR')}</td>
+        <td class="data-cell cell-right text-muted">₩${Math.round(Number(r.supply) || 0).toLocaleString('ko-KR')}</td>
+        <td class="data-cell cell-right text-muted">₩${Math.round(Number(r.tax) || 0).toLocaleString('ko-KR')}</td>
       </tr>`;
   }).join('');
 }
@@ -1118,8 +1043,8 @@ function renderAccountsTable() {
     if (!checkCockpitMultiMatch(row.site, mf.site)) return false;
     if (!checkCockpitMultiMatch(row.companyId, mf.companyId)) return false;
     if (!checkCockpitMultiMatch(row.rootOrgUnit, mf.rootOrgUnit)) return false;
-    if (f.idEmail && !cleanCellVal(row.idEmail).toLowerCase().includes(f.idEmail.toLowerCase())) return false;
-    if (f.remarks && !cleanCellVal(row.remarks).toLowerCase().includes(f.remarks.toLowerCase())) return false;
+    if (f.idEmail && !cleanVal(row.idEmail).toLowerCase().includes(f.idEmail.toLowerCase())) return false;
+    if (f.remarks && !cleanVal(row.remarks).toLowerCase().includes(f.remarks.toLowerCase())) return false;
     return true;
   });
 
@@ -1131,33 +1056,16 @@ function renderAccountsTable() {
 
   tbody.innerHTML = pagedRows.map((r, idx) => `
     <tr>
-      <td class="data-cell cell-center text-muted font-normal text-sm">${startIdx + idx + 1}</td>
-      <td class="data-cell font-normal text-main">${escapeCockpitHtml(cleanCellVal(r.site))}</td>
-      <td class="data-cell cell-center font-normal">${escapeCockpitHtml(cleanCellVal(r.companyId))}</td>
-      <td class="data-cell cell-center font-normal">${escapeCockpitHtml(cleanCellVal(r.rootOrgUnit))}</td>
-      <td class="data-cell font-normal">${escapeCockpitHtml(cleanCellVal(r.idEmail))}</td>
-      <td class="data-cell col-multiline font-normal">${escapeCockpitHtml(cleanCellVal(r.remarks))}</td>
+      <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
+      <td class="data-cell text-main">${escapeHtml(cleanVal(r.site))}</td>
+      <td class="data-cell cell-center">${escapeHtml(cleanVal(r.companyId))}</td>
+      <td class="data-cell cell-center">${escapeHtml(cleanVal(r.rootOrgUnit))}</td>
+      <td class="data-cell">${escapeHtml(cleanVal(r.idEmail))}</td>
+      <td class="data-cell col-multiline">${escapeHtml(cleanVal(r.remarks))}</td>
     </tr>`).join('');
 }
 
-function copyContactEmail(email) {
-  if (!email || email === '-') return;
-  if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(email).catch(() => fallbackCopyText(email));
-  } else {
-    fallbackCopyText(email);
-  }
-}
-
-function fallbackCopyText(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.cssText = 'position:fixed;opacity:0;';
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand('copy');
-  document.body.removeChild(ta);
-}
+const copyContactEmail = (email, el, ev) => copyTextToClipboard(email, el, ev);
 
 function renderContactsTable() {
   const tbody = document.getElementById('cockpitContactsTableBody');
@@ -1185,24 +1093,24 @@ function renderContactsTable() {
   }
 
   tbody.innerHTML = pagedRows.map((r, idx) => {
-    const name = cleanCellVal(r.name), email = cleanCellVal(r.email);
+    const name = cleanVal(r.name), email = cleanVal(r.email);
     const nameHtml = email
-      ? `<span class="clickable-cid font-normal" style="max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;" data-email="${escapeCockpitHtml(email)}" onclick="copyContactEmail(this.getAttribute('data-email'))" data-tooltip="Click to copy email">${escapeCockpitHtml(name || email)}</span>`
-      : `<span class="cell-ellipsis" style="display: inline-block; max-width: 100%; vertical-align: middle;" title="${escapeCockpitHtml(name)}">${escapeCockpitHtml(name || '-')}</span>`;
+      ? `<span class="clickable-cid cell-ellipsis" style="max-width:100%; vertical-align:middle;" data-email="${escapeHtmlAttr(email)}" onclick="copyContactEmail(this.getAttribute('data-email'), this, event)" data-tooltip="Click to copy email">${escapeHtml(name || email)}</span>`
+      : `<span class="cell-ellipsis" style="display:inline-block; max-width:100%; vertical-align:middle;" title="${escapeHtmlAttr(name)}">${escapeHtml(name || '-')}</span>`;
 
     return `
       <tr>
-        <td class="data-cell cell-center text-muted text-sm font-normal">${startIdx + idx + 1}</td>
-        <td class="data-cell font-normal">${nameHtml}</td>
-        <td class="data-cell text-body font-normal">${escapeCockpitHtml(r.company)}</td>
-        <td class="data-cell cell-center text-muted font-normal">${escapeCockpitHtml(r.jobTitle)}</td>
-        <td class="data-cell cell-center font-normal" style="color: #1e293b;">${escapeCockpitHtml(r.imds)}</td>
-        <td class="data-cell cell-center font-normal" style="color: #1e293b;">${escapeCockpitHtml(r.regRm)}</td>
-        <td class="data-cell cell-center font-normal" style="color: #1e293b;">${escapeCockpitHtml(r.inquiry)}</td>
-        <td class="data-cell cell-center text-primary font-normal">${escapeCockpitHtml(r.supplyChain)}</td>
-        <td class="data-cell cell-center font-normal" style="color: #1e293b;">${escapeCockpitHtml(r.koreca)}</td>
-        <td class="data-cell cell-center font-normal" style="color: #1e293b;">${escapeCockpitHtml(r.mdsk)}</td>
-        <td class="data-cell col-multiline font-normal">${escapeCockpitHtml(r.remarks)}</td>
+        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
+        <td class="data-cell">${nameHtml}</td>
+        <td class="data-cell text-body">${escapeHtml(r.company)}</td>
+        <td class="data-cell cell-center text-muted">${escapeHtml(r.jobTitle)}</td>
+        <td class="data-cell cell-center">${escapeHtml(r.imds)}</td>
+        <td class="data-cell cell-center">${escapeHtml(r.regRm)}</td>
+        <td class="data-cell cell-center">${escapeHtml(r.inquiry)}</td>
+        <td class="data-cell cell-center text-primary">${escapeHtml(r.supplyChain)}</td>
+        <td class="data-cell cell-center">${escapeHtml(r.koreca)}</td>
+        <td class="data-cell cell-center">${escapeHtml(r.mdsk)}</td>
+        <td class="data-cell col-multiline">${escapeHtml(r.remarks)}</td>
       </tr>`;
   }).join('');
 }
@@ -1237,32 +1145,32 @@ function renderJobPostingsTable() {
   }
 
   tbody.innerHTML = pagedRows.map((r, idx) => {
-    const link = cleanCellVal(r.link), title = cleanCellVal(r.title);
-    const status = cleanCellVal(r.status || r.screening), outreach = cleanCellVal(r.outreachStatus);
-    const cName = cleanCellVal(r.contactName), cEmail = cleanCellVal(r.contactEmail);
+    const link = cleanVal(r.link), title = cleanVal(r.title);
+    const status = cleanVal(r.status || r.screening), outreach = cleanVal(r.outreachStatus);
+    const cName = cleanVal(r.contactName), cEmail = cleanVal(r.contactEmail);
 
     const titleHtml = link
-      ? `<a href="${escapeCockpitHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration: none;" title="Open Job Link">${escapeCockpitHtml(title || 'Link')}</a>`
-      : escapeCockpitHtml(title);
+      ? `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" title="Open Job Link">${escapeHtml(title || 'Link')}</a>`
+      : escapeHtml(title);
 
     const contactHtml = cEmail
-      ? `<span class="clickable-cid font-normal" data-email="${escapeCockpitHtml(cEmail)}" onclick="copyContactEmail(this.getAttribute('data-email'))" data-tooltip="Click to copy email">${escapeCockpitHtml(cName || cEmail)}</span>`
-      : (cName ? `<span class="text-body font-normal">${escapeCockpitHtml(cName)}</span>` : '');
+      ? `<span class="clickable-cid" data-email="${escapeHtmlAttr(cEmail)}" onclick="copyContactEmail(this.getAttribute('data-email'), this, event)" data-tooltip="Click to copy email">${escapeHtml(cName || cEmail)}</span>`
+      : (cName ? `<span class="text-body">${escapeHtml(cName)}</span>` : '');
 
     const stClean = status.toLowerCase().replace(/[\s-_]+/g, '');
     const statusColor = stClean === 'inprogress' ? '#16a34a' : (stClean === 'reachedout' ? '#7c3aed' : '#64748b');
 
     return `
       <tr>
-        <td class="data-cell cell-center text-muted text-sm font-normal">${startIdx + idx + 1}</td>
-        <td class="data-cell text-main font-normal">${escapeCockpitHtml(cleanCellVal(r.source))}</td>
-        <td class="data-cell cell-center text-muted font-mono font-normal">${escapeCockpitHtml(cleanCellVal(r.dateSearched))}</td>
-        <td class="data-cell text-body font-normal">${escapeCockpitHtml(cleanCellVal(r.company))}</td>
-        <td class="data-cell font-normal" style="white-space: normal; word-break: break-word;">${titleHtml}</td>
-        <td class="data-cell cell-center font-normal" style="color: ${statusColor};">${escapeCockpitHtml(status)}</td>
-        <td class="data-cell cell-center font-normal">${outreach ? `<span class="text-body font-normal">${escapeCockpitHtml(outreach)}</span>` : ''}</td>
-        <td class="data-cell font-normal">${contactHtml}</td>
-        <td class="data-cell col-multiline font-normal" style="white-space: normal; word-break: break-word;">${escapeCockpitHtml(cleanCellVal(r.remarks))}</td>
+        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
+        <td class="data-cell text-main">${escapeHtml(cleanVal(r.source))}</td>
+        <td class="data-cell cell-center text-muted font-mono">${escapeHtml(cleanVal(r.dateSearched))}</td>
+        <td class="data-cell text-body">${escapeHtml(cleanVal(r.company))}</td>
+        <td class="data-cell col-multiline">${titleHtml}</td>
+        <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(status)}</td>
+        <td class="data-cell cell-center">${outreach ? `<span class="text-body">${escapeHtml(outreach)}</span>` : ''}</td>
+        <td class="data-cell">${contactHtml}</td>
+        <td class="data-cell col-multiline">${escapeHtml(cleanVal(r.remarks))}</td>
       </tr>`;
   }).join('');
 
@@ -1278,12 +1186,11 @@ function setDefaultJobScreeningFilters() {
   statusSet.add('(blank)');
 
   cockpitState.jobPostings.forEach(r => {
-    const raw = cleanCellVal(r.status || r.screening);
+    const raw = cleanVal(r.status || r.screening);
     if (raw.toLowerCase().replace(/[\s-_]+/g, '') === 'inprogress') statusSet.add(raw);
   });
 
-  const msText = document.getElementById('jobMsText_status');
-  if (msText) msText.textContent = `${statusSet.size} selected`;
+  WsDropdown.syncLabel('jobMsText_status', statusSet);
 }
 
 function getSummaryChipStyle(theme, active) {
@@ -1316,12 +1223,12 @@ function updateJobOutreachSummary() {
   const outreachCounts = {};
 
   allJobs.forEach(r => {
-    const rawSt = cleanCellVal(r.status || r.screening);
+    const rawSt = cleanVal(r.status || r.screening);
     const stClean = rawSt.toLowerCase().replace(/[\s-_]+/g, '');
     if (!rawSt) blankCount++;
     else if (stClean === 'inprogress') {
       inProgressCount++;
-      const ov = cleanCellVal(r.outreachStatus);
+      const ov = cleanVal(r.outreachStatus);
       if (ov) outreachCounts[ov] = (outreachCounts[ov] || 0) + 1;
     } else if (stClean === 'reachedout') reachedOutCount++;
   });
@@ -1336,12 +1243,12 @@ function updateJobOutreachSummary() {
 
   const chipHtml = (label, count, theme, active, action) => {
     const st = getSummaryChipStyle(theme, active);
-    return `<span class="insight-chip tag" style="cursor:pointer;font-size:0.74rem;padding:3px 9px;border-radius:6px;${st.chip}" onclick="${action}">${label} <span class="insight-chip-badge font-semibold text-xs" style="border-radius:4px;padding:1px 5px;margin-left:4px;${st.badge}">${count}</span></span>`;
+    return `<span class="insight-chip tag" style="font-size:0.74rem;padding:3px 9px;${st.chip}" onclick="${action}">${label} <span class="insight-chip-badge font-semibold text-xs" style="border-radius:4px;padding:1px 5px;margin-left:4px;${st.badge}">${count}</span></span>`;
   };
 
   const subChips = Object.keys(outreachCounts).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true })).map(k => {
     const active = normArr.includes('inprogress') && outreachSet.has(k);
-    return chipHtml(`↳ ${escapeCockpitHtml(k)}`, outreachCounts[k], 'outreach_sub', active, `filterJobSummaryGroup('OUTREACH', '${escapeCockpitHtml(k)}')`);
+    return chipHtml(`↳ ${escapeHtml(k)}`, outreachCounts[k], 'outreach_sub', active, `filterJobSummaryGroup('OUTREACH', '${escapeHtmlAttr(k)}')`);
   }).join('');
 
   container.innerHTML = [
@@ -1359,10 +1266,10 @@ function filterJobSummaryGroup(type, subVal = null) {
   const outreachSet = cockpitState.multiFilters.job.outreachStatus;
   const normArr = Array.from(statusSet).map(s => s.toLowerCase().replace(/[\s-_]+/g, ''));
 
-  const addMatchingStatus = (targetClean) => {
+  const addMatchingStatus = targetClean => {
     statusSet.clear();
     cockpitState.jobPostings.forEach(r => {
-      const raw = cleanCellVal(r.status || r.screening);
+      const raw = cleanVal(r.status || r.screening);
       if (raw.toLowerCase().replace(/[\s-_]+/g, '') === targetClean) statusSet.add(raw);
     });
   };
@@ -1385,22 +1292,14 @@ function filterJobSummaryGroup(type, subVal = null) {
     outreachSet.clear();
   }
 
-  const stTxt = document.getElementById('jobMsText_status');
-  if (stTxt) stTxt.textContent = !statusSet.size ? 'All' : `${statusSet.size} selected`;
-  const outTxt = document.getElementById('jobMsText_outreachStatus');
-  if (outTxt) outTxt.textContent = !outreachSet.size ? 'All' : `${outreachSet.size} selected`;
-
+  WsDropdown.syncLabel('jobMsText_status', statusSet);
+  WsDropdown.syncLabel('jobMsText_outreachStatus', outreachSet);
   triggerCockpitTableRender('job');
 }
 
 // =========================================================================
 // 9. TAX FILING ENGINE (VAT & INCOME TAX SIMULATION)
 // =========================================================================
-function parseCleanInt(val, fallback = 0) {
-  const num = parseInt(String(val || '').replace(/[^\d-]/g, ''), 10);
-  return isNaN(num) ? fallback : num;
-}
-
 function populateTaxPeriodDropdown() {
   const select = document.getElementById('taxFilingPeriodSelect');
   if (!select) return;
@@ -1421,7 +1320,7 @@ function populateTaxPeriodDropdown() {
   select.value = cockpitState.taxPeriod;
 }
 
-function onTaxPeriodChange(period) { cockpitState.taxPeriod = period; renderTaxFilingView(); }
+const onTaxPeriodChange = period => { cockpitState.taxPeriod = period; renderTaxFilingView(); };
 function onTaxInputChange(field, el) {
   const val = parseCleanInt(el.value, 0);
   cockpitState.taxInputs[field] = val;
@@ -1470,19 +1369,19 @@ function renderTaxFilingView() {
     const vatTbody = document.getElementById('taxVatTableBody');
     if (vatTbody) {
       vatTbody.innerHTML = `
-        <tr style="background:#fafafa;"><td colspan="4" class="data-cell" style="color:#1e293b;">[과세표준 및 매출세액]</td></tr>
-        <tr><td class="data-cell font-normal" style="padding-left:20px;">과세 세금계산서 발급분 (10%)</td><td class="data-cell text-muted font-normal">국내 일반 용역</td><td class="data-cell cell-right font-normal">${won(sTaxSup)}</td><td class="data-cell cell-right text-primary font-normal">${won(sTax)}</td></tr>
-        <tr><td class="data-cell font-normal" style="padding-left:20px;">영세율 (외화획득 용역)</td><td class="data-cell text-muted font-normal">해외 기술자문 (APA 등 외화 수임)</td><td class="data-cell cell-right font-normal">${won(sZero)}</td><td class="data-cell cell-right text-muted font-normal">₩0</td></tr>
-        <tr><td class="data-cell font-normal" style="padding-left:20px;">면세 / 비과세 매출</td><td class="data-cell text-muted font-normal">협회 강의 등 소득세 원천징수분</td><td class="data-cell cell-right font-normal">${won(sEx)}</td><td class="data-cell cell-right text-muted font-normal">₩0</td></tr>
-        <tr style="background:#f1f5f9;"><td colspan="2" class="data-cell cell-right text-body font-normal">매출세액 합계</td><td class="data-cell cell-right font-normal">${won(sTaxSup + sZero + sEx)}</td><td class="data-cell cell-right text-primary font-normal">${won(sTax)}</td></tr>
-        <tr style="background:#fafafa;"><td colspan="4" class="data-cell" style="color:#1e293b;">[매입세액 및 경비공제]</td></tr>
-        <tr><td class="data-cell font-normal" style="padding-left:20px;">세금계산서 수취분 (일반매입)</td><td class="data-cell text-muted font-normal">사무실 임대료 등 과세 세금계산서</td><td class="data-cell cell-right font-normal">${won(pInvSup)}</td><td class="data-cell cell-right text-warning font-normal">${won(pInvTax)}</td></tr>
-        <tr><td class="data-cell font-normal" style="padding-left:20px;">신용카드매출전표 수령명세 (과세)</td><td class="data-cell text-muted font-normal">사업자카드 결제 (소모품, 비품, 과세 구독)</td><td class="data-cell cell-right font-normal">${won(pCardSup)}</td><td class="data-cell cell-right text-warning font-normal">${won(pCardTax)}</td></tr>
-        <tr><td class="data-cell text-muted font-normal" style="padding-left:20px;">불공제 / 비과세 매입 (공제제외)</td><td class="data-cell text-muted font-normal">금융수수료, 비과세 해외결제, 세금 납부</td><td class="data-cell cell-right text-muted font-normal">${won(pNon)}</td><td class="data-cell cell-right text-muted font-normal">₩0</td></tr>
-        <tr style="background:#f1f5f9;"><td colspan="2" class="data-cell cell-right text-body font-normal">공제대상 매입세액 합계</td><td class="data-cell cell-right font-normal">${won(pInvSup + pCardSup)}</td><td class="data-cell cell-right text-warning font-normal">${won(totalPurchTax)}</td></tr>
-        <tr style="background:#fff;border-top:2px solid var(--border-gray);">
+        <tr style="background:#fafafa;"><td colspan="4" class="data-cell text-main">[과세표준 및 매출세액]</td></tr>
+        <tr><td class="data-cell" style="padding-left:20px;">과세 세금계산서 발급분 (10%)</td><td class="data-cell text-muted">국내 일반 용역</td><td class="data-cell cell-right">${won(sTaxSup)}</td><td class="data-cell cell-right text-primary">${won(sTax)}</td></tr>
+        <tr><td class="data-cell" style="padding-left:20px;">영세율 (외화획득 용역)</td><td class="data-cell text-muted">해외 기술자문 (APA 등 외화 수임)</td><td class="data-cell cell-right">${won(sZero)}</td><td class="data-cell cell-right text-muted">₩0</td></tr>
+        <tr><td class="data-cell" style="padding-left:20px;">면세 / 비과세 매출</td><td class="data-cell text-muted">협회 강의 등 소득세 원천징수분</td><td class="data-cell cell-right">${won(sEx)}</td><td class="data-cell cell-right text-muted">₩0</td></tr>
+        <tr style="background:#f1f5f9;"><td colspan="2" class="data-cell cell-right text-body">매출세액 합계</td><td class="data-cell cell-right">${won(sTaxSup + sZero + sEx)}</td><td class="data-cell cell-right text-primary">${won(sTax)}</td></tr>
+        <tr style="background:#fafafa;"><td colspan="4" class="data-cell text-main">[매입세액 및 경비공제]</td></tr>
+        <tr><td class="data-cell" style="padding-left:20px;">세금계산서 수취분 (일반매입)</td><td class="data-cell text-muted">사무실 임대료 등 과세 세금계산서</td><td class="data-cell cell-right">${won(pInvSup)}</td><td class="data-cell cell-right text-warning">${won(pInvTax)}</td></tr>
+        <tr><td class="data-cell" style="padding-left:20px;">신용카드매출전표 수령명세 (과세)</td><td class="data-cell text-muted">사업자카드 결제 (소모품, 비품, 과세 구독)</td><td class="data-cell cell-right">${won(pCardSup)}</td><td class="data-cell cell-right text-warning">${won(pCardTax)}</td></tr>
+        <tr><td class="data-cell text-muted" style="padding-left:20px;">불공제 / 비과세 매입 (공제제외)</td><td class="data-cell text-muted">금융수수료, 비과세 해외결제, 세금 납부</td><td class="data-cell cell-right text-muted">${won(pNon)}</td><td class="data-cell cell-right text-muted">₩0</td></tr>
+        <tr style="background:#f1f5f9;"><td colspan="2" class="data-cell cell-right text-body">공제대상 매입세액 합계</td><td class="data-cell cell-right">${won(pInvSup + pCardSup)}</td><td class="data-cell cell-right text-warning">${won(totalPurchTax)}</td></tr>
+        <tr style="background:#fff; border-top:2px solid var(--border-gray);">
           <td colspan="2" class="data-cell font-semibold text-main" style="font-size:0.95rem;">차감 납부(환급) 세액 (Tax Due / Refund)</td>
-          <td colspan="2" class="data-cell cell-right font-semibold" style="font-size:1.05rem;color:${netVat >= 0 ? '#dc2626' : '#16a34a'};">${netVat >= 0 ? `납부 예상 ${won(netVat)}` : `환급 예상 ${won(Math.abs(netVat))}`}</td>
+          <td colspan="2" class="data-cell cell-right font-semibold" style="font-size:1.05rem; color:${netVat >= 0 ? '#dc2626' : '#16a34a'};">${netVat >= 0 ? `납부 예상 ${won(netVat)}` : `환급 예상 ${won(Math.abs(netVat))}`}</td>
         </tr>`;
     }
 
@@ -1490,12 +1389,11 @@ function renderTaxFilingView() {
     if (vatBadge) {
       vatBadge.style.background = netVat >= 0 ? '#fef2f2' : '#ecfdf5';
       vatBadge.style.color = netVat >= 0 ? '#dc2626' : '#16a34a';
-      vatBadge.innerText = netVat >= 0 ? `납부 예상: ${won(netVat)}` : `환급 예상: ${won(Math.abs(netVat))}`;
+      vatBadge.textContent = netVat >= 0 ? `납부 예상: ${won(netVat)}` : `환급 예상: ${won(Math.abs(netVat))}`;
     }
     return;
   }
 
-  // Income Tax Simulation
   const inp = cockpitState.taxInputs;
   const baseRate = inp.baseExpenseRate ?? 16;
   const expBase = Math.round(inp.revenue * (baseRate / 100));
@@ -1521,10 +1419,10 @@ function renderTaxFilingView() {
   const theadRow = document.querySelector('#taxStrategyTable thead tr');
   if (theadRow) {
     theadRow.innerHTML = `
-      <th class="data-table-th" style="width:175px;padding:6px 8px;">구분 항목</th>
-      <th class="data-table-th" style="width:145px;padding:6px 8px;">간편장부 ✏️</th>
-      <th class="data-table-th" style="width:155px;padding:6px 8px;">기준경비 (<input type="number" step="0.1" min="0" max="100" style="width:48px;padding:2px 4px;font-size:0.78rem;text-align:center;border:1px solid #93c5fd;border-radius:4px;background:#eff6ff;font-weight:600;color:#1d4ed8;outline:none;" value="${baseRate}" onchange="onTaxRateChange(this)">%) ✏️</th>
-      <th class="data-table-th" style="padding:6px 10px;">비고 및 계산 근거</th>`;
+      <th class="data-table-th col-tax-item">구분 항목</th>
+      <th class="data-table-th col-tax-simple">간편장부 ✏️</th>
+      <th class="data-table-th col-tax-base">기준경비 (<input type="number" step="0.1" min="0" max="100" style="width:48px;padding:2px 4px;font-size:0.78rem;text-align:center;border:1px solid #93c5fd;border-radius:4px;background:#eff6ff;font-weight:600;color:#1d4ed8;outline:none;" value="${baseRate}" onchange="onTaxRateChange(this)">%) ✏️</th>
+      <th class="data-table-th col-tax-note">비고 및 계산 근거</th>`;
   }
 
   const rows = [
@@ -1552,10 +1450,10 @@ function renderTaxFilingView() {
   if (strTbody) {
     strTbody.innerHTML = rows.map(([label, col1, col2, note, trStyle = '']) => `
       <tr style="${trStyle}">
-        <td class="data-cell font-normal" style="padding:5px 8px;">${label}</td>
-        <td class="data-cell cell-right font-normal" style="padding:5px 8px;">${col1}</td>
-        <td class="data-cell cell-right font-normal" style="padding:5px 8px;">${col2}</td>
-        <td class="data-cell text-muted font-normal" style="padding:5px 10px;font-size:0.74rem;line-height:1.4;white-space:normal;word-break:keep-all;">${note}</td>
+        <td class="data-cell">${label}</td>
+        <td class="data-cell cell-right">${col1}</td>
+        <td class="data-cell cell-right">${col2}</td>
+        <td class="data-cell text-muted col-multiline text-xs">${note}</td>
       </tr>`).join('');
   }
 
@@ -1563,16 +1461,9 @@ function renderTaxFilingView() {
   if (incBadge) {
     incBadge.style.background = '#ecfdf5';
     incBadge.style.color = '#16a34a';
-    incBadge.innerText = `간편장부 절세 효과: ${won(diffSaving)}`;
+    incBadge.textContent = `간편장부 절세 효과: ${won(diffSaving)}`;
   }
 }
-
-// 외부 클릭 시 다중 선택 드롭다운 닫기
-document.addEventListener('click', e => {
-  if (!e.target.closest('.multiselect-container')) {
-    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
-  }
-});
 
 // =========================================================================
 // 10. WS USERS MANAGEMENT (Supabase ws_profiles + admin-users Edge Function)
@@ -1605,9 +1496,7 @@ async function callAdminUsersFunction(payload) {
   });
 
   const res = await resp.json();
-  if (!resp.ok || !res.success) {
-    throw new Error(res.error || `Edge Function error (${resp.status})`);
-  }
+  if (!resp.ok || !res.success) throw new Error(res.error || `Edge Function error (${resp.status})`);
   return res;
 }
 
@@ -1618,18 +1507,16 @@ async function loadWsUsersData() {
       .from('ws_profiles')
       .select('*')
       .order('created_at', { ascending: true });
-
     if (error) throw error;
 
     cockpitState.wsUsers = (data || []).map(u => {
       const tabsArr = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : [];
-      const fullName = [u.first_name, u.last_name].filter(Boolean).join(' ');
       return {
         userId: u.user_id,
         email: u.email || '',
         firstName: u.first_name || '',
         lastName: u.last_name || '',
-        name: fullName,
+        name: [u.first_name, u.last_name].filter(Boolean).join(' '),
         companyName: u.company_name || '',
         companyId: u.company_id || '',
         allowedTabs: tabsArr,
@@ -1643,7 +1530,6 @@ async function loadWsUsersData() {
       };
     });
 
-    Object.keys(cockpitState.multiFilters.wsUsers).forEach(k => populateCockpitDropdown('wsUsers', k));
     renderWsUsersTable();
   } catch (err) {
     console.error('Failed to load WS Users:', err);
@@ -1683,18 +1569,18 @@ function renderWsUsersTable() {
     const roleColor = r.role === 'Admin' ? '#0284c7' : 'var(--text-body)';
     return `
       <tr>
-        <td class="data-cell cell-center text-muted font-normal text-sm">${startIdx + idx + 1}</td>
-        <td class="data-cell cell-left cell-ellipsis font-normal text-main" title="${escapeCockpitHtml(r.email)}">${escapeCockpitHtml(r.email)}</td>
-        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.name)}">${escapeCockpitHtml(r.name)}</td>
-        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.companyName)}">${escapeCockpitHtml(r.companyName)}</td>
-        <td class="data-cell cell-center font-mono font-normal">${escapeCockpitHtml(r.companyId)}</td>
-        <td class="data-cell cell-left cell-ellipsis font-normal text-muted" title="${escapeCockpitHtml(r.allowedTabsText)}">${escapeCockpitHtml(r.allowedTabsText)}</td>
-        <td class="data-cell cell-center font-normal" style="color: ${statusColor};">${escapeCockpitHtml(statusLabel)}</td>
-        <td class="data-cell cell-center font-normal" style="color: ${roleColor};">${escapeCockpitHtml(r.role)}</td>
-        <td class="data-cell cell-center font-mono font-normal text-muted text-xs">${escapeCockpitHtml(r.lastLoginAt)}</td>
-        <td class="data-cell cell-center font-mono font-normal text-muted">${escapeCockpitHtml(r.expiresAt)}</td>
-        <td class="data-cell cell-left cell-ellipsis font-normal" title="${escapeCockpitHtml(r.remarks)}">${escapeCockpitHtml(r.remarks)}</td>
-        <td class="data-cell cell-center font-normal">
+        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
+        <td class="data-cell cell-left cell-ellipsis text-main" title="${escapeHtmlAttr(r.email)}">${escapeHtml(r.email)}</td>
+        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</td>
+        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.companyName)}">${escapeHtml(r.companyName)}</td>
+        <td class="data-cell cell-center font-mono">${escapeHtml(r.companyId)}</td>
+        <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.allowedTabsText)}">${escapeHtml(r.allowedTabsText)}</td>
+        <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(statusLabel)}</td>
+        <td class="data-cell cell-center" style="color:${roleColor};">${escapeHtml(r.role)}</td>
+        <td class="data-cell cell-center font-mono text-muted text-xs">${escapeHtml(r.lastLoginAt)}</td>
+        <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
+        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
+        <td class="data-cell cell-center">
           <div class="flex-center gap-1">
             <button type="button" class="btn-row-action btn-edit" onclick="openWsUserFormModal('${r.userId}')" title="Edit User">📝</button>
             <button type="button" class="btn-row-action text-info" onclick="openWsUserResetPwModal('${r.userId}')" title="Reset Password">🔑</button>
@@ -1715,109 +1601,65 @@ function openWsUserFormModal(userId = null) {
     modal.id = 'modalCockpitWsUserForm';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-card" style="max-width: 540px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="modal-card modal-card-flex" style="max-width:540px; width:95%;">
         <div class="modal-header-row">
           <h3 class="modal-title-text" id="lblWsUserModalTitle">Create Workspace User</h3>
           <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">&times;</button>
         </div>
-
-        <div style="overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 10px;">
+        <div class="modal-scroll-body">
           <div class="flex-start gap-2">
-            <div class="modal-field" style="flex: 6;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Email (User ID) *</label>
-              <input type="email" id="inpWsuEmail" class="auth-input-field" placeholder="user@company.com">
+            <div class="modal-field" style="flex:6;">
+              <label class="text-sm font-medium text-muted">Email (User ID) *</label>
+              <input type="email" id="inpWsuEmail" placeholder="user@company.com">
             </div>
-            <div class="modal-field" id="wrapWsuPassword" style="flex: 4;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Initial Password *</label>
-              <input type="text" id="inpWsuPassword" class="auth-input-field" placeholder="Min 6 chars">
+            <div class="modal-field" id="wrapWsuPassword" style="flex:4;">
+              <label class="text-sm font-medium text-muted">Initial Password *</label>
+              <input type="text" id="inpWsuPassword" placeholder="Min 6 chars">
             </div>
           </div>
-
-          <div class="flex-start gap-2">
-            <div class="modal-field" style="flex: 1;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">First Name</label>
-              <input type="text" id="inpWsuFirstName" class="auth-input-field">
-            </div>
-            <div class="modal-field" style="flex: 1;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Last Name</label>
-              <input type="text" id="inpWsuLastName" class="auth-input-field">
-            </div>
+          <div class="modal-grid-2">
+            <div class="modal-field"><label class="text-sm font-medium text-muted">First Name</label><input type="text" id="inpWsuFirstName"></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Last Name</label><input type="text" id="inpWsuLastName"></div>
           </div>
-
           <div class="flex-start gap-2">
-            <div class="modal-field" style="flex: 6;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Company Name *</label>
-              <input type="text" id="inpWsuCompanyName" class="auth-input-field" placeholder="e.g. Hanon Systems">
-            </div>
-            <div class="modal-field" style="flex: 4;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Company ID (Tenant) *</label>
-              <input type="text" id="inpWsuCompanyId" list="dlWsuCompanyIds" class="auth-input-field" placeholder="e.g. WS2603">
-              <datalist id="dlWsuCompanyIds"></datalist>
-            </div>
+            <div class="modal-field" style="flex:6;"><label class="text-sm font-medium text-muted">Company Name *</label><input type="text" id="inpWsuCompanyName" placeholder="e.g. Hanon Systems"></div>
+            <div class="modal-field" style="flex:4;"><label class="text-sm font-medium text-muted">Company ID *</label><input type="text" id="inpWsuCompanyId" list="dlWsuCompanyIds" placeholder="e.g. WS2603"><datalist id="dlWsuCompanyIds"></datalist></div>
           </div>
-
           <div class="flex-start gap-2">
-            <div class="modal-field" style="flex: 1;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Role</label>
-              <select id="selWsuRole" class="page-select" style="width: 100%; height: 34px;">
-                <option value="User">User</option>
-                <option value="Admin">Admin</option>
-              </select>
-            </div>
-            <div class="modal-field" style="flex: 1;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Status</label>
-              <select id="selWsuStatus" class="page-select" style="width: 100%; height: 34px;">
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-                <option value="Locked">Locked</option>
-              </select>
-            </div>
-            <div class="modal-field" style="flex: 1;">
-              <label class="text-sm font-medium text-muted mb-1" style="display: block;">Expires At</label>
-              <input type="date" id="inpWsuExpiresAt" class="auth-input-field">
-            </div>
+            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Role</label><select id="selWsuRole" class="page-select"><option value="User">User</option><option value="Admin">Admin</option></select></div>
+            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Status</label><select id="selWsuStatus" class="page-select"><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Locked">Locked</option></select></div>
+            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Expires At</label><input type="date" id="inpWsuExpiresAt"></div>
           </div>
-
           <div class="modal-field">
-            <label class="text-sm font-medium text-muted mb-1" style="display: block;">Allowed Tabs (Workspace Only)</label>
-            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap" style="background: var(--bg-slate); border: 1px solid var(--border-gray); border-radius: 6px; padding: 8px 10px;"></div>
+            <label class="text-sm font-medium text-muted">Allowed Tabs (Workspace Only)</label>
+            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;"></div>
           </div>
-
-          <div class="modal-field">
-            <label class="text-sm font-medium text-muted mb-1" style="display: block;">Remarks</label>
-            <input type="text" id="inpWsuRemarks" class="auth-input-field">
-          </div>
-
-          <p id="lblWsuFormError" style="display: none; color: #dc2626; font-size: 0.78rem; margin: 0;"></p>
+          <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks</label><input type="text" id="inpWsuRemarks"></div>
+          <p id="lblWsuFormError" class="modal-err-msg"></p>
         </div>
-
-        <div class="modal-footer-row" style="padding-top: 12px;">
-          <button type="button" class="btn-act" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">Cancel</button>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">Cancel</button>
           <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuForm" onclick="submitWsUserFormModal()">Save User</button>
         </div>
-      </div>
-    `;
+      </div>`;
     document.body.appendChild(modal);
   }
 
-  // 기존 Company ID 자동완성 목록 갱신
   const dl = document.getElementById('dlWsuCompanyIds');
   if (dl) {
     const existingIds = Array.from(new Set(cockpitState.wsUsers.map(u => u.companyId).filter(Boolean))).sort();
-    dl.innerHTML = existingIds.map(id => `<option value="${escapeCockpitHtml(id)}">`).join('');
+    dl.innerHTML = existingIds.map(id => `<option value="${escapeHtmlAttr(id)}">`).join('');
   }
 
   document.getElementById('lblWsUserModalTitle').textContent = target ? `Edit User: ${target.email}` : 'Create Workspace User';
   document.getElementById('lblWsuFormError').style.display = 'none';
 
   const inpEmail = document.getElementById('inpWsuEmail');
-  const wrapPw = document.getElementById('wrapWsuPassword');
   inpEmail.value = target ? target.email : '';
   inpEmail.readOnly = Boolean(target);
   inpEmail.style.background = target ? '#f1f5f9' : '#fff';
-  wrapPw.style.display = target ? 'none' : 'block';
+  document.getElementById('wrapWsuPassword').style.display = target ? 'none' : 'flex';
   document.getElementById('inpWsuPassword').value = '';
-
   document.getElementById('inpWsuFirstName').value = target ? target.firstName : '';
   document.getElementById('inpWsuLastName').value = target ? target.lastName : '';
   document.getElementById('inpWsuCompanyName').value = target ? target.companyName : '';
@@ -1828,13 +1670,11 @@ function openWsUserFormModal(userId = null) {
   document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
 
   const selectedTabs = new Set((target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals']).map(t => t.toLowerCase()));
-  const tabsContainer = document.getElementById('wrapWsuAllowedTabs');
-  tabsContainer.innerHTML = WS_AVAILABLE_TABS.map(t => `
-    <label class="flex-start gap-1 text-sm" style="cursor: pointer; margin-right: 8px;">
+  document.getElementById('wrapWsuAllowedTabs').innerHTML = WS_AVAILABLE_TABS.map(t => `
+    <label class="flex-start gap-1 text-sm" style="cursor:pointer; margin-right:8px;">
       <input type="checkbox" class="chk-wsu-tab" value="${t.key}" ${selectedTabs.has(t.key) ? 'checked' : ''}>
       <span>${t.label}</span>
-    </label>
-  `).join('');
+    </label>`).join('');
 
   modal.style.display = 'flex';
 }
@@ -1842,9 +1682,7 @@ function openWsUserFormModal(userId = null) {
 async function submitWsUserFormModal() {
   const errEl = document.getElementById('lblWsuFormError');
   const btn = document.getElementById('btnSubmitWsuForm');
-  const showErr = msg => {
-    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
-  };
+  const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
 
   const email = document.getElementById('inpWsuEmail').value.trim().toLowerCase();
   const password = document.getElementById('inpWsuPassword').value.trim();
@@ -1858,42 +1696,23 @@ async function submitWsUserFormModal() {
   const remarks = document.getElementById('inpWsuRemarks').value.trim();
   const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
 
-  if (!email || !company_name || !company_id) {
-    showErr('Email, Company Name, and Company ID are required.');
-    return;
-  }
-  if (!editingWsUserId && password.length < 6) {
-    showErr('Initial password must be at least 6 characters.');
-    return;
-  }
+  if (!email || !company_name || !company_id) return showErr('Email, Company Name, and Company ID are required.');
+  if (!editingWsUserId && password.length < 6) return showErr('Initial password must be at least 6 characters.');
 
-  btn.disabled = true;
-  btn.textContent = 'Saving...';
+  btn.disabled = true; btn.textContent = 'Saving...';
   if (errEl) errEl.style.display = 'none';
 
   try {
-    if (editingWsUserId) {
-      await callAdminUsersFunction({
-        action: 'update_user',
-        user_id: editingWsUserId,
-        first_name, last_name, company_name, company_id,
-        allowed_tabs, status, role, expires_at, remarks
-      });
-    } else {
-      await callAdminUsersFunction({
-        action: 'create_user',
-        email, password, first_name, last_name, company_name, company_id,
-        allowed_tabs, status, role, expires_at, remarks
-      });
-    }
-
+    await callAdminUsersFunction(editingWsUserId
+      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, role, expires_at, remarks }
+      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, role, expires_at, remarks }
+    );
     document.getElementById('modalCockpitWsUserForm').style.display = 'none';
     await loadWsUsersData();
   } catch (err) {
     showErr(err.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Save User';
+    btn.disabled = false; btn.textContent = 'Save User';
   }
 }
 
@@ -1908,22 +1727,21 @@ function openWsUserResetPwModal(userId) {
     modal.id = 'modalCockpitWsUserResetPw';
     modal.className = 'modal-overlay';
     modal.innerHTML = `
-      <div class="modal-card" style="max-width: 400px;">
+      <div class="modal-card" style="max-width:400px;">
         <div class="modal-header-row">
           <h3 class="modal-title-text" id="lblWsuResetPwTitle">Reset Password</h3>
           <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">&times;</button>
         </div>
         <div class="modal-field">
-          <label class="text-sm font-medium text-muted mb-1" style="display: block;">New Password (Min 6 chars)</label>
-          <input type="text" id="inpWsuNewPw" class="auth-input-field" placeholder="Enter new password">
+          <label class="text-sm font-medium text-muted">New Password (Min 6 chars)</label>
+          <input type="text" id="inpWsuNewPw" placeholder="Enter new password">
         </div>
-        <p id="lblWsuResetPwErr" style="display: none; color: #dc2626; font-size: 0.78rem; margin: 6px 0 0;"></p>
-        <div class="modal-footer-row" style="padding-top: 12px;">
-          <button type="button" class="btn-act" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">Cancel</button>
+        <p id="lblWsuResetPwErr" class="modal-err-msg"></p>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">Cancel</button>
           <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuResetPw" onclick="submitWsUserResetPw()">Update Password</button>
         </div>
-      </div>
-    `;
+      </div>`;
     document.body.appendChild(modal);
   }
 
@@ -1944,27 +1762,20 @@ async function submitWsUserResetPw() {
     return;
   }
 
-  btn.disabled = true;
-  btn.textContent = 'Updating...';
+  btn.disabled = true; btn.textContent = 'Updating...';
   try {
-    await callAdminUsersFunction({
-      action: 'reset_password',
-      user_id: resettingWsUserId,
-      new_password: newPw
-    });
+    await callAdminUsersFunction({ action: 'reset_password', user_id: resettingWsUserId, new_password: newPw });
     document.getElementById('modalCockpitWsUserResetPw').style.display = 'none';
   } catch (err) {
     if (errEl) { errEl.textContent = err.message; errEl.style.display = 'block'; }
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Update Password';
+    btn.disabled = false; btn.textContent = 'Update Password';
   }
 }
 
 async function deleteWsUser(userId) {
   const target = cockpitState.wsUsers.find(u => u.userId === userId);
-  if (!target) return;
-  if (!confirm(`Delete workspace user [${target.email}] permanently?`)) return;
+  if (!target || !confirm(`Delete workspace user [${target.email}] permanently?`)) return;
 
   try {
     await callAdminUsersFunction({ action: 'delete_user', user_id: userId });
@@ -1974,14 +1785,12 @@ async function deleteWsUser(userId) {
   }
 }
 
-// 전역 노출
 Object.assign(window, {
   initCockpitModule, loadCockpitData,
   switchCockpitGroup, switchFinanceSubView, switchCrmSubView,
   onDashboardYearChange, navigateToFinanceWithFilter,
   onTaxPeriodChange, onTaxInputChange, onTaxRateChange, resetTaxInputsToDefault,
-  toggleCockpitDropdown, selectAllCockpitDropdown, toggleCockpitDropdownItemElement,
-  onCockpitTextFilter, resetCockpitFilters, goToCockpitPage, changeCockpitPageSize,
+  toggleCockpitDropdown, onCockpitTextFilter, resetCockpitFilters, goToCockpitPage, changeCockpitPageSize,
   copyContactEmail, filterJobSummaryGroup,
   loadWsUsersData, openWsUserFormModal, submitWsUserFormModal,
   openWsUserResetPwModal, submitWsUserResetPw, deleteWsUser

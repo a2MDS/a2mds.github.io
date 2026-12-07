@@ -6,20 +6,20 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>a2MDS Workspace</title>
   <link class="favicon" rel="icon" href="/images/favicon.png" type="image/png">
-  
+
   <!-- Fonts: Pretendard & Inter Fallback -->
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  
+
   <!-- External Libraries -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=4.4">
+  <link rel="stylesheet" href="style.css?v=5.0">
 </head>
 <body>
 
@@ -27,12 +27,12 @@
 <div id="authLockOverlay">
   <div class="auth-card">
     <div class="flex-center mb-1">
-      <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;">
+      <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box">
         <span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span>
       </a>
     </div>
     <div class="auth-slogan"><strong>Simplify</strong> operations. <strong>Optimize</strong> costs. <strong>Build</strong> supply chain trust.</div>
-    
+
     <div class="text-left mb-3">
       <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
       <input type="email" id="authUserIdInput" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter') document.getElementById('authPasswordInput').focus()">
@@ -43,7 +43,7 @@
       <input type="password" id="authPasswordInput" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeAuth()">
     </div>
 
-    <button type="button" class="auth-btn" id="authBtnSubmit" onclick="executeAuth()">Unlock & Synchronize</button>
+    <button type="button" class="auth-btn" id="authBtnSubmit" onclick="executeAuth()">Unlock &amp; Synchronize</button>
     <p id="authErrorMsg" class="auth-error">Incorrect credentials or inactive account.</p>
 
     <div class="auth-support-row">
@@ -57,33 +57,30 @@
 
 <!-- ==================== User: Password Change Modal ==================== -->
 <div id="passwordModal" class="modal-overlay">
-  <div class="modal-card" style="max-width: 400px;">
+  <div class="modal-card" style="max-width:400px;">
     <div class="modal-header-row">
       <h3 class="modal-title-text">🔑 Change Password</h3>
       <button type="button" class="drawer-close" onclick="closePasswordModal()">&times;</button>
     </div>
-    
+
     <div class="flex-col gap-3">
       <div class="modal-field">
-        <label class="text-sm font-semibold text-muted mb-1" style="display: block;">Current Password</label>
+        <label class="text-sm font-semibold text-muted">Current Password</label>
         <input type="password" id="inputCurrentPassword" class="auth-input-field" placeholder="Enter current password" autocomplete="current-password">
       </div>
-
       <div class="modal-field">
-        <label class="text-sm font-semibold text-muted mb-1" style="display: block;">New Password (Min. 6 chars)</label>
+        <label class="text-sm font-semibold text-muted">New Password (Min. 6 chars)</label>
         <input type="password" id="inputNewPassword" class="auth-input-field" placeholder="Enter new password" autocomplete="new-password">
       </div>
-
       <div class="modal-field">
-        <label class="text-sm font-semibold text-muted mb-1" style="display: block;">Confirm New Password</label>
+        <label class="text-sm font-semibold text-muted">Confirm New Password</label>
         <input type="password" id="inputConfirmPassword" class="auth-input-field" placeholder="Re-enter new password" autocomplete="new-password" onkeydown="if(event.key==='Enter') executePasswordChange()">
       </div>
-
-      <p id="passwordModalErrorMsg" style="color: #dc2626; font-size: 0.78rem; margin: 2px 0 0; display: none; font-weight: 500;"></p>
+      <p id="passwordModalErrorMsg" class="modal-err-msg"></p>
     </div>
 
     <div class="modal-footer-row">
-      <button type="button" class="btn-act" onclick="closePasswordModal()">Cancel</button>
+      <button type="button" class="btn-action-soft" onclick="closePasswordModal()">Cancel</button>
       <button type="button" class="btn-act btn-save-all" id="btnSubmitPasswordChange" onclick="executePasswordChange()">Update Password</button>
     </div>
   </div>
@@ -91,8 +88,8 @@
 
 <!-- ChemHub: Industry Updates Admin Edit / Add Modal -->
 <div id="industryUpdateModal" class="modal-overlay" onclick="if(event.target.id==='industryUpdateModal') closeIndustryUpdateModal()">
-  <div class="modal-card" style="max-width: 720px; width: 94%; max-height: 88vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:720px; width:94%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text" id="iuModalTitle">📰 Edit Industry Update</h3>
         <span class="viewer-badge">Admin</span>
@@ -100,13 +97,13 @@
       <button type="button" class="drawer-close" onclick="closeIndustryUpdateModal()">&times;</button>
     </div>
 
-    <div style="overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem;">
+    <div class="modal-scroll-body">
       <input type="hidden" id="iuModalId">
 
-      <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px;">
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+      <div class="modal-grid-1-2">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Status *</label>
-          <select id="iuModalStatus" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+          <select id="iuModalStatus" class="page-select">
             <option value="New">New</option>
             <option value="In Progress">In Progress</option>
             <option value="Completed">Completed</option>
@@ -115,31 +112,31 @@
             <option value="Archived">Archived</option>
           </select>
         </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Source / Endpoint *</label>
-          <input type="text" id="iuModalSource" style="width: 100%;" placeholder="e.g. ECHA News, Manual Entry...">
+          <input type="text" id="iuModalSource" placeholder="e.g. ECHA News, Manual Entry...">
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Source / Endpoint Link (URL)</label>
-        <input type="url" id="iuModalSourceUrl" style="width: 100%;" placeholder="https://...">
+        <input type="url" id="iuModalSourceUrl" placeholder="https://...">
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Title *</label>
-        <input type="text" id="iuModalItemTitle" style="width: 100%;" placeholder="Regulatory update title...">
+        <input type="text" id="iuModalItemTitle" placeholder="Regulatory update title...">
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Source Article Link (URL)</label>
-        <input type="url" id="iuModalLinkUrl" style="width: 100%;" placeholder="https://...">
+        <input type="url" id="iuModalLinkUrl" placeholder="https://...">
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+      <div class="modal-grid-2">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Category</label>
-          <select id="iuModalCategory" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+          <select id="iuModalCategory" class="page-select">
             <option value=""></option>
             <option value="General">General</option>
             <option value="IMDS">IMDS</option>
@@ -147,17 +144,17 @@
             <option value="RM">RM</option>
           </select>
         </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Jurisdiction</label>
-          <input type="text" id="iuModalJurisdiction" style="width: 100%;" placeholder="e.g. EU, Korea">
+          <input type="text" id="iuModalJurisdiction" placeholder="e.g. EU, Korea">
         </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Regulation</label>
-          <input type="text" id="iuModalRegulation" style="width: 100%;" placeholder="e.g. EU REACH">
+          <input type="text" id="iuModalRegulation" placeholder="e.g. EU REACH">
         </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Type</label>
-          <select id="iuModalType" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+          <select id="iuModalType" class="page-select">
             <option value=""></option>
             <option value="Amendment">Amendment</option>
             <option value="Report">Report</option>
@@ -167,28 +164,28 @@
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Summary</label>
-        <textarea id="iuModalSummary" rows="4" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Executive summary displayed to users..."></textarea>
+        <textarea id="iuModalSummary" rows="4" placeholder="Executive summary displayed to users..."></textarea>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">More Details (URL)</label>
         <input type="url" id="iuModalMoreDetailsUrl" placeholder="https://a2mds.com/... (Optional link on Summary)">
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Remarks (Internal Admin Only)</label>
-        <textarea id="iuModalRemarks" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Internal review notes (hidden from regular users)..."></textarea>
+        <textarea id="iuModalRemarks" rows="2" placeholder="Internal review notes (hidden from regular users)..."></textarea>
       </div>
     </div>
 
-    <div class="modal-footer-row flex-between" style="flex-shrink: 0;">
+    <div class="modal-footer-row flex-between">
       <div>
-        <button type="button" class="btn-logout" id="btnIuModalDelete" style="display: none;" onclick="deleteIndustryUpdateRecord()">🗑️ Delete</button>
+        <button type="button" class="btn-logout" id="btnIuModalDelete" style="display:none;" onclick="deleteIndustryUpdateRecord()">🗑️ Delete</button>
       </div>
       <div class="flex-start gap-2">
-        <button type="button" class="btn-act" onclick="closeIndustryUpdateModal()">Cancel</button>
+        <button type="button" class="btn-action-soft" onclick="closeIndustryUpdateModal()">Cancel</button>
         <button type="button" class="btn-act btn-save-all" id="btnIuModalSave" onclick="saveIndustryUpdateRecord()">💾 Save</button>
       </div>
     </div>
@@ -197,7 +194,7 @@
 
 <!-- ChemHub: Compliance Milestones Admin Edit / Add Modal -->
 <div id="milestoneModal" class="modal-overlay" onclick="if(event.target.id==='milestoneModal') closeMilestoneModal()">
-  <div class="modal-card" style="max-width: 520px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:520px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text" id="msModalTitle">🏷️ Add Compliance Milestone</h3>
@@ -206,26 +203,23 @@
       <button type="button" class="drawer-close" onclick="closeMilestoneModal()">&times;</button>
     </div>
 
-    <div class="flex-col gap-3" style="font-size: 0.82rem;">
+    <div class="flex-col gap-3">
       <input type="hidden" id="msModalId">
       <input type="hidden" id="msModalMode">
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Domain *</label>
         <input type="text" id="msModalDomain" placeholder="e.g. EU REACH (PFAS), EU ELVR">
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Target Month (YYYY-MM) *</label>
-        <input type="month" id="msModalTargetYm" style="width: 100%; height: 35px;">
+        <input type="month" id="msModalTargetYm" style="height:35px;">
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Milestone Title *</label>
-        <textarea id="msModalEventTitle" rows="3" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="e.g. SEAC Final opinion&#10;(2H planned)"></textarea>
+        <textarea id="msModalEventTitle" rows="3" placeholder="e.g. SEAC Final opinion&#10;(2H planned)"></textarea>
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Reference Link (URL, Optional)</label>
         <input type="url" id="msModalLinkUrl" placeholder="https://...">
       </div>
@@ -233,10 +227,10 @@
 
     <div class="modal-footer-row flex-between">
       <div>
-        <button type="button" class="btn-logout" id="btnMsModalDelete" style="display: none;" onclick="deleteMilestoneRecord()">🗑️ Delete</button>
+        <button type="button" class="btn-logout" id="btnMsModalDelete" style="display:none;" onclick="deleteMilestoneRecord()">🗑️ Delete</button>
       </div>
       <div class="flex-start gap-2">
-        <button type="button" class="btn-act" onclick="closeMilestoneModal()">Cancel</button>
+        <button type="button" class="btn-action-soft" onclick="closeMilestoneModal()">Cancel</button>
         <button type="button" class="btn-act btn-save-all" id="btnMsModalSave" onclick="saveMilestoneRecord()">💾 Save</button>
       </div>
     </div>
@@ -245,7 +239,7 @@
 
 <!-- ChemHub: Compliance Milestones Delete Domain Modal -->
 <div id="deleteDomainModal" class="modal-overlay" onclick="if(event.target.id==='deleteDomainModal') closeDeleteDomainModal()">
-  <div class="modal-card" style="max-width: 440px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:440px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">🗑️ Delete Domain</h3>
@@ -254,18 +248,18 @@
       <button type="button" class="drawer-close" onclick="closeDeleteDomainModal()">&times;</button>
     </div>
 
-    <div class="flex-col gap-3" style="font-size: 0.82rem;">
-      <div class="modal-field" style="margin-bottom: 0;">
+    <div class="flex-col gap-3">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Select Domain to Delete *</label>
-        <select id="delDomainSelect" class="page-select" style="width: 100%; height: 36px; font-size: 0.84rem;"></select>
+        <select id="delDomainSelect" class="page-select"></select>
       </div>
-      <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; padding: 10px 12px; font-size: 0.78rem; line-height: 1.45;">
+      <div class="modal-warn-box" style="margin-bottom:0;">
         ⚠️ All milestone entries will be permanently deleted.
       </div>
     </div>
 
     <div class="modal-footer-row">
-      <button type="button" class="btn-act" onclick="closeDeleteDomainModal()">Cancel</button>
+      <button type="button" class="btn-action-soft" onclick="closeDeleteDomainModal()">Cancel</button>
       <button type="button" class="btn-logout" id="btnConfirmDeleteDomain" onclick="executeDeleteDomain()">🗑️ Delete Domain</button>
     </div>
   </div>
@@ -276,7 +270,7 @@
   <div class="drawer-panel" onclick="event.stopPropagation()">
     <div class="drawer-header">
       <h3 class="drawer-title" id="drawerSubstanceTitle">🧪 CAS Details</h3>
-      <button class="drawer-close" onclick="closeDrawer()">&times;</button>
+      <button type="button" class="drawer-close" onclick="closeDrawer()">&times;</button>
     </div>
     <div class="drawer-body">
       <div class="drawer-card-info" id="drawerInfoCard"></div>
@@ -290,30 +284,25 @@
 
 <!-- Substance: Remarks & Notes View Modal (Checker 전용 팝업) -->
 <div id="substRemarksModal" class="modal-overlay">
-  <div class="modal-card" style="max-width: 650px; width: 92%; max-height: 85vh; display: flex; flex-direction: column;">
+  <div class="modal-card modal-card-flex" style="max-width:650px; width:92%;">
     <div class="modal-header-row">
       <h3 class="modal-title-text" id="substRemarksModalTitle">📝 Remarks &amp; Notes</h3>
       <button type="button" class="drawer-close" onclick="closeSubstRemarksModal()">&times;</button>
     </div>
-    
-    <div style="overflow-y: auto; padding-right: 4px; display: flex; flex-direction: column; gap: 14px; font-size: 0.85rem; line-height: 1.6;">
-      <div style="background: var(--bg-slate); border: 1px solid var(--border-gray); border-radius: 6px; padding: 12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main">
-          <span>📌</span> Applications / Remarks
-        </div>
-        <div id="modalContentRemarks" style="color: #334155; white-space: pre-wrap; word-break: break-word;">-</div>
-      </div>
 
-      <div style="background: var(--bg-slate); border: 1px solid var(--border-gray); border-radius: 6px; padding: 12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main">
-          <span>📝</span> Additional Notes
-        </div>
-        <div id="modalContentNotes" style="color: #334155; white-space: pre-wrap; word-break: break-word;">-</div>
+    <div id="substRemarksModalBody" class="modal-scroll-body" style="overflow-y:auto; gap:14px; font-size:0.85rem; line-height:1.6;">
+      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
+        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📌</span> Applications / Remarks</div>
+        <div id="modalContentRemarks" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
+      </div>
+      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
+        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Additional Notes</div>
+        <div id="modalContentNotes" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
       </div>
     </div>
 
-    <div class="modal-footer-row" style="margin-top: auto;">
-      <button type="button" class="btn-act" onclick="closeSubstRemarksModal()">Close</button>
+    <div class="modal-footer-row" style="margin-top:auto;">
+      <button type="button" class="btn-action-soft" onclick="closeSubstRemarksModal()">Close</button>
     </div>
   </div>
 </div>
@@ -323,7 +312,7 @@
   <div class="drawer-panel" onclick="event.stopPropagation()">
     <div class="drawer-header">
       <h3 class="drawer-title" id="appDrawerTitle">📑 App ID Details</h3>
-      <button class="drawer-close" onclick="closeAppDrawer()">&times;</button>
+      <button type="button" class="drawer-close" onclick="closeAppDrawer()">&times;</button>
     </div>
     <div class="drawer-body">
       <div class="drawer-card-info" id="appDrawerInfoCard"></div>
@@ -345,7 +334,7 @@
 
 <!-- IMDS Application: Admin Excel Drag & Drop Upload Modal -->
 <div id="appUploadModal" class="modal-overlay" onclick="if(event.target.id==='appUploadModal') closeAppUploadModal()">
-  <div class="modal-card" style="max-width: 600px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:600px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📤 Upload &amp; Refresh IMDS Applications</h3>
@@ -354,7 +343,7 @@
       <button type="button" class="drawer-close" onclick="closeAppUploadModal()">&times;</button>
     </div>
 
-    <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; padding: 10px 12px; font-size: 0.78rem; line-height: 1.5; margin-bottom: 10px;">
+    <div class="modal-warn-box">
       <strong>Full Refresh Notice:</strong> Uploading this file will <strong>completely replace</strong> all existing IMDS Application records (17 columns) in the database. Any existing records not present in the uploaded file will be permanently deleted.
     </div>
 
@@ -381,41 +370,41 @@
 
 <!-- IMDS Errors & Warnings: Release Log Modal -->
 <div id="ewChangesModal" class="modal-overlay" onclick="if(event.target.id==='ewChangesModal') closeEwChangesModal()">
-  <div class="modal-card" style="max-width: 860px; width: 94%; max-height: 86vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:860px; width:94%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📋 IMDS Warnings &amp; Errors — Release Log</h3>
         <span class="viewer-badge" id="ewChangesSourceBadge">-</span>
       </div>
       <button type="button" class="drawer-close" onclick="closeEwChangesModal()">&times;</button>
     </div>
-    <div style="margin-bottom: 10px; flex-shrink: 0;">
-      <input type="text" id="ewChangesSearchInput" class="filter-input" style="width: 100%; height: 32px; padding: 4px 10px;" placeholder="Search modification log..." oninput="renderEwChangesModalBody(this.value)">
+    <div class="mb-2" style="flex-shrink:0;">
+      <input type="text" id="ewChangesSearchInput" class="filter-input" style="width:100%; height:32px; padding:4px 10px;" placeholder="Search modification log..." oninput="renderEwChangesModalBody(this.value)">
     </div>
-    <div id="ewChangesModalBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 12px 14px; background: var(--bg-slate); font-size: 0.82rem; line-height: 1.6;"></div>
-    <div class="modal-footer-row" style="flex-shrink: 0;">
-      <button type="button" class="btn-act" onclick="closeEwChangesModal()">Close</button>
+    <div id="ewChangesModalBody" class="bg-slate" style="flex:1; min-height:0; overflow-y:auto; border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px; font-size:0.82rem; line-height:1.6;"></div>
+    <div class="modal-footer-row">
+      <button type="button" class="btn-action-soft" onclick="closeEwChangesModal()">Close</button>
     </div>
   </div>
 </div>
 
 <!-- IMDS Errors & Warnings: SC90 Guide Modal -->
 <div id="ewSc90GuideModal" class="modal-overlay" onclick="if(event.target.id==='ewSc90GuideModal') closeEwSc90GuideModal()">
-  <div class="modal-card" style="max-width: 760px; width: 92%; max-height: 82vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:760px; width:92%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <h3 class="modal-title-text">📖 Material Substance Check (SC90) Guide</h3>
       <button type="button" class="drawer-close" onclick="closeEwSc90GuideModal()">&times;</button>
     </div>
-    <div id="ewSc90GuideModalBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 16px 18px; background: var(--bg-slate); font-size: 0.83rem; line-height: 1.65; color: var(--text-body); word-break: break-word;"></div>
-    <div class="modal-footer-row" style="flex-shrink: 0;">
-      <button type="button" class="btn-act" onclick="closeEwSc90GuideModal()">Close</button>
+    <div id="ewSc90GuideModalBody" class="bg-slate text-body" style="flex:1; min-height:0; overflow-y:auto; border:1px solid var(--border-gray); border-radius:6px; padding:16px 18px; font-size:0.83rem; line-height:1.65; word-break:break-word;"></div>
+    <div class="modal-footer-row">
+      <button type="button" class="btn-action-soft" onclick="closeEwSc90GuideModal()">Close</button>
     </div>
   </div>
 </div>
 
 <!-- IMDS Errors & Warnings: Admin Excel Drag & Drop Upload Modal -->
 <div id="ewUploadModal" class="modal-overlay" onclick="if(event.target.id==='ewUploadModal') closeEwUploadModal()">
-  <div class="modal-card" style="max-width: 560px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📤 Update IMDS Warnings &amp; Errors DB</h3>
@@ -447,41 +436,41 @@
 
 <!-- IMDS App. Guide: Release Log Modal -->
 <div id="appGuideChangesModal" class="modal-overlay" onclick="if(event.target.id==='appGuideChangesModal') closeAppGuideChangesModal()">
-  <div class="modal-card" style="max-width: 860px; width: 94%; max-height: 86vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:860px; width:94%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📋 IMDS Application Guide — Release Log</h3>
         <span class="viewer-badge" id="appGuideChangesSourceBadge">-</span>
       </div>
       <button type="button" class="drawer-close" onclick="closeAppGuideChangesModal()">&times;</button>
     </div>
-    <div style="margin-bottom: 10px; flex-shrink: 0;">
-      <input type="text" id="appGuideChangesSearchInput" class="filter-input" style="width: 100%; height: 32px; padding: 4px 10px;" placeholder="Search modification log..." oninput="renderAppGuideChangesModalBody(this.value)">
+    <div class="mb-2" style="flex-shrink:0;">
+      <input type="text" id="appGuideChangesSearchInput" class="filter-input" style="width:100%; height:32px; padding:4px 10px;" placeholder="Search modification log..." oninput="renderAppGuideChangesModalBody(this.value)">
     </div>
-    <div id="appGuideChangesModalBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 12px 14px; background: var(--bg-slate); font-size: 0.82rem; line-height: 1.6;"></div>
-    <div class="modal-footer-row" style="flex-shrink: 0;">
-      <button type="button" class="btn-act" onclick="closeAppGuideChangesModal()">Close</button>
+    <div id="appGuideChangesModalBody" class="bg-slate" style="flex:1; min-height:0; overflow-y:auto; border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px; font-size:0.82rem; line-height:1.6;"></div>
+    <div class="modal-footer-row">
+      <button type="button" class="btn-action-soft" onclick="closeAppGuideChangesModal()">Close</button>
     </div>
   </div>
 </div>
 
 <!-- IMDS App. Guide: Substance Group Detail Modal (PAHs CAS List) -->
 <div id="appGuideGroupDetailModal" class="modal-overlay" onclick="if(event.target.id==='appGuideGroupDetailModal') closeAppGuideGroupDetailModal()">
-  <div class="modal-card" style="max-width: 620px; width: 92%; max-height: 80vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:620px; width:92%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <h3 class="modal-title-text" id="appGuideGroupDetailTitle">📋 Substance Group Details</h3>
       <button type="button" class="drawer-close" onclick="closeAppGuideGroupDetailModal()">&times;</button>
     </div>
-    <div id="appGuideGroupDetailBody" style="flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--border-gray); border-radius: 6px; padding: 14px 16px; background: var(--bg-slate); font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.6; color: var(--text-body); white-space: pre-wrap; word-break: break-word;"></div>
-    <div class="modal-footer-row" style="flex-shrink: 0;">
-      <button type="button" class="btn-act" onclick="closeAppGuideGroupDetailModal()">Close</button>
+    <div id="appGuideGroupDetailBody" class="bg-slate font-mono text-body" style="flex:1; min-height:0; overflow-y:auto; border:1px solid var(--border-gray); border-radius:6px; padding:14px 16px; font-size:0.8rem; line-height:1.6; white-space:pre-wrap; word-break:break-word;"></div>
+    <div class="modal-footer-row">
+      <button type="button" class="btn-action-soft" onclick="closeAppGuideGroupDetailModal()">Close</button>
     </div>
   </div>
 </div>
 
 <!-- IMDS App. Guide: Admin Excel Drag & Drop Upload Modal -->
 <div id="appGuideUploadModal" class="modal-overlay" onclick="if(event.target.id==='appGuideUploadModal') closeAppGuideUploadModal()">
-  <div class="modal-card" style="max-width: 560px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📤 Update IMDS Application Guide DB</h3>
@@ -513,22 +502,22 @@
 
 <!-- IMDS Classification: BPR PT Guide Modal -->
 <div id="clsPtGuideModal" class="modal-overlay" onclick="if(event.target.id==='clsPtGuideModal') closeClsPtGuideModal()">
-  <div class="modal-card" style="max-width: 720px; width: 92%; max-height: 82vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:720px; width:92%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <h3 class="modal-title-text">📖 BPR Product-Type (PT) Guide</h3>
       <button type="button" class="drawer-close" onclick="closeClsPtGuideModal()">&times;</button>
     </div>
-    <div id="clsPtGuideModalBody" style="flex: 1; min-height: 0; overflow-y: auto;"></div>
-    <div class="modal-footer-row" style="flex-shrink: 0;">
-      <button type="button" class="btn-act" onclick="closeClsPtGuideModal()">Close</button>
+    <div id="clsPtGuideModalBody" style="flex:1; min-height:0; overflow-y:auto;"></div>
+    <div class="modal-footer-row">
+      <button type="button" class="btn-action-soft" onclick="closeClsPtGuideModal()">Close</button>
     </div>
   </div>
 </div>
 
 <!-- IMDS Classification: Admin Edit / Add Modal -->
 <div id="clsEditModal" class="modal-overlay" onclick="if(event.target.id==='clsEditModal') closeClsEditModal()">
-  <div class="modal-card" style="max-width: 720px; width: 94%; max-height: 88vh; display: flex; flex-direction: column;" onclick="event.stopPropagation()">
-    <div class="modal-header-row" style="flex-shrink: 0;">
+  <div class="modal-card modal-card-flex" style="max-width:720px; width:94%;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text" id="clsEditModalTitle">✏️ Edit Classification &amp; BPR</h3>
         <span class="viewer-badge">Admin</span>
@@ -536,58 +525,53 @@
       <button type="button" class="drawer-close" onclick="closeClsEditModal()">&times;</button>
     </div>
 
-    <div style="overflow-y: auto; overflow-x: hidden; padding-right: 4px; display: flex; flex-direction: column; gap: 10px; font-size: 0.82rem;">
+    <div class="modal-scroll-body">
       <input type="hidden" id="clsModalMode" value="edit">
       <input type="hidden" id="clsModalOrigClassId">
 
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+      <div class="modal-grid-2">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">ID (Class ID) *</label>
-          <input type="text" id="clsModalClassId" style="width: 100%;" placeholder="e.g. 1.1.1">
+          <input type="text" id="clsModalClassId" placeholder="e.g. 1.1.1">
         </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+        <div class="modal-field">
           <label class="text-sm font-semibold text-muted">Current *</label>
-          <select id="clsModalCurrentStatus" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+          <select id="clsModalCurrentStatus" class="page-select">
             <option value="Selectable">Selectable</option>
             <option value="Not selectable">Not selectable</option>
           </select>
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Classification *</label>
-        <input type="text" id="clsModalClassification" style="width: 100%;" placeholder="Material classification name...">
+        <input type="text" id="clsModalClassification" placeholder="Material classification name...">
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Definition</label>
-        <textarea id="clsModalDefinition" rows="4" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="IMDS 001a classification definition..."></textarea>
+        <textarea id="clsModalDefinition" rows="4" placeholder="IMDS 001a classification definition..."></textarea>
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Example</label>
-        <textarea id="clsModalExample" rows="4" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Examples / nomenclature samples..."></textarea>
+        <textarea id="clsModalExample" rows="4" placeholder="Examples / nomenclature samples..."></textarea>
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Remarks</label>
-        <textarea id="clsModalRemarks" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="Optional remarks (displayed below classification)..."></textarea>
+        <textarea id="clsModalRemarks" rows="2" placeholder="Optional remarks (displayed below classification)..."></textarea>
       </div>
-
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">BPR Matrix (Product-Types)</label>
         <div id="clsModalPtGrid" class="cls-modal-pt-grid"></div>
       </div>
-
-      <p id="clsModalErrorMsg" style="color: #dc2626; font-size: 0.76rem; margin: 0; display: none; font-weight: 500;"></p>
+      <p id="clsModalErrorMsg" class="modal-err-msg"></p>
     </div>
 
-    <div class="modal-footer-row flex-between" style="flex-shrink: 0;">
+    <div class="modal-footer-row flex-between">
       <div>
-        <button type="button" class="btn-logout" id="btnClsModalDelete" style="display: none;" onclick="deleteClsRecord()">🗑️ Delete</button>
+        <button type="button" class="btn-logout" id="btnClsModalDelete" style="display:none;" onclick="deleteClsRecord()">🗑️ Delete</button>
       </div>
       <div class="flex-start gap-2">
-        <button type="button" class="btn-act" id="btnClsModalCancel" onclick="closeClsEditModal()">Cancel</button>
+        <button type="button" class="btn-action-soft" id="btnClsModalCancel" onclick="closeClsEditModal()">Cancel</button>
         <button type="button" class="btn-act btn-save-all" id="btnClsModalSave" onclick="saveClsRecord()">💾 Save</button>
       </div>
     </div>
@@ -596,14 +580,14 @@
 
 <!-- Smelter: Manual Modal -->
 <div id="manualModal" class="modal-overlay">
-  <div class="modal-card" style="max-width: 820px; max-height: 85vh; display: flex; flex-direction: column;">
+  <div class="modal-card modal-card-flex" style="max-width:820px;">
     <div class="modal-header-row">
       <h3 class="modal-title-text">📖 Smelter Log User Manual</h3>
       <button type="button" class="drawer-close" onclick="closeManualModal()">&times;</button>
     </div>
-    <div style="overflow-y: auto; font-size: 0.88rem; color: var(--text-body); line-height: 1.65; padding-right: 8px;">
-      <div style="background:var(--bg-slate); border:1px solid var(--border-gray); border-left:4px solid var(--primary-green); border-radius:6px; padding:14px 16px;">
-        <h4 style="margin:0 0 6px; font-size:0.95rem; color:var(--text-main);">1. Data Ingestion &amp; Status Mapping</h4>
+    <div class="text-body" style="overflow-y:auto; font-size:0.88rem; line-height:1.65; padding-right:8px;">
+      <div class="bg-slate" style="border:1px solid var(--border-gray); border-left:4px solid var(--primary-green); border-radius:6px; padding:14px 16px;">
+        <h4 class="text-main" style="margin:0 0 6px; font-size:0.95rem;">1. Data Ingestion &amp; Status Mapping</h4>
         <ul style="margin:0; padding-left:20px;">
           <li><strong>Template Aggregation:</strong> Combines facilities from CMRT, EMRT, AMRT, and RMI Public List by Facility ID (CID).</li>
           <li><strong>DD Audit Matching:</strong> Matches against official Conformant &amp; Active lists.</li>
@@ -619,7 +603,7 @@
 
 <!-- Smelter: CAHRA Add / Edit Modal -->
 <div id="cahraEditModal" class="modal-overlay" onclick="if(event.target.id==='cahraEditModal') closeCahraEditModal()">
-  <div class="modal-card" style="max-width: 560px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text" id="cahraEditModalTitle">🌍 Add CAHRA Country</h3>
@@ -628,45 +612,44 @@
       <button type="button" class="drawer-close" onclick="closeCahraEditModal()">&times;</button>
     </div>
 
-    <div class="flex-col gap-3" style="font-size: 0.82rem;">
+    <div class="flex-col gap-3">
       <input type="hidden" id="cahraModalId">
       <input type="hidden" id="cahraModalMode" value="add">
 
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;" id="cahraModalAdminRow">
-        <div class="modal-field" style="margin-bottom: 0;" id="cahraModalScopeWrap">
+      <div class="modal-grid-2" id="cahraModalAdminRow">
+        <div class="modal-field" id="cahraModalScopeWrap">
           <label class="text-sm font-semibold text-muted">Scope *</label>
-          <select id="cahraModalScope" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;" onchange="onCahraModalScopeChange()">
+          <select id="cahraModalScope" class="page-select" onchange="onCahraModalScopeChange()">
             <option value="common">Common (Master)</option>
             <option value="company">User-Defined</option>
           </select>
         </div>
-        <div class="modal-field" style="margin-bottom: 0;" id="cahraModalTypeWrap">
+        <div class="modal-field" id="cahraModalTypeWrap">
           <label class="text-sm font-semibold text-muted">Type *</label>
-          <select id="cahraModalType" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+          <select id="cahraModalType" class="page-select">
             <option value="EU CAHRA">EU CAHRA</option>
             <option value="US Dodd-Frank">US Dodd-Frank</option>
           </select>
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Country Name *</label>
-        <textarea id="cahraModalCountry" rows="3" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; text-transform: uppercase; resize: vertical;" placeholder="e.g. VENEZUELA"></textarea>
-        <div id="cahraModalPasteTip" style="font-size: 0.72rem; color: #64748b; margin-top: 4px;">
+        <textarea id="cahraModalCountry" rows="3" style="text-transform:uppercase;" placeholder="e.g. VENEZUELA"></textarea>
+        <div id="cahraModalPasteTip" class="modal-tip-text">
           Tip: You can copy Country Names, or both Countries and Remarks, from Excel and paste directly here.
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Remarks</label>
-        <textarea id="cahraModalRemarks" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="e.g. Internal Compliance, Sanction"></textarea>
+        <textarea id="cahraModalRemarks" rows="2" placeholder="e.g. Internal Compliance, Sanction"></textarea>
       </div>
-
-      <p id="cahraModalErrorMsg" style="color: #dc2626; font-size: 0.76rem; margin: 0; display: none; font-weight: 500;"></p>
+      <p id="cahraModalErrorMsg" class="modal-err-msg"></p>
     </div>
 
     <div class="modal-footer-row">
-      <button type="button" class="btn-act" onclick="closeCahraEditModal()">Cancel</button>
+      <button type="button" class="btn-action-soft" onclick="closeCahraEditModal()">Cancel</button>
       <button type="button" class="btn-act btn-save-all" id="btnCahraModalSave" onclick="saveCahraRecord()">💾 Save</button>
     </div>
   </div>
@@ -674,7 +657,7 @@
 
 <!-- Smelter: SoCs Add / Edit Modal -->
 <div id="socsEditModal" class="modal-overlay" onclick="if(event.target.id==='socsEditModal') closeSocsEditModal()">
-  <div class="modal-card" style="max-width: 600px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:600px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text" id="socsEditModalTitle">📋 Add Smelter of Concern (SoC)</h3>
@@ -683,39 +666,38 @@
       <button type="button" class="drawer-close" onclick="closeSocsEditModal()">&times;</button>
     </div>
 
-    <div class="flex-col gap-3" style="font-size: 0.82rem;">
+    <div class="flex-col gap-3">
       <input type="hidden" id="socsModalId">
       <input type="hidden" id="socsModalMode" value="add">
 
-      <div class="modal-field" style="margin-bottom: 0;" id="socsModalScopeWrap">
+      <div class="modal-field" id="socsModalScopeWrap">
         <label class="text-sm font-semibold text-muted">Scope *</label>
-        <select id="socsModalScope" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;" onchange="onSocsModalScopeChange()">
+        <select id="socsModalScope" class="page-select">
           <option value="common">Common (Master)</option>
           <option value="company">User-Defined</option>
         </select>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">CID (Facility ID) *</label>
-        <textarea id="socsModalCid" rows="3" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: var(--font-mono); font-size: 0.82rem; text-transform: uppercase; resize: vertical;" placeholder="e.g. CID002920"></textarea>
-        <div id="socsModalPasteTip" style="font-size: 0.72rem; color: #64748b; margin-top: 4px;">
+        <textarea id="socsModalCid" rows="3" class="font-mono" style="text-transform:uppercase;" placeholder="e.g. CID002920"></textarea>
+        <div id="socsModalPasteTip" class="modal-tip-text">
           Tip: You can copy CIDs, or both CIDs and Remarks, from Excel and paste directly here.
         </div>
-        <div style="font-size: 0.72rem; color: #64748b; margin-top: 3px;">
+        <div class="modal-tip-text">
           Note: Metal, Standard Facility Name, and Country are automatically populated from Smelter Master when matched by CID, or left blank if unmatched.
         </div>
       </div>
 
-      <div class="modal-field" style="margin-bottom: 0;">
+      <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Remarks</label>
-        <textarea id="socsModalRemarks" rows="2" style="width: 100%; padding: 8px 10px; border: 1px solid var(--border-darker); border-radius: 4px; font-family: inherit; font-size: 0.82rem; resize: vertical;" placeholder="e.g. Sanctioned entity, Internal Audit"></textarea>
+        <textarea id="socsModalRemarks" rows="2" placeholder="e.g. Sanctioned entity, Internal Audit"></textarea>
       </div>
-
-      <p id="socsModalErrorMsg" style="color: #dc2626; font-size: 0.76rem; margin: 0; display: none; font-weight: 500;"></p>
+      <p id="socsModalErrorMsg" class="modal-err-msg"></p>
     </div>
 
     <div class="modal-footer-row">
-      <button type="button" class="btn-act" onclick="closeSocsEditModal()">Cancel</button>
+      <button type="button" class="btn-action-soft" onclick="closeSocsEditModal()">Cancel</button>
       <button type="button" class="btn-act btn-save-all" id="btnSocsModalSave" onclick="saveSocsRecord()">💾 Save</button>
     </div>
   </div>
@@ -723,7 +705,7 @@
 
 <!-- Smelter: CAHRA Admin Excel Drag & Drop Upload Modal -->
 <div id="cahraUploadModal" class="modal-overlay" onclick="if(event.target.id==='cahraUploadModal') closeCahraUploadModal()">
-  <div class="modal-card" style="max-width: 600px; width: 92%;" onclick="event.stopPropagation()">
+  <div class="modal-card" style="max-width:600px; width:92%;" onclick="event.stopPropagation()">
     <div class="modal-header-row">
       <div class="modal-title-wrap">
         <h3 class="modal-title-text">📤 Upload &amp; Refresh CAHRA List</h3>
@@ -732,7 +714,7 @@
       <button type="button" class="drawer-close" onclick="closeCahraUploadModal()">&times;</button>
     </div>
 
-    <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 6px; padding: 10px 12px; font-size: 0.78rem; line-height: 1.5; margin-bottom: 10px;">
+    <div class="modal-warn-box">
       <strong>Full Refresh Notice:</strong> Uploading this file will <strong>completely replace</strong> the existing CAHRA records for the scopes included in the Excel file (<code>Common</code> / <code>User-Defined</code>). Any existing records not present in the uploaded file will be permanently deleted.
     </div>
 
@@ -766,11 +748,11 @@
       <button type="button" class="gnb-tab-btn" id="btnTabChemhub" data-tab="chemhub" onclick="switchView('chemhub')">ChemHub</button>
       <button type="button" class="gnb-tab-btn" id="btnTabImds" data-tab="imds" onclick="switchView('imds')">IMDS</button>
       <button type="button" class="gnb-tab-btn" id="btnTabSmelter" data-tab="smelter" onclick="switchView('smelter')">Smelter</button>
-      <button type="button" class="gnb-tab-btn" id="btnTabMinerals" data-tab="minerals" onclick="switchView('minerals')">Minerals</button>      
+      <button type="button" class="gnb-tab-btn" id="btnTabMinerals" data-tab="minerals" onclick="switchView('minerals')">Minerals</button>
     </div>
     <div class="gnb-user-actions">
       <div id="gnbUserInfoBadge" class="gnb-user-badge"></div>
-      <div class="gnb-db-dropdown-wrap" id="gnbDbMenuWrap" style="display:none; position:relative;">
+      <div class="gnb-db-dropdown-wrap" id="gnbDbMenuWrap" style="display:none;">
         <button type="button" class="btn-action-soft btn-gnb-pw" id="btnGnbDbToggle" onclick="toggleGnbDbDropdown(event)" data-tooltip="Open original Drive folder &amp; Google Sheets">🗄️ DB ▾</button>
         <div class="gnb-db-dropdown-menu" id="gnbDbDropdownMenu"></div>
       </div>
@@ -790,11 +772,9 @@
           <h2><span class="highlight-green">Family Assets</span></h2>
           <p class="header-desc">Where Household Wealth, Cashflow &amp; Real Assets Align.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
-
-    <!-- Assets Module Dynamic Mount Point -->
     <div id="assets-module"></div>
   </section>
 
@@ -806,11 +786,10 @@
           <h2><span class="highlight-green">Chemical Hub</span></h2>
           <p class="header-desc">Where Chemical Data, Regulatory Updates and Industry Insights Come Together.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
 
-    <!-- ChemHub Sub-Tabs -->
     <div class="smelter-sub-tabs-wrapper">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnSubstTabMaster" onclick="switchSubstSubTab('master', this)">🧪 Substance Master</button>
@@ -821,41 +800,39 @@
       </div>
     </div>
 
-    <!-- SUB-PANE 1: SoCs & Master -->
+    <!-- SUB-PANE 1: Substance Master -->
     <div id="substSubPaneMaster" class="smelter-sub-pane active">
       <div class="summary-section">
-        <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleSubstSummarySection()">
+        <div class="summary-header accordion-header" onclick="toggleSubstSummarySection()">
           <h3 class="summary-title">
             <span>🏷️ Substance Intelligence</span>
-            <span id="substSummaryToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
+            <span id="substSummaryToggleIcon" class="accordion-icon">▼</span>
           </h3>
         </div>
-        <div class="dashboard-container" id="substSummaryBody" style="display: none; margin-top: 14px;">
-          <div class="flex-col gap-3" style="width: 100%;">
-            <!-- 1단 (전폭): Emerging Substances -->
-            <div class="insight-card" style="width: 100%; box-sizing: border-box;">
+        <div class="dashboard-container" id="substSummaryBody" style="display:none; margin-top:14px;">
+          <div class="flex-col gap-3" style="width:100%;">
+            <div class="insight-card" style="width:100%;">
               <div class="insight-card-title">
                 <span>Emerging Substances</span>
                 <span class="insight-card-count" id="emergingCountBadge">0 tags</span>
               </div>
-              <div class="insight-tags-wrap" id="emergingTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+              <div class="insight-tags-wrap" id="emergingTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
             </div>
 
-            <!-- 2단 (2열): Functional Tags & Substance Groups -->
-            <div class="insights-grid" style="margin-bottom: 0;">
+            <div class="insights-grid">
               <div class="insight-card">
                 <div class="insight-card-title">
                   <span>Functional Tags</span>
                   <span class="insight-card-count" id="functionalCountBadge">0 tags</span>
                 </div>
-                <div class="insight-tags-wrap" id="functionalTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+                <div class="insight-tags-wrap" id="functionalTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
               </div>
               <div class="insight-card">
                 <div class="insight-card-title">
                   <span>Substance Groups</span>
                   <span class="insight-card-count" id="imdsGroupsCountBadge">0 tags</span>
                 </div>
-                <div class="insight-tags-wrap" id="imdsGroupsTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+                <div class="insight-tags-wrap" id="imdsGroupsTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
               </div>
             </div>
           </div>
@@ -879,7 +856,7 @@
           </table>
         </div>
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
             <select id="pageSizeSelect" class="page-select" onchange="changeSubstPageSize(this.value)">
               <option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option>
@@ -888,7 +865,7 @@
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnPrevPage" onclick="goToSubstPage(substCurrentPage - 1)">◀ Prev</button>
-            <span id="pageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="pageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnNextPage" onclick="goToSubstPage(substCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
@@ -902,17 +879,16 @@
           <h3 class="summary-title">📥 Paste both CAS and Substance Name from Excel</h3>
         </div>
         <textarea id="substCheckerInput" class="smelter-analysis-textarea" placeholder="e.g. (Copy 1 or 2 columns from Excel)&#10;7439-89-6	Iron&#10;-	PA66&#10;system	Further Additives, not to declare&#10;1333-86-4	Carbon black"></textarea>
-        
         <div class="smelter-analysis-actions">
-          <span id="substCheckerCountLabel" style="font-size:0.82rem; font-weight:600; color:var(--text-muted);">0 items detected</span>
-          <div style="display:flex; gap:8px;">
-            <button type="button" class="btn-act" onclick="clearSubstCheckerInput()">🧹 Clear</button>
+          <span id="substCheckerCountLabel" class="text-sm font-semibold text-muted">0 items detected</span>
+          <div class="flex-start gap-2">
+            <button type="button" class="btn-action-soft" onclick="clearSubstCheckerInput()">🧹 Clear</button>
             <button type="button" class="btn-act btn-save-all" onclick="runSubstChecker()">🔍 Check Substances</button>
           </div>
         </div>
       </div>
 
-      <div id="substCheckerResultCard" class="viewer-box" style="display: none;">
+      <div id="substCheckerResultCard" class="viewer-box" style="display:none;">
         <div class="viewer-header">
           <div class="viewer-title"><span>📊 Substance Check Results</span><span class="viewer-badge" id="substCheckerResultBadge">0 records</span></div>
           <div class="viewer-actions">
@@ -921,18 +897,18 @@
           </div>
         </div>
 
-        <div class="smelter-analysis-kpi-bar" id="substCheckerKpiBar" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;"></div>
+        <div class="smelter-analysis-kpi-bar" id="substCheckerKpiBar"></div>
 
-        <div class="table-wrapper" style="overflow-x: hidden;">
-          <table class="data-table" id="substCheckerTable" style="table-layout: fixed; width: 100%;">
+        <div class="table-wrapper" style="overflow-x:hidden;">
+          <table class="data-table" id="substCheckerTable">
             <colgroup>
-              <col style="width: 3.5%;">
-              <col style="width: 12%;">
-              <col style="width: 18%;">
-              <col style="width: 9%;">
-              <col style="width: auto;">
-              <col style="width: 18%;">
-              <col style="width: 10%;">
+              <col class="col-sc-no">
+              <col class="col-sc-cas">
+              <col class="col-sc-name">
+              <col class="col-sc-gadsl">
+              <col class="col-sc-group">
+              <col class="col-sc-emerging">
+              <col class="col-sc-info">
             </colgroup>
             <thead>
               <tr>
@@ -948,29 +924,29 @@
                 <th class="filter-th"></th>
                 <th class="filter-th"><input type="text" id="checkerFilterCas" class="filter-input" placeholder="CAS..." oninput="onSubstCheckerFilterChange('cas', this.value)"></th>
                 <th class="filter-th"><input type="text" id="checkerFilterName" class="filter-input" placeholder="Name..." oninput="onSubstCheckerFilterChange('name', this.value)"></th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="checkerMsBtn_gadsl" onclick="toggleSubstCheckerDropdown('gadsl')">
                       <span class="multiselect-btn-text" id="checkerMsText_gadsl">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="checkerMsDropdown_gadsl"></div>
                   </div>
                 </th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="checkerMsBtn_imdsGroups" onclick="toggleSubstCheckerDropdown('imdsGroups')">
                       <span class="multiselect-btn-text" id="checkerMsText_imdsGroups">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="checkerMsDropdown_imdsGroups"></div>
                   </div>
                 </th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="checkerMsBtn_emerging" onclick="toggleSubstCheckerDropdown('emerging')">
                       <span class="multiselect-btn-text" id="checkerMsText_emerging">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="checkerMsDropdown_emerging"></div>
                   </div>
@@ -996,7 +972,7 @@
           </div>
         </div>
         <div class="table-wrapper">
-          <table class="data-table" id="substRegNewsTable" style="table-layout: fixed; width: 100%;">
+          <table class="data-table" id="substRegNewsTable">
             <thead>
               <tr id="substRegNewsHeadRow"></tr>
               <tr id="substRegNewsFilterRow"></tr>
@@ -1005,18 +981,16 @@
           </table>
         </div>
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
             <select id="substNewsPageSizeSelect" class="page-select" onchange="changeSubstRegNewsPageSize(this.value)">
-              <option value="50" selected>50</option>
-              <option value="100">100</option>
-              <option value="200">200</option>
+              <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
             </select>
             <span>per page</span>
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnSubstNewsPrevPage" onclick="goToSubstRegNewsPage(substRegNewsCurrentPage - 1)">◀ Prev</button>
-            <span id="substNewsPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="substNewsPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnSubstNewsNextPage" onclick="goToSubstRegNewsPage(substRegNewsCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
@@ -1036,8 +1010,8 @@
             <button type="button" class="btn-logout" id="btnMilestonesDeleteDomain" style="display:none;" onclick="openDeleteDomainModal()" data-tooltip="Admin Only: Delete an entire domain row">🗑️ Delete Domain</button>
           </div>
         </div>
-        <div style="padding: 12px 14px;">
-          <div class="timeline-table-wrapper" id="substTimelineWrapper" style="max-height: 540px; overflow-x: auto; overflow-y: auto;">
+        <div style="padding:12px 14px;">
+          <div class="timeline-table-wrapper" id="substTimelineWrapper">
             <div class="empty-state-row text-sm">Loading Milestones Data...</div>
           </div>
         </div>
@@ -1053,12 +1027,12 @@
             <span class="viewer-badge" id="chemhubChannelsBadge">0 channels</span>
           </div>
           <div class="viewer-actions flex-start gap-2">
-            <span id="chemhubChannelsLastVerifiedBadge" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Last Verified: Checking...</span>
+            <span id="chemhubChannelsLastVerifiedBadge" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Last Verified: Checking...</span>
             <button type="button" class="btn-action-soft" onclick="resetChemhubChannelsFilters()" data-tooltip="Clear Channels keyword filters">🧹 Clear</button>
           </div>
         </div>
         <div class="table-wrapper">
-          <table class="data-table" id="chemhubChannelsTable" style="table-layout: fixed; width: 100%;">
+          <table class="data-table" id="chemhubChannelsTable">
             <thead>
               <tr id="chemhubChannelsHeadRow"></tr>
               <tr id="chemhubChannelsFilterRow"></tr>
@@ -1068,7 +1042,6 @@
         </div>
       </div>
     </div>
-
   </section>
 
   <!-- ==================== 3. IMDS HUB VIEW ==================== -->
@@ -1079,16 +1052,15 @@
           <h2><span class="highlight-green">IMDS Hub</span></h2>
           <p class="header-desc">Where IMDS Application Codes, Warnings &amp; Errors are Tracked and Verified.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
 
-    <!-- IMDS Sub-Tabs -->
     <div class="smelter-sub-tabs-wrapper">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnImdsTabApp" onclick="switchImdsSubTab('application', this)">📑 Application</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabGuide" onclick="switchImdsSubTab('guide', this)">📘 App. Guide</button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabCls" onclick="switchImdsSubTab('classification', this)">🏷️ Classification & BPR</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabCls" onclick="switchImdsSubTab('classification', this)">🏷️ Classification &amp; BPR</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabEw" onclick="switchImdsSubTab('ew', this)">⚠️ Errors &amp; Warnings</button>
       </div>
     </div>
@@ -1096,46 +1068,46 @@
     <!-- SUB-PANE 1: Application -->
     <div id="imdsSubPaneApplication" class="smelter-sub-pane active">
       <div class="summary-section">
-        <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleAppSummarySection()">
+        <div class="summary-header accordion-header" onclick="toggleAppSummarySection()">
           <h3 class="summary-title">
             <span>🏷️ Application Intelligence</span>
-            <span id="appSummaryToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
+            <span id="appSummaryToggleIcon" class="accordion-icon">▼</span>
           </h3>
         </div>
-        <div class="dashboard-container" id="appSummaryBody" style="display: none; margin-top: 14px;">
-          <div class="insights-grid-3col" style="margin-bottom: 14px;">
+        <div class="dashboard-container" id="appSummaryBody" style="display:none; margin-top:14px;">
+          <div class="insights-grid-3col">
             <div class="insight-card">
               <div class="insight-card-title"><span>⚡ Status</span><span class="insight-card-count" id="appStatusCountBadge">0 types</span></div>
-              <div class="insight-tags-wrap" id="appStatusTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+              <div class="insight-tags-wrap" id="appStatusTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
             </div>
             <div class="insight-card">
               <div class="insight-card-title"><span>📏 Limit</span><span class="insight-card-count" id="appLimitCountBadge">0 types</span></div>
-              <div class="insight-tags-wrap" id="appLimitTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+              <div class="insight-tags-wrap" id="appLimitTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
             </div>
             <div class="insight-card">
               <div class="insight-card-title"><span>⚖️ Risk Level</span><span class="insight-card-count" id="appRiskCountBadge">0 types</span></div>
-              <div class="insight-tags-wrap" id="appRiskTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Loading tags...</span></div>
+              <div class="insight-tags-wrap" id="appRiskTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
             </div>
           </div>
 
-          <div id="appDynamicInsightsWrapper" class="insights-grid-3col" style="border-top: 1px dashed var(--border-darker); padding-top: 14px;">
+          <div id="appDynamicInsightsWrapper" class="insights-grid-3col" style="border-top:1px dashed var(--border-darker); padding-top:14px;">
             <div class="insight-card app-insight-special-card">
               <div class="insight-card-title"><span>⏳ Future Expiry Codes</span><span class="insight-card-count" id="appFutureCountBadge">0 codes</span></div>
-              <div class="insight-tags-wrap" id="appFutureTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+              <div class="insight-tags-wrap" id="appFutureTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
             </div>
             <div class="insight-card app-insight-special-card">
               <div class="insight-card-title"><span>⚖️ Codes of Concern</span><span class="insight-card-count" id="appShiftCountBadge">0 codes</span></div>
-              <div class="insight-tags-wrap" id="appShiftTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+              <div class="insight-tags-wrap" id="appShiftTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
             </div>
             <div class="insight-card app-insight-special-card">
               <div class="insight-card-title">
                 <span>K-ELV (vs EU ELVR)</span>
                 <div class="flex-start gap-1">
-                  <button type="button" class="btn-action-soft" id="btnKelvDiffAll" onclick="toggleKelvDiffAll()" style="padding: 2px 8px; font-size: 0.72rem; line-height: 1.2;" title="Filter all K-ELV differences">All</button>
+                  <button type="button" class="btn-action-soft text-xs" id="btnKelvDiffAll" onclick="toggleKelvDiffAll()" style="padding:2px 8px; line-height:1.2;" title="Filter all K-ELV differences">All</button>
                   <span class="insight-card-count" id="appKelvDiffCountBadge">0 codes</span>
                 </div>
               </div>
-              <div class="insight-tags-wrap" id="appKelvDiffTagsContainer"><span style="font-size:0.78rem; color:#94a3b8;">Calculating...</span></div>
+              <div class="insight-tags-wrap" id="appKelvDiffTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
             </div>
           </div>
         </div>
@@ -1161,7 +1133,7 @@
           </table>
         </div>
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
             <select id="appPageSizeSelect" class="page-select" onchange="changeAppPageSize(this.value)">
               <option value="50">50</option><option value="100" selected>100</option><option value="200">200</option>
@@ -1170,7 +1142,7 @@
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnAppPrevPage" onclick="goToAppPage(appCurrentPage - 1)">◀ Prev</button>
-            <span id="appPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="appPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnAppNextPage" onclick="goToAppPage(appCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
@@ -1193,7 +1165,7 @@
           </div>
         </div>
 
-        <div style="background: var(--bg-slate); padding: 8px 18px; font-size: 0.78rem; line-height: 1.45; color: var(--text-body);">
+        <div class="bg-slate text-body text-sm" style="padding:8px 18px; line-height:1.45;">
           <span class="font-semibold text-main">Condition:</span> An entry <code>"x"</code> means that the combination of application and material classification is valid. If there is an additional percentage value (e.g. <code>x&lt;4%</code>), the application is only valid for substances which have a portion within the provided range.
         </div>
 
@@ -1208,7 +1180,7 @@
         </div>
 
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
             <select id="appGuidePageSizeSelect" class="page-select" onchange="changeAppGuidePageSize(this.value)">
               <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
@@ -1217,7 +1189,7 @@
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnAppGuidePrevPage" onclick="goToAppGuidePage(appGuideCurrentPage - 1)">◀ Prev</button>
-            <span id="appGuidePageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="appGuidePageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnAppGuideNextPage" onclick="goToAppGuidePage(appGuideCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
@@ -1234,7 +1206,7 @@
           </div>
           <div class="viewer-actions flex-start gap-2">
             <button type="button" class="btn-act btn-save-all" id="btnClsAdminAdd" style="display:none;" onclick="openClsEditModal()" data-tooltip="Admin Only: Add new Classification">+ Add</button>
-            <button type="button" class="btn-action-soft" id="btnClsAdminDownload" style="display:none;" onclick="downloadClassificationExcel()" data-tooltip="Admin Only: Export Classification & BPR Matrix to Excel (.xlsx)">📥 Download</button>
+            <button type="button" class="btn-action-soft" id="btnClsAdminDownload" style="display:none;" onclick="downloadClassificationExcel()" data-tooltip="Admin Only: Export Classification &amp; BPR Matrix to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="openClsPtGuideModal()" data-tooltip="View BPR Product-Type (PT) descriptions">📖 BPR PT Guide</button>
             <button type="button" class="btn-action-soft" onclick="resetClsFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
@@ -1269,7 +1241,6 @@
           </div>
         </div>
 
-        <!-- INNER TAB 1: General -->
         <div class="gadsl-tab-pane active" id="ewInnerPaneGeneral">
           <div class="table-wrapper">
             <table class="data-table ew-fulltext-table" id="ewGeneralTable">
@@ -1281,7 +1252,7 @@
             </table>
           </div>
           <div class="pagination-bar">
-            <div class="flex-start" style="gap:10px;">
+            <div class="flex-start pagination-size-wrap">
               <span>Show</span>
               <select id="ewPageSizeSelect" class="page-select" onchange="changeEwPageSize(this.value)">
                 <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
@@ -1290,13 +1261,12 @@
             </div>
             <div class="pagination-controls">
               <button type="button" class="pagination-btn" id="btnEwPrevPage" onclick="goToEwPage(ewCurrentPage - 1)">◀ Prev</button>
-              <span id="ewPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+              <span id="ewPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
               <button type="button" class="pagination-btn" id="btnEwNextPage" onclick="goToEwPage(ewCurrentPage + 1)">Next ▶</button>
             </div>
           </div>
         </div>
 
-        <!-- INNER TAB 2: SC90_SUB -->
         <div class="gadsl-tab-pane" id="ewInnerPaneSc90Sub">
           <div class="table-wrapper">
             <table class="data-table ew-fulltext-table" id="ewSc90SubstTable">
@@ -1309,7 +1279,6 @@
           </div>
         </div>
 
-        <!-- INNER TAB 3: SC90_CLA -->
         <div class="gadsl-tab-pane" id="ewInnerPaneSc90Cla">
           <div class="table-wrapper">
             <table class="data-table ew-fulltext-table" id="ewSc90ClassifTable">
@@ -1333,11 +1302,10 @@
           <h2><span class="highlight-green">Smelter Log</span></h2>
           <p class="header-desc">Where CMRT, EMRT &amp; AMRT Smelter Data Connects.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
 
-    <!-- Smelter Top Sub-Tabs -->
     <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnSmelterTabMaster" onclick="switchSmelterSubTab('master', this)">🏭 Smelter Master</button>
@@ -1349,46 +1317,38 @@
 
     <!-- SUB-TAB 1: Smelter Master Index -->
     <div id="smelterSubPaneMaster" class="smelter-sub-pane active">
-      
-      <!-- 1. Smelter Intelligence - Audit Breakdown -->
-      <div class="summary-section" style="margin-bottom: 14px;">
-        <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleSmelterAuditSection()">
+      <div class="summary-section" style="margin-bottom:14px;">
+        <div class="summary-header accordion-header" onclick="toggleSmelterAuditSection()">
           <h3 class="summary-title">
             <span>🏷️ Smelter Intelligence - Audit Breakdown</span>
-            <span id="smelterAuditToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
+            <span id="smelterAuditToggleIcon" class="accordion-icon">▼</span>
           </h3>
         </div>
-
-        <div class="dashboard-container" id="smelterAuditSummaryBody" style="display: none; margin-top: 14px;">
+        <div class="dashboard-container" id="smelterAuditSummaryBody" style="display:none; margin-top:14px;">
           <div class="smelter-audit-container" id="smelterAuditContainer"></div>
         </div>
       </div>
 
-      <!-- 2. Smelter Intelligence - Level Breakdown & Metal Type Distribution -->
       <div class="summary-section">
-        <div class="summary-header" style="cursor: pointer; user-select: none; margin-bottom: 0;" onclick="toggleSmelterLevelMetalSection()">
+        <div class="summary-header accordion-header" onclick="toggleSmelterLevelMetalSection()">
           <h3 class="summary-title">
             <span>🏷️ Smelter Intelligence - Level Breakdown &amp; Metal Type Distribution</span>
-            <span id="smelterLevelMetalToggleIcon" style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px; transition: transform 0.2s ease;">▼</span>
+            <span id="smelterLevelMetalToggleIcon" class="accordion-icon">▼</span>
           </h3>
         </div>
-
-        <div class="dashboard-container" id="smelterLevelMetalSummaryBody" style="display: none; margin-top: 14px;">
-          <!-- Level Breakdown -->
+        <div class="dashboard-container" id="smelterLevelMetalSummaryBody" style="display:none; margin-top:14px;">
           <div class="chart-box">
             <div class="chart-header">
               <span class="chart-title">Level Breakdown</span>
-              <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;" id="levelTotalLabel">0 facilities</span>
+              <span class="text-xs font-semibold text-muted" id="levelTotalLabel">0 facilities</span>
             </div>
             <div class="progress-bar-wrap" id="levelProgressBarWrap"></div>
             <div class="chart-legend-grid-4col" id="levelLegendGrid"></div>
           </div>
-
-          <!-- Metal Type Distribution -->
           <div class="chart-box">
             <div class="chart-header">
               <span class="chart-title">Metal Type Distribution</span>
-              <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;" id="metalTotalLabel">0 facilities</span>
+              <span class="text-xs font-semibold text-muted" id="metalTotalLabel">0 facilities</span>
             </div>
             <div class="progress-bar-wrap" id="metalProgressBarWrap"></div>
             <div class="chart-legend-grid-4col" id="metalLegendGrid"></div>
@@ -1396,12 +1356,11 @@
         </div>
       </div>
 
-      <!-- Master Index Table Card -->
       <div class="viewer-box">
         <div class="viewer-header">
           <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="smelterViewerBadgeCount">0 facilities</span></div>
           <div class="viewer-actions flex-start gap-2">
-            <span id="smelterSummaryUpdateDate" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Latest Harvest: Checking...</span>            
+            <span id="smelterSummaryUpdateDate" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Latest Harvest: Checking...</span>
             <button type="button" class="btn-action-soft" onclick="openManualModal()" data-tooltip="Detailed Guide to How Smelter Log Works">📖 Manual</button>
             <button type="button" class="btn-action-soft" onclick="resetSmelterFilters()" data-tooltip="Clear all keyword filters">🧹 Clear</button>
           </div>
@@ -1416,7 +1375,7 @@
           </table>
         </div>
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
             <select id="smelterPageSizeSelect" class="page-select" onchange="changeSmelterPageSize(this.value)">
               <option value="50">50</option><option value="100" selected>100</option><option value="200">200</option><option value="500">500</option>
@@ -1425,7 +1384,7 @@
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnSmelterPrevPage" onclick="goToSmelterPage(smelterCurrentPage - 1)">◀ Prev</button>
-            <span id="smelterPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="smelterPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnSmelterNextPage" onclick="goToSmelterPage(smelterCurrentPage + 1)">Next ▶</button>
           </div>
         </div>
@@ -1439,17 +1398,16 @@
           <h3 class="summary-title">📥 Paste Facility IDs (CID) from Excel</h3>
         </div>
         <textarea id="smelterAnalysisInput" class="smelter-analysis-textarea" placeholder="e.g.&#10;CID000401&#10;CID002779&#10;CID003582"></textarea>
-        
         <div class="smelter-analysis-actions">
-          <span id="analysisInputCountLabel" style="font-size:0.82rem; font-weight:600; color:var(--text-muted);">0 IDs detected</span>
+          <span id="analysisInputCountLabel" class="text-sm font-semibold text-muted">0 IDs detected</span>
           <div class="flex-start gap-2">
-            <button type="button" class="btn-act" onclick="clearSmelterAnalysisInput()">🧹 Clear</button>
+            <button type="button" class="btn-action-soft" onclick="clearSmelterAnalysisInput()">🧹 Clear</button>
             <button type="button" class="btn-act btn-save-all" onclick="runSmelterAnalysis()">🔍 Check IDs</button>
           </div>
         </div>
       </div>
 
-      <div id="smelterAnalysisResultCard" class="viewer-box" style="display: none;">
+      <div id="smelterAnalysisResultCard" class="viewer-box" style="display:none;">
         <div class="viewer-header">
           <div class="viewer-title"><span>📊 Facility ID Check Results</span><span class="viewer-badge" id="analysisResultBadge">0 records</span></div>
           <div class="viewer-actions">
@@ -1460,20 +1418,20 @@
 
         <div class="smelter-analysis-kpi-bar" id="smelterAnalysisKpiBar"></div>
 
-        <div class="table-wrapper" style="overflow-x: hidden;">
-          <table class="data-table" id="smelterAnalysisTable" style="table-layout: fixed; width: 100%;">
+        <div class="table-wrapper" style="overflow-x:hidden;">
+          <table class="data-table" id="smelterAnalysisTable">
             <colgroup>
-              <col style="width: 3.5%;">
-              <col style="width: 5.5%;">
-              <col style="width: 7.5%;">
-              <col style="width: 7.0%;">
-              <col style="width: 6.5%;">
-              <col style="width: 7.0%;">
-              <col style="width: 10.5%;">
-              <col style="width: 8.5%;">
-              <col style="width: 7.5%;">
-              <col style="width: 18.5%;">
-              <col style="width: 18.0%;">
+              <col class="col-sa-no">
+              <col class="col-sa-metal">
+              <col class="col-sa-cid">
+              <col class="col-sa-op">
+              <col class="col-sa-level">
+              <col class="col-sa-dd">
+              <col class="col-sa-country">
+              <col class="col-sa-cahra">
+              <col class="col-sa-socs">
+              <col class="col-sa-name">
+              <col class="col-sa-remarks">
             </colgroup>
             <thead>
               <tr>
@@ -1493,48 +1451,48 @@
                 <th class="filter-th"></th>
                 <th class="filter-th"><input type="text" id="analysisFilterMetal" class="filter-input" placeholder="Metal..." oninput="onAnalysisFilterChange('metal', this.value)"></th>
                 <th class="filter-th"><input type="text" id="analysisFilterId" class="filter-input" placeholder="CID..." oninput="onAnalysisFilterChange('smelterId', this.value)"></th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="analysisMsBtn_opStatus" onclick="toggleAnalysisDropdown('opStatus')">
                       <span class="multiselect-btn-text" id="analysisMsText_opStatus">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="analysisMsDropdown_opStatus"></div>
                   </div>
                 </th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="analysisMsBtn_level" onclick="toggleAnalysisDropdown('level')">
                       <span class="multiselect-btn-text" id="analysisMsText_level">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="analysisMsDropdown_level"></div>
                   </div>
                 </th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="analysisMsBtn_rmapStatus" onclick="toggleAnalysisDropdown('rmapStatus')">
                       <span class="multiselect-btn-text" id="analysisMsText_rmapStatus">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="analysisMsDropdown_rmapStatus"></div>
                   </div>
                 </th>
                 <th class="filter-th"><input type="text" id="analysisFilterCountry" class="filter-input" placeholder="Country..." oninput="onAnalysisFilterChange('country', this.value)"></th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="analysisMsBtn_cahra" onclick="toggleAnalysisDropdown('cahra')">
                       <span class="multiselect-btn-text" id="analysisMsText_cahra">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="analysisMsDropdown_cahra"></div>
                   </div>
                 </th>
-                <th class="filter-th" style="padding:4px 2px;">
+                <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="analysisMsBtn_userSoc" onclick="toggleAnalysisDropdown('userSoc')">
                       <span class="multiselect-btn-text" id="analysisMsText_userSoc">All</span>
-                      <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                      <span class="text-xs text-muted">▼</span>
                     </button>
                     <div class="multiselect-dropdown" id="analysisMsDropdown_userSoc"></div>
                   </div>
@@ -1565,45 +1523,44 @@
           </div>
         </div>
 
-        <!-- INNER TAB 1: CAHRAs -->
         <div class="gadsl-tab-pane active" id="settingsInnerPaneCahra">
-          <div class="table-wrapper" style="max-height: 600px;">
-            <table class="data-table" id="cahraUnifiedTable" style="table-layout: fixed; width: 100%;">
+          <div class="table-wrapper" style="max-height:600px;">
+            <table class="data-table" id="cahraUnifiedTable">
               <colgroup>
-                <col style="width: 3%;">
-                <col style="width: 9%;">
-                <col style="width: 9%;">
-                <col style="width: 25%;">
-                <col style="width: auto;">
-                <col style="width: 12%;">
-                <col style="width: 6%;">
+                <col class="col-cahra-no">
+                <col class="col-cahra-scope">
+                <col class="col-cahra-type">
+                <col class="col-cahra-country">
+                <col class="col-cahra-remarks">
+                <col class="col-cahra-updated">
+                <col class="col-cahra-action">
               </colgroup>
               <thead>
                 <tr>
-                  <th class="data-table-th text-center">No.</th>
-                  <th class="data-table-th text-center">Scope</th>
-                  <th class="data-table-th text-center">Type</th>
-                  <th class="data-table-th text-left">Country</th>
-                  <th class="data-table-th text-left">Remarks</th>
-                  <th class="data-table-th text-center">Updated (KST)</th>
-                  <th class="data-table-th text-center">Action</th>
+                  <th class="data-table-th">No.</th>
+                  <th class="data-table-th">Scope</th>
+                  <th class="data-table-th">Type</th>
+                  <th class="data-table-th">Country</th>
+                  <th class="data-table-th">Remarks</th>
+                  <th class="data-table-th">Updated (KST)</th>
+                  <th class="data-table-th">Action</th>
                 </tr>
                 <tr id="cahraUnifiedFilterRow">
                   <th class="filter-th"></th>
-                  <th class="filter-th" style="padding:4px 2px;">
+                  <th class="filter-th">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_scope" onclick="toggleSettingsDropdown('cahra', 'scope')">
                         <span class="multiselect-btn-text" id="cahraCfgMsText_scope">All</span>
-                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                        <span class="text-xs text-muted">▼</span>
                       </button>
                       <div class="multiselect-dropdown" id="cahraCfgMsDropdown_scope"></div>
                     </div>
                   </th>
-                  <th class="filter-th" style="padding:4px 2px;">
+                  <th class="filter-th">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_type" onclick="toggleSettingsDropdown('cahra', 'type')">
                         <span class="multiselect-btn-text" id="cahraCfgMsText_type">All</span>
-                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                        <span class="text-xs text-muted">▼</span>
                       </button>
                       <div class="multiselect-dropdown" id="cahraCfgMsDropdown_type"></div>
                     </div>
@@ -1619,61 +1576,60 @@
           </div>
         </div>
 
-        <!-- INNER TAB 2: SoCs -->
         <div class="gadsl-tab-pane" id="settingsInnerPaneSocs">
-          <div class="table-wrapper" style="max-height: 600px;">
-            <table class="data-table" id="socsUnifiedTable" style="table-layout: fixed; width: 100%;">
+          <div class="table-wrapper" style="max-height:600px;">
+            <table class="data-table" id="socsUnifiedTable">
               <colgroup>
-                <col style="width: 3%;">
-                <col style="width: 8%;">
-                <col style="width: 8%;">
-                <col style="width: 8%;">
-                <col style="width: 7%;">
-                <col style="width: 15%;">
-                <col style="width: 10%;">
-                <col style="width: auto;">
-                <col style="width: 11%;">
-                <col style="width: 6%;">
+                <col class="col-socs-no">
+                <col class="col-socs-scope">
+                <col class="col-socs-cid">
+                <col class="col-socs-dd">
+                <col class="col-socs-metal">
+                <col class="col-socs-name">
+                <col class="col-socs-country">
+                <col class="col-socs-remarks">
+                <col class="col-socs-updated">
+                <col class="col-socs-action">
               </colgroup>
               <thead>
                 <tr>
-                  <th class="data-table-th text-center">No.</th>
-                  <th class="data-table-th text-center">Scope</th>
-                  <th class="data-table-th text-center">CID</th>
-                  <th class="data-table-th text-center">DD Status</th>
-                  <th class="data-table-th text-center">Metal</th>
-                  <th class="data-table-th text-left">Standard Facility Name</th>
-                  <th class="data-table-th text-left">Country</th>
-                  <th class="data-table-th text-left">Remarks</th>
-                  <th class="data-table-th text-center">Updated (KST)</th>
-                  <th class="data-table-th text-center">Action</th>
+                  <th class="data-table-th">No.</th>
+                  <th class="data-table-th">Scope</th>
+                  <th class="data-table-th">CID</th>
+                  <th class="data-table-th">DD Status</th>
+                  <th class="data-table-th">Metal</th>
+                  <th class="data-table-th">Standard Facility Name</th>
+                  <th class="data-table-th">Country</th>
+                  <th class="data-table-th">Remarks</th>
+                  <th class="data-table-th">Updated (KST)</th>
+                  <th class="data-table-th">Action</th>
                 </tr>
                 <tr id="socsUnifiedFilterRow">
                   <th class="filter-th"></th>
-                  <th class="filter-th" style="padding:4px 2px;">
+                  <th class="filter-th">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="socsCfgMsBtn_scope" onclick="toggleSettingsDropdown('socs', 'scope')">
                         <span class="multiselect-btn-text" id="socsCfgMsText_scope">All</span>
-                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                        <span class="text-xs text-muted">▼</span>
                       </button>
                       <div class="multiselect-dropdown" id="socsCfgMsDropdown_scope"></div>
                     </div>
                   </th>
                   <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCid" placeholder="CID..." oninput="onSocsSettingsFilterChange('cid', this.value)"></th>
-                  <th class="filter-th" style="padding:4px 2px;">
+                  <th class="filter-th">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="socsCfgMsBtn_ddStatus" onclick="toggleSettingsDropdown('socs', 'ddStatus')">
                         <span class="multiselect-btn-text" id="socsCfgMsText_ddStatus">All</span>
-                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                        <span class="text-xs text-muted">▼</span>
                       </button>
                       <div class="multiselect-dropdown" id="socsCfgMsDropdown_ddStatus"></div>
                     </div>
                   </th>
-                  <th class="filter-th" style="padding:4px 2px;">
+                  <th class="filter-th">
                     <div class="multiselect-container">
                       <button type="button" class="multiselect-btn" id="socsCfgMsBtn_metal" onclick="toggleSettingsDropdown('socs', 'metal')">
                         <span class="multiselect-btn-text" id="socsCfgMsText_metal">All</span>
-                        <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                        <span class="text-xs text-muted">▼</span>
                       </button>
                       <div class="multiselect-dropdown" id="socsCfgMsDropdown_metal"></div>
                     </div>
@@ -1694,27 +1650,24 @@
 
     <!-- SUB-TAB 4: Useful Links -->
     <div id="smelterSubPaneLinks" class="smelter-sub-pane">
-      <div class="viewer-box" style="margin-top: 4px;">
-        <div class="viewer-header" style="padding: 14px 20px;">
-          <div class="viewer-title" style="font-size: 1.1rem;">
-            <span>🌐 Official Resources</span>         
-          </div>
+      <div class="viewer-box" style="margin-top:4px;">
+        <div class="viewer-header" style="padding:14px 20px;">
+          <div class="viewer-title" style="font-size:1.1rem;"><span>🌐 Official Resources</span></div>
         </div>
-
-        <div class="table-wrapper" style="max-height: none; min-height: auto; overflow-x: auto;">
-          <table class="data-table" style="table-layout: fixed; width: 100%;">
+        <div class="table-wrapper" style="max-height:none; min-height:auto;">
+          <table class="data-table" id="smelterUsefulLinksTable">
             <colgroup>
-              <col style="width: 5%;">
-              <col style="width: 25%;">
-              <col style="width: 55%;">
-              <col style="width: 15%;">
+              <col class="col-ul-no">
+              <col class="col-ul-name">
+              <col class="col-ul-desc">
+              <col class="col-ul-link">
             </colgroup>
             <thead>
               <tr>
-                <th style="text-align: center; font-size: 0.90rem; padding: 12px 8px;">No.</th>
-                <th style="text-align: center; font-size: 0.90rem; padding: 12px 8px;">Resource Name</th>
-                <th style="text-align: center; font-size: 0.90rem; padding: 12px 8px;">Description</th>
-                <th style="text-align: center; font-size: 0.90rem; padding: 12px 8px;">Link</th>
+                <th class="data-table-th">No.</th>
+                <th class="data-table-th">Resource Name</th>
+                <th class="data-table-th">Description</th>
+                <th class="data-table-th">Link</th>
               </tr>
             </thead>
             <tbody id="smelterUsefulLinksBody"></tbody>
@@ -1732,13 +1685,10 @@
           <h2><span class="highlight-green">Responsible Minerals</span></h2>
           <p class="header-desc">Where CMRT, EMRT &amp; AMRT Survey data is Collected &amp; Verified.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;">
-          <span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span>
-        </a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
 
-    <!-- Minerals Top Sub-Tabs -->
     <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnMineralsTabWorkspace" onclick="MineralsSuite.goToProjectsDirectory(); MineralsSuite.switchSubTab('workspace', this)">📁 Projects</button>
@@ -1751,7 +1701,6 @@
 
     <!-- SUB-PANE 1: Projects Workspace -->
     <div id="mineralsSubPaneWorkspace" class="smelter-sub-pane active">
-      
       <!-- 1-A. Projects Directory -->
       <div id="mineralsProjectsListView">
         <div class="viewer-box">
@@ -1760,43 +1709,59 @@
               <span>Projects Directory</span>
               <span class="viewer-badge" id="mineralsProjectsCountBadge">0 projects</span>
             </div>
-            <div class="viewer-actions">              
+            <div class="viewer-actions">
               <button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.openCreateProjectModal()">+ New Project</button>
               <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProjectFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
           </div>
           <div class="table-wrapper" style="max-height:560px;">
-            <table class="data-table" id="mineralsProjectsTable" style="table-layout:fixed; width:100%;">
+            <table class="data-table" id="mineralsProjectsTable">
               <colgroup>
-                <col style="width: 14%;">
-                <col style="width: 15%;">
-                <col style="width: 6%;">
-                <col style="width: 8%;">
-                <col style="width: 8%;">
-                <col style="width: 8%;">
-                <col style="width: 9%;">
-                <col style="width: auto;">
-                <col style="width: 7%;">
+                <col class="col-mp-name">
+                <col class="col-mp-progress">
+                <col class="col-mp-scope">
+                <col class="col-mp-creator">
+                <col class="col-mp-date">
+                <col class="col-mp-status">
+                <col class="col-mp-status-change">
+                <col class="col-mp-remarks">
+                <col class="col-mp-actions">
               </colgroup>
               <thead>
                 <tr>
-                  <th class="data-table-th text-left" style="padding-left:12px;">Project Name</th>
+                  <th class="data-table-th">Project Name</th>
                   <th class="data-table-th">Progress</th>
                   <th class="data-table-th">Scope</th>
                   <th class="data-table-th">Created By</th>
                   <th class="data-table-th">Created At</th>
                   <th class="data-table-th">Status</th>
                   <th class="data-table-th">Status Changed</th>
-                  <th class="data-table-th text-left">Remarks</th>
+                  <th class="data-table-th">Remarks</th>
                   <th class="data-table-th">Actions</th>
                 </tr>
                 <tr id="mineralsProjectsFilterRow">
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Project name..." oninput="MineralsSuite.onProjectFilterChange('name', this.value)"></th>
                   <th class="filter-th"></th>
-                  <th class="filter-th"><select id="filterProject_scope" class="page-select" style="width:100%; height:26px; font-size:0.74rem; padding:2px;" onchange="MineralsSuite.onProjectFilterChange('scope', this.value)"><option value="">All</option></select></th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="projMsBtn_scope" onclick="MineralsSuite.toggleDropdown('proj', 'scope')">
+                        <span class="multiselect-btn-text" id="projMsText_scope">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="projMsDropdown_scope"></div>
+                    </div>
+                  </th>
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Creator..." oninput="MineralsSuite.onProjectFilterChange('creator', this.value)"></th>
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Date..." oninput="MineralsSuite.onProjectFilterChange('date', this.value)"></th>
-                  <th class="filter-th"><select id="filterProject_status" class="page-select" style="width:100%; height:26px; font-size:0.74rem; padding:2px;" onchange="MineralsSuite.onProjectFilterChange('status', this.value)"><option value="">All</option></select></th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="projMsBtn_status" onclick="MineralsSuite.toggleDropdown('proj', 'status')">
+                        <span class="multiselect-btn-text" id="projMsText_status">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="projMsDropdown_status"></div>
+                    </div>
+                  </th>
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Date..." oninput="MineralsSuite.onProjectFilterChange('statusChanged', this.value)"></th>
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Remarks..." oninput="MineralsSuite.onProjectFilterChange('remarks', this.value)"></th>
                   <th class="filter-th"></th>
@@ -1807,18 +1772,16 @@
           </div>
 
           <div class="pagination-bar">
-            <div class="flex-start" style="gap:10px;">
+            <div class="flex-start pagination-size-wrap">
               <span>Show</span>
               <select id="mineralsProjectsPageSizeSelect" class="page-select" onchange="MineralsSuite.changeProjectsPageSize(this.value)">
-                <option value="50" selected>50</option>
-                <option value="100">100</option>
-                <option value="200">200</option>
+                <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
               </select>
               <span>per page</span>
             </div>
             <div class="pagination-controls">
               <button type="button" class="pagination-btn" id="btnMineralsProjectsPrevPage" onclick="MineralsSuite.goToProjectsPage(MineralsSuite.getProjectsCurrentPage() - 1)">◀ Prev</button>
-              <span id="mineralsProjectsPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+              <span id="mineralsProjectsPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
               <button type="button" class="pagination-btn" id="btnMineralsProjectsNextPage" onclick="MineralsSuite.goToProjectsPage(MineralsSuite.getProjectsCurrentPage() + 1)">Next ▶</button>
             </div>
           </div>
@@ -1827,35 +1790,24 @@
 
       <!-- 1-B. Project Detail -->
       <div id="mineralsProjectDetailView" class="flex-col gap-3" style="display:none;">
-        
-        <!-- Drag & Drop Zone -->
-        <div id="mineralsDropZone" class="gadsl-upload-card" style="padding:16px 20px; margin-bottom:0;" onclick="document.getElementById('mineralsFileInput').click()">
-          <div class="gadsl-upload-icon-wrap" style="width:42px; height:42px; font-size:1.3rem;">
-            <span>📥</span>
-          </div>
+        <div id="mineralsDropZone" class="gadsl-upload-card" onclick="document.getElementById('mineralsFileInput').click()">
+          <div class="gadsl-upload-icon-wrap"><span>📥</span></div>
           <div class="gadsl-upload-content">
-            <h4 class="gadsl-upload-title" style="font-size:0.92rem;" id="mineralsDropZoneTitle">Drop Official RMI Excel Files Here (.xlsx)</h4>
-            <p class="gadsl-upload-subtitle" style="font-size:0.78rem;">Auto-identifies Company Name, Version &amp; Scope, Extracts template data, Evaluates Conformance</p>
+            <h4 class="gadsl-upload-title" id="mineralsDropZoneTitle">Drop Official RMI Excel Files Here (.xlsx)</h4>
+            <p class="gadsl-upload-subtitle">Auto-identifies Company Name, Version &amp; Scope, Extracts template data, Evaluates Conformance</p>
           </div>
           <input type="file" id="mineralsFileInput" accept=".xlsx, .xls" multiple style="display:none;" onchange="MineralsSuite.handleFileInputChange(event)">
         </div>
 
-        <!-- Project Workspace Sub-Tabs & Action Controls -->
         <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2" style="margin-top:2px; margin-bottom:4px;">
           <div class="smelter-sub-tabs">
-            <button type="button" class="smelter-sub-tab-btn active" id="btnProjTabSlots" onclick="MineralsSuite.switchProjectSubTab('slots', this)">
-              📑 Survey Progress <span class="viewer-badge" id="badgeProjSlotsCount">0</span>
-            </button>
-            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabAllSmelters" onclick="MineralsSuite.switchProjectSubTab('allSmelters', this)">
-              🏭 Smelters (All by vendor) <span class="viewer-badge" id="badgeProjAllSmeltersCount">0</span>
-            </button>
-            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabUniqueSmelters" onclick="MineralsSuite.switchProjectSubTab('uniqueSmelters', this)">
-              💎 Smelters (Unique IDs) <span class="viewer-badge" id="badgeProjUniqueSmeltersCount">0</span>
-            </button>
+            <button type="button" class="smelter-sub-tab-btn active" id="btnProjTabSlots" onclick="MineralsSuite.switchProjectSubTab('slots', this)">📑 Survey Progress <span class="viewer-badge" id="badgeProjSlotsCount">0</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabAllSmelters" onclick="MineralsSuite.switchProjectSubTab('allSmelters', this)">🏭 Smelters (All by vendor) <span class="viewer-badge" id="badgeProjAllSmeltersCount">0</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabUniqueSmelters" onclick="MineralsSuite.switchProjectSubTab('uniqueSmelters', this)">💎 Smelters (Unique IDs) <span class="viewer-badge" id="badgeProjUniqueSmeltersCount">0</span></button>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:8px;">
-            <button type="button" class="btn-act" onclick="MineralsSuite.openAddSlotModal()">+ Add Vendor(s) to the Project</button>
-            <button type="button" class="btn-act" onclick="MineralsSuite.goToProjectsDirectory()">◀ Back</button>
+          <div class="flex-start gap-2">
+            <button type="button" class="btn-action-soft" onclick="MineralsSuite.openAddSlotModal()">+ Add Vendor(s) to the Project</button>
+            <button type="button" class="btn-action-soft" onclick="MineralsSuite.goToProjectsDirectory()">◀ Back</button>
           </div>
         </div>
 
@@ -1872,26 +1824,26 @@
               </div>
             </div>
             <div class="table-wrapper" style="max-height:500px;">
-              <table class="data-table" id="mineralsSlotsTable" style="table-layout:fixed; width:100%;">
+              <table class="data-table" id="mineralsSlotsTable">
                 <colgroup>
-                  <col style="width: 13%;">
-                  <col style="width: 12%;">
-                  <col style="width: 7%;">
-                  <col style="width: 7%;">
-                  <col style="width: 12%;">
-                  <col style="width: 9%;">
-                  <col style="width: auto;">
-                  <col style="width: 9%;">
+                  <col class="col-ms-tmpl">
+                  <col class="col-ms-master">
+                  <col class="col-ms-version">
+                  <col class="col-ms-status">
+                  <col class="col-ms-verify">
+                  <col class="col-ms-file">
+                  <col class="col-ms-remarks">
+                  <col class="col-ms-actions">
                 </colgroup>
                 <thead>
                   <tr>
-                    <th class="data-table-th text-left" style="padding-left:10px;">Name (Template)</th>
-                    <th class="data-table-th text-left">Name (Master)</th>
+                    <th class="data-table-th">Name (Template)</th>
+                    <th class="data-table-th">Name (Master)</th>
                     <th class="data-table-th">Version</th>
                     <th class="data-table-th">Status</th>
                     <th class="data-table-th">Smelter Verification</th>
-                    <th class="data-table-th text-left">Uploaded File</th>
-                    <th class="data-table-th text-left">Remarks</th>
+                    <th class="data-table-th">Uploaded File</th>
+                    <th class="data-table-th">Remarks</th>
                     <th class="data-table-th">Actions</th>
                   </tr>
                   <tr id="mineralsSlotsFilterRow">
@@ -1926,74 +1878,74 @@
               </div>
             </div>
             <div class="table-wrapper" style="max-height:500px;">
-              <table class="data-table" id="mineralsAllSmeltersTable" style="table-layout:fixed; width:100%;">
+              <table class="data-table" id="mineralsAllSmeltersTable">
                 <colgroup>
-                  <col style="width: 14%;">
-                  <col style="width: 6%;">
-                  <col style="width: 8%;">
-                  <col style="width: 9%;">
-                  <col style="width: 9%;">
-                  <col style="width: 8%;">
-                  <col style="width: 8%;">
-                  <col style="width: 25%;">
-                  <col style="width: 13%;">
+                  <col class="col-ma-vendor">
+                  <col class="col-ma-metal">
+                  <col class="col-ma-cid">
+                  <col class="col-ma-dd">
+                  <col class="col-ma-cahra">
+                  <col class="col-ma-socs">
+                  <col class="col-ma-level">
+                  <col class="col-ma-name">
+                  <col class="col-ma-country">
                 </colgroup>
                 <thead>
                   <tr>
-                    <th class="data-table-th text-left" style="padding-left:10px;">Reported by (Vendor)</th>
+                    <th class="data-table-th">Reported by (Vendor)</th>
                     <th class="data-table-th">Metal</th>
                     <th class="data-table-th">CID</th>
                     <th class="data-table-th">DD Status</th>
                     <th class="data-table-th">CAHRA Basis</th>
                     <th class="data-table-th">SoCs</th>
                     <th class="data-table-th">Level</th>
-                    <th class="data-table-th text-left">Standard Facility Name</th>
-                    <th class="data-table-th text-left">Country</th>
+                    <th class="data-table-th">Standard Facility Name</th>
+                    <th class="data-table-th">Country</th>
                   </tr>
                   <tr id="mineralsAllSmeltersFilterRow">
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="allMsBtn_supplier" onclick="MineralsSuite.toggleDropdown('all', 'supplier')">
                           <span class="multiselect-btn-text" id="allMsText_supplier">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="allMsDropdown_supplier"></div>
                       </div>
                     </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Metal..." oninput="MineralsSuite.onAllSmeltersFilterChange('metal', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="CID..." oninput="MineralsSuite.onAllSmeltersFilterChange('cid', this.value)"></th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="allMsBtn_status" onclick="MineralsSuite.toggleDropdown('all', 'status')">
                           <span class="multiselect-btn-text" id="allMsText_status">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="allMsDropdown_status"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="allMsBtn_cahra" onclick="MineralsSuite.toggleDropdown('all', 'cahra')">
                           <span class="multiselect-btn-text" id="allMsText_cahra">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="allMsDropdown_cahra"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="allMsBtn_socs" onclick="MineralsSuite.toggleDropdown('all', 'socs')">
                           <span class="multiselect-btn-text" id="allMsText_socs">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="allMsDropdown_socs"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="allMsBtn_level" onclick="MineralsSuite.toggleDropdown('all', 'level')">
                           <span class="multiselect-btn-text" id="allMsText_level">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="allMsDropdown_level"></div>
                       </div>
@@ -2025,17 +1977,17 @@
               </div>
             </div>
             <div class="table-wrapper" style="max-height:500px;">
-              <table class="data-table" id="mineralsUniqueSmeltersTable" style="table-layout:fixed; width:100%;">
+              <table class="data-table" id="mineralsUniqueSmeltersTable">
                 <colgroup>
-                  <col style="width: 6%;">
-                  <col style="width: 8%;">
-                  <col style="width: 9%;">
-                  <col style="width: 9%;">
-                  <col style="width: 8%;">
-                  <col style="width: 8%;">
-                  <col style="width: 25%;">
-                  <col style="width: 13%;">
-                  <col style="width: 14%;">
+                  <col class="col-mu-metal">
+                  <col class="col-mu-cid">
+                  <col class="col-mu-dd">
+                  <col class="col-mu-cahra">
+                  <col class="col-mu-socs">
+                  <col class="col-mu-level">
+                  <col class="col-mu-name">
+                  <col class="col-mu-country">
+                  <col class="col-mu-vendor">
                 </colgroup>
                 <thead>
                   <tr>
@@ -2045,56 +1997,56 @@
                     <th class="data-table-th">CAHRA Basis</th>
                     <th class="data-table-th">SoCs</th>
                     <th class="data-table-th">Level</th>
-                    <th class="data-table-th text-left">Standard Facility Name</th>
-                    <th class="data-table-th text-left">Country</th>
-                    <th class="data-table-th text-left" style="padding-left:10px;">Reported By (Vendor)</th>
+                    <th class="data-table-th">Standard Facility Name</th>
+                    <th class="data-table-th">Country</th>
+                    <th class="data-table-th">Reported By (Vendor)</th>
                   </tr>
                   <tr id="mineralsUniqueSmeltersFilterRow">
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Metal..." oninput="MineralsSuite.onUniqueSmeltersFilterChange('metal', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="CID..." oninput="MineralsSuite.onUniqueSmeltersFilterChange('cid', this.value)"></th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="uniqueMsBtn_status" onclick="MineralsSuite.toggleDropdown('unique', 'status')">
                           <span class="multiselect-btn-text" id="uniqueMsText_status">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="uniqueMsDropdown_status"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="uniqueMsBtn_cahra" onclick="MineralsSuite.toggleDropdown('unique', 'cahra')">
                           <span class="multiselect-btn-text" id="uniqueMsText_cahra">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="uniqueMsDropdown_cahra"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="uniqueMsBtn_socs" onclick="MineralsSuite.toggleDropdown('unique', 'socs')">
                           <span class="multiselect-btn-text" id="uniqueMsText_socs">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="uniqueMsDropdown_socs"></div>
                       </div>
                     </th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="uniqueMsBtn_level" onclick="MineralsSuite.toggleDropdown('unique', 'level')">
                           <span class="multiselect-btn-text" id="uniqueMsText_level">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="uniqueMsDropdown_level"></div>
                       </div>
                     </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Facility..." oninput="MineralsSuite.onUniqueSmeltersFilterChange('facility', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Country..." oninput="MineralsSuite.onUniqueSmeltersFilterChange('country', this.value)"></th>
-                    <th class="filter-th" style="padding:4px 2px;">
+                    <th class="filter-th">
                       <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="uniqueMsBtn_supplier" onclick="MineralsSuite.toggleDropdown('unique', 'supplier')">
                           <span class="multiselect-btn-text" id="uniqueMsText_supplier">All</span>
-                          <span style="font-size:0.55rem; color:#64748b; margin-left:2px;">▼</span>
+                          <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="uniqueMsDropdown_supplier"></div>
                       </div>
@@ -2106,7 +2058,6 @@
             </div>
           </div>
         </div>
-
       </div>
     </div>
 
@@ -2121,33 +2072,41 @@
           <div class="viewer-actions">
             <button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.openAddVendorModal()" data-tooltip="Add a vendor to the master | Duplicate checks are based on Vendor Code and Name.">+ Add Vendor</button>
             <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportVendorMaster()" data-tooltip="Export filtered vendors to Excel">📥 Export</button>
-            <button type="button" class="btn-action-soft" onclick="MineralsSuite.triggerVendorBulkUpload()" data-tooltip="Bulk upload vendors from Excel (.xlsx) | Duplicate checks are based on Vendor Code and Name.">📤 Bulk Upload</button>            
+            <button type="button" class="btn-action-soft" onclick="MineralsSuite.triggerVendorBulkUpload()" data-tooltip="Bulk upload vendors from Excel (.xlsx) | Duplicate checks are based on Vendor Code and Name.">📤 Bulk Upload</button>
             <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetVendorFilters()" data-tooltip="Clear vendor filters">🧹 Clear</button>
           </div>
         </div>
         <div class="table-wrapper" style="max-height:560px;">
-          <table class="data-table" id="mineralsVendorTable" style="table-layout:fixed; width:100%;">
+          <table class="data-table" id="mineralsVendorTable">
             <colgroup>
-              <col style="width: 14%;">
-              <col style="width: 12%;">
-              <col style="width: 6%;">
-              <col style="width: 24%;">
-              <col style="width: auto;">
-              <col style="width: 6%;">
+              <col class="col-mv-name">
+              <col class="col-mv-code">
+              <col class="col-mv-status">
+              <col class="col-mv-contacts">
+              <col class="col-mv-remarks">
+              <col class="col-mv-actions">
             </colgroup>
             <thead>
               <tr>
-                <th class="data-table-th text-left" style="padding-left:12px;"> Vendor Name (Master)</th>
+                <th class="data-table-th">Vendor Name (Master)</th>
                 <th class="data-table-th">Vendor Code (Internal)</th>
                 <th class="data-table-th">Status</th>
-                <th class="data-table-th text-left">Contacts &amp; Email (Click to Copy)</th>
-                <th class="data-table-th text-left">Remarks</th>
+                <th class="data-table-th">Contacts &amp; Email (Click to Copy)</th>
+                <th class="data-table-th">Remarks</th>
                 <th class="data-table-th">Actions</th>
               </tr>
               <tr id="mineralsVendorFilterRow">
                 <th class="filter-th"><input type="text" class="filter-input" placeholder="Vendor name..." oninput="MineralsSuite.onVendorFilterChange('name', this.value)"></th>
                 <th class="filter-th"><input type="text" class="filter-input" placeholder="Code..." oninput="MineralsSuite.onVendorFilterChange('code', this.value)"></th>
-                <th class="filter-th"><select id="filterVendor_status" class="page-select" style="width:100%; height:26px; font-size:0.74rem; padding:2px;" onchange="MineralsSuite.onVendorFilterChange('status', this.value)"><option value="">All</option></select></th>
+                <th class="filter-th">
+                  <div class="multiselect-container">
+                    <button type="button" class="multiselect-btn" id="vndMsBtn_status" onclick="MineralsSuite.toggleDropdown('vnd', 'status')">
+                      <span class="multiselect-btn-text" id="vndMsText_status">1 selected</span>
+                      <span class="text-xs text-muted">▼</span>
+                    </button>
+                    <div class="multiselect-dropdown" id="vndMsDropdown_status"></div>
+                  </div>
+                </th>
                 <th class="filter-th"><input type="text" class="filter-input" placeholder="Contact or Email..." oninput="MineralsSuite.onVendorFilterChange('contact', this.value)"></th>
                 <th class="filter-th"><input type="text" class="filter-input" placeholder="Remarks..." oninput="MineralsSuite.onVendorFilterChange('remarks', this.value)"></th>
                 <th class="filter-th"></th>
@@ -2158,28 +2117,24 @@
         </div>
 
         <div class="pagination-bar">
-          <div class="flex-start" style="gap:10px;">
+          <div class="flex-start pagination-size-wrap">
             <span>Show</span>
-            <select id="mineralsVendorsPageSizeSelect" class="page-select" onchange="changeVendorsPageSize(this.value)">
-              <option value="50" selected>50</option>
-              <option value="100">100</option>
-              <option value="200">200</option>
+            <select id="mineralsVendorsPageSizeSelect" class="page-select" onchange="MineralsSuite.changeVendorsPageSize(this.value)">
+              <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option>
             </select>
             <span>per page</span>
           </div>
           <div class="pagination-controls">
             <button type="button" class="pagination-btn" id="btnMineralsVendorsPrevPage" onclick="MineralsSuite.goToVendorsPage(MineralsSuite.getVendorsCurrentPage() - 1)">◀ Prev</button>
-            <span id="mineralsVendorsPageInfoDisplay" style="font-weight:600; color:var(--text-main); margin: 0 6px;">Page 1 of 1</span>
+            <span id="mineralsVendorsPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnMineralsVendorsNextPage" onclick="MineralsSuite.goToVendorsPage(MineralsSuite.getVendorsCurrentPage() + 1)">Next ▶</button>
           </div>
         </div>
       </div>
     </div>
-
   </section>
 
   <!-- ==================== 5. COCKPIT VIEW ==================== -->
-
   <section id="viewCockpit" class="tab-view-panel">
     <div class="header-container">
       <div class="header-top-row">
@@ -2187,11 +2142,9 @@
           <h2><span class="highlight-green">Business Cockpit</span></h2>
           <p class="header-desc">Where Financial Flow &amp; Insights Meet.</p>
         </div>
-        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
     </div>
-
-    <!-- Cockpit Module Dynamic Mount Point -->
     <div id="cockpit-module"></div>
   </section>
 
@@ -2199,17 +2152,17 @@
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=3.4"></script>
-<script src="js/assets.js?v=1.2"></script>
-<script src="js/chemhub.js?v=2.1"></script>
-<script src="js/imds_application.js?v=3.6"></script>
-<script src="js/imds_app_guide.js?v=1.1"></script>
-<script src="js/imds_classification.js?v=1.5"></script>
-<script src="js/imds_ew.js?v=1.5"></script>
-<script src="js/smelter.js?v=3.8"></script>
-<script src="js/minerals_parser.js?v=2.0"></script>
-<script src="js/minerals_suite.js?v=3.3"></script>
-<script src="js/cockpit.js?v=2.2"></script>
+<script src="js/core.js?v=4.0"></script>
+<script src="js/assets.js?v=2.0"></script>
+<script src="js/chemhub.js?v=3.0"></script>
+<script src="js/imds_application.js?v=4.0"></script>
+<script src="js/imds_app_guide.js?v=2.0"></script>
+<script src="js/imds_classification.js?v=2.0"></script>
+<script src="js/imds_ew.js?v=2.0"></script>
+<script src="js/smelter.js?v=4.0"></script>
+<script src="js/minerals_parser.js?v=3.0"></script>
+<script src="js/minerals_suite.js?v=4.0"></script>
+<script src="js/cockpit.js?v=3.0"></script>
 
 </body>
 </html>

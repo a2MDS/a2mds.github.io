@@ -1,17 +1,25 @@
 /* =========================================================================
-   APPLICATION LOG MODULE (Dynamic Cascading Filters & Pure Master Engine)
+   a2MDS WORKSPACE - IMDS APPLICATION MODULE
    - Columns A~J (0~9): Lightweight Index in-memory loaded
    - Columns K~Q (10+): Proprietary Regulatory Conditions On-Demand per Click
-   - Typography: Plain text only (No bolding in data cells, font-weight: 400)
-   - Blank Handling: Table cells strictly display empty strings ("")
-   - Styles: Active (#16a34a), High (#dc2626), Medium (#d97706), Low (#16a34a)
-   - Drawer Table: 270px Label, Vertical Middle, Left-aligned, Dynamic Heights
+   - Admin CRUD Drawer + 17-Column Bulk Excel Download & Full Refresh Upload
    ========================================================================= */
-const APP_DB_NAME = 'a2MDS_ApplicationLog_DB';
+const appIdb = createIdbStore('a2MDS_ApplicationLog_DB', 5, 'applications');
+
 const APP_LIGHT_HEADERS = [
   'App ID', 'Substance Group', 'Application', 'Status', 'Reg. Reference',
   'Limit', 'After', 'Before', 'K-ELV_Before', 'Risk Level'
 ];
+const APP_EXTENDED_HEADERS = [
+  'ELV Annex II (Conditions)',
+  'K-ELV_Enforcement Decree Art. 9(2)',
+  'K-ELV_Ref',
+  'Typical Uses & Products',
+  'Additional Notes',
+  'ELV OJ date',
+  'Amended by'
+];
+const APP_FULL_EXCEL_HEADERS = [...APP_LIGHT_HEADERS, ...APP_EXTENDED_HEADERS];
 
 let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [], appRowIds = [];
 let appTableFilters = [], appMultiSelectFilters = {}, appSelectedInsightCodes = new Set();
@@ -19,62 +27,37 @@ let appShiftGroupsMap = {}, appKelvDiffList = [];
 let appCurrentPage = 1, appPageSize = 100, appFilteredIndices = [];
 let appCurrentLastUpdated = '', appFilterDebounceTimer = null;
 
-// On-demand Detail Session Cache & Drawer Edit State
 const appDetailCache = new Map();
-let currentAppDrawerCtx = null; // { mode: 'view' | 'edit' | 'create', realIdx: number | null, dbId: number | null, detailMap: object }
+let currentAppDrawerCtx = null;
+let parsedAppUploadRows = null;
 
-// Helpers & Cleaners (공란은 항상 빈 문자열 반환)
-const formatAppBlank = v => (v === undefined || v === null ? '' : String(v).trim());
-const cleanStr = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const getAppHeaderIdx = kw => appRawHeaders.findIndex(h => cleanStr(h).includes(kw));
-
-if (typeof window.escapeHtml !== 'function') {
-  window.escapeHtml = s => (s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
-}
-if (typeof window.escapeHtmlAttr !== 'function') {
-  window.escapeHtmlAttr = s => window.escapeHtml(s).replace(/"/g, '&quot;');
-}
-
-// 1. Accordion Toggle
-function toggleAppSummarySection() {
-  const body = document.getElementById('appSummaryBody');
-  const icon = document.getElementById('appSummaryToggleIcon');
-  if (!body) return;
-  const isHidden = body.style.display === 'none';
-  body.style.display = isHidden ? 'flex' : 'none';
-  if (icon) icon.textContent = isHidden ? '▲' : '▼';
-}
-window.toggleAppSummarySection = toggleAppSummarySection;
+// =========================================================================
+// 1. HELPERS & FORMATTERS
+// =========================================================================
+const cleanAppStr = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const getAppHeaderIdx = kw => appRawHeaders.findIndex(h => cleanAppStr(h).includes(kw));
+const toggleAppSummarySection = () => toggleSection('appSummaryBody', 'appSummaryToggleIcon', 'flex');
 
 function formatAppDateStr(val) {
-  const s = formatAppBlank(val);
-  if (!s || s === 'null' || s === '-') return '';
+  const s = cleanVal(val);
+  if (!s || s === 'null') return '';
 
-  // 1. YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD
   const isoMatch = s.match(/^(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})(?:[T\s].*)?$/);
   if (isoMatch) {
     return `${isoMatch[1]}-${String(isoMatch[2]).padStart(2, '0')}-${String(isoMatch[3]).padStart(2, '0')}`;
   }
 
-  // 2. DD/MM/YYYY / DD-MM-YYYY / DD.MM.YYYY (EU Official Journal standard)
   const euMatch = s.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})(?:[T\s].*)?$/);
   if (euMatch) {
-    const p1 = parseInt(euMatch[1], 10);
-    const p2 = parseInt(euMatch[2], 10);
-    const yyyy = euMatch[3];
-    // p2가 12를 초과하면 MM/DD/YYYY로 보정, 그 외에는 EU 표기(DD/MM/YYYY) 우선 적용
-    const day = p2 > 12 ? p2 : p1;
-    const month = p2 > 12 ? p1 : p2;
+    const p1 = parseInt(euMatch[1], 10), p2 = parseInt(euMatch[2], 10);
+    const day = p2 > 12 ? p2 : p1, month = p2 > 12 ? p1 : p2;
     if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${yyyy}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return `${euMatch[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
 
-  // 3. Excel Serial Date Number (e.g. 43075)
   if (/^\d{5}$/.test(s)) {
-    const serial = parseInt(s, 10);
-    const utcMs = Math.round((serial - 25569) * 86400 * 1000);
-    const dSerial = new Date(utcMs);
+    const dSerial = new Date(Math.round((parseInt(s, 10) - 25569) * 86400 * 1000));
     if (!isNaN(dSerial.getTime())) return dSerial.toISOString().slice(0, 10);
   }
 
@@ -83,114 +66,42 @@ function formatAppDateStr(val) {
 }
 
 function formatAppLimitStr(val) {
-  const s = formatAppBlank(val);
-  if (!s || s === '-') return '';
+  const s = cleanVal(val);
+  if (!s) return '';
   if (s.includes('%')) return s;
   const num = parseFloat(s);
   return !isNaN(num) ? `${num > 0 && num < 1 ? Number((num * 100).toFixed(4)) : num}%` : s;
 }
 
-// Typography: 볼드 제거, 색상 토큰만 보존 (font-weight: 400)
-const STATUS_MAP = { 
-  active: { cls: 'status-badge-active', chipCls: 'status-chip-active', style: 'color:var(--primary-green); font-weight:400;' } 
+const APP_STATUS_MAP = {
+  active: { cls: 'status-badge-active', chipCls: 'status-chip-active', style: 'color:var(--primary-green); font-weight:400;' }
 };
-const getStatusStyleInfo = v => STATUS_MAP[String(v || '').toLowerCase().trim()] || { cls: 'status-badge-normal', chipCls: 'tag', style: 'color:var(--text-body); font-weight:400;' };
+const getStatusStyleInfo = v => APP_STATUS_MAP[trimVal(v).toLowerCase()] || { cls: 'status-badge-normal', chipCls: 'tag', style: 'color:var(--text-body); font-weight:400;' };
 
-const RISK_MAP = {
+const APP_RISK_MAP = {
   high: { cls: 'risk-badge-high', chipCls: 'risk-chip-high', style: 'color:var(--danger-red); font-weight:400;' },
-  medium: { cls: 'risk-badge-medium', chipCls: 'risk-chip-medium', style: 'color:var(--text-warning); font-weight:400;' },
-  med: { cls: 'risk-badge-medium', chipCls: 'risk-chip-medium', style: 'color:var(--text-warning); font-weight:400;' },
+  medium: { cls: 'risk-badge-medium', chipCls: 'risk-chip-medium', style: 'color:#d97706; font-weight:400;' },
+  med: { cls: 'risk-badge-medium', chipCls: 'risk-chip-medium', style: 'color:#d97706; font-weight:400;' },
   low: { cls: 'risk-badge-low', chipCls: 'risk-chip-low', style: 'color:var(--primary-green); font-weight:400;' }
 };
-const getRiskStyleInfo = v => RISK_MAP[String(v || '').toLowerCase().trim()] || { cls: 'risk-badge-muted', chipCls: 'risk-chip-muted', style: 'color:var(--text-muted); font-weight:400;' };
+const getRiskStyleInfo = v => APP_RISK_MAP[trimVal(v).toLowerCase()] || { cls: 'risk-badge-muted', chipCls: 'risk-chip-muted', style: 'color:var(--text-muted); font-weight:400;' };
 
-// 전역 중복 선언 방지: 이미 선언되어 있으면 재사용
-window.renderClickableContent = window.renderClickableContent || (v => (!v || v === '-' ? '' : String(v).replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration:underline;">$1</a>')));
-var renderClickableContent = window.renderClickableContent;
-
-// One-click Copy Handler
-async function copyAppIdToClipboard(id, el, ev) {
-  if (typeof window.copyTextToClipboard === 'function') {
-    return window.copyTextToClipboard(id, el, ev);
-  }
-  if (ev) ev.stopPropagation();
-  if (!id || id === '-') return;
-
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(id);
-    } else {
-      const temp = document.createElement('input');
-      temp.value = id;
-      document.body.appendChild(temp);
-      temp.select();
-      document.execCommand('copy');
-      document.body.removeChild(temp);
-    }
-    if (el) {
-      el.classList.add('copy-success');
-      setTimeout(() => el.classList.remove('copy-success'), 900);
-    }
-  } catch (err) {
-    console.warn("Copy error:", err);
-  }
-}
-
-// 2. IndexedDB Operations (Version 5: includes rowIds)
-const openAppDB = () => new Promise(res => {
-  try {
-    const req = indexedDB.open(APP_DB_NAME, 5);
-    req.onupgradeneeded = e => {
-      const db = e.target.result;
-      if (db.objectStoreNames.contains('applications')) db.deleteObjectStore('applications');
-      db.createObjectStore('applications', { keyPath: 'id' });
-    };
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => res(null);
-  } catch(e) { res(null); }
-});
-
-async function saveAppToDB(headers, rows, rowIds, lastUpdated) {
-  try {
-    const db = await openAppDB();
-    if (!db) return;
-    const tx = db.transaction('applications', 'readwrite');
-    tx.objectStore('applications').clear();
-    tx.objectStore('applications').put({ id: 'all_data', headers, rows, rowIds, lastUpdated });
-  } catch(e) {}
-}
-
-async function loadAppFromDB() {
-  try {
-    const db = await openAppDB();
-    if (!db) return null;
-    return new Promise(res => {
-      const req = db.transaction('applications', 'readonly').objectStore('applications').get('all_data');
-      req.onsuccess = () => res(req.result?.rows?.length ? req.result : null);
-      req.onerror = () => res(null);
-    });
-  } catch(e) { return null; }
-}
+const copyAppIdToClipboard = (id, el, ev) => copyTextToClipboard(id, el, ev);
 
 async function clearAppIndexedDB() {
-  try { 
-    const db = await openAppDB(); 
-    if (db) db.transaction('applications', 'readwrite').objectStore('applications').clear(); 
-  } catch(e) {}
-  if (typeof window.clearAppGuideIndexedDB === 'function') {
-    try { await window.clearAppGuideIndexedDB(); } catch(e) {}
-  }
-  if (typeof window.clearClsIndexedDB === 'function') {
-    try { await window.clearClsIndexedDB(); } catch(e) {}
-  }
-  if (typeof window.clearEwIndexedDB === 'function') {
-    try { await window.clearEwIndexedDB(); } catch(e) {}
+  await appIdb.clear();
+  for (const fn of ['clearAppGuideIndexedDB', 'clearClsIndexedDB', 'clearEwIndexedDB']) {
+    if (typeof window[fn] === 'function') {
+      try { await window[fn](); } catch (e) {}
+    }
   }
 }
 
-// 3. Initialization & Sync
+// =========================================================================
+// 2. INITIALIZATION & SUPABASE SYNC
+// =========================================================================
 function updateAppAdminUI() {
-  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
   ['btnAppAdminAdd', 'btnAppAdminUpload', 'btnAppAdminDownload'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isAdmin ? 'inline-flex' : 'none';
@@ -199,17 +110,14 @@ function updateAppAdminUI() {
 
 async function initApplicationModule() {
   updateAppAdminUI();
-  const cached = await loadAppFromDB();
+  const cached = await appIdb.load();
   if (cached?.rows?.length && Array.isArray(cached.rowIds) && cached.rowIds.length === cached.rows.length) {
     appRawHeaders = cached.headers?.length ? cached.headers : APP_LIGHT_HEADERS;
-    applicationDataset = cached.rows || [];
-    appRowIds = cached.rowIds || [];
+    applicationDataset = cached.rows;
+    window.applicationDataset = applicationDataset;
+    appRowIds = cached.rowIds;
     appCurrentLastUpdated = cached.lastUpdated || '';
     setupAppHeadersAndBuildTable();
-    if (appCurrentLastUpdated) {
-      const badge = document.getElementById('appLastModifiedBadge');
-      if (badge) badge.textContent = `Last Modified: ${appCurrentLastUpdated} KST(UTC+9)`;
-    }
     filterAppTableRows();
     await fetchApplicationData('', false);
   } else {
@@ -217,12 +125,10 @@ async function initApplicationModule() {
   }
 }
 
-async function fetchApplicationData(authOverride = '', forceReload = false) {
+async function fetchApplicationData(_authOverride = '', forceReload = false) {
   updateAppAdminUI();
   const sb = window.supabaseClient;
   if (!sb) return;
-  const btnSync = document.getElementById('btnSyncCloudApp');
-  if (btnSync) { btnSync.textContent = '⏳ Syncing...'; btnSync.disabled = true; }
 
   try {
     const { data: metaRow, error: metaErr } = await sb
@@ -232,7 +138,7 @@ async function fetchApplicationData(authOverride = '', forceReload = false) {
       .maybeSingle();
     if (metaErr) throw metaErr;
 
-    const serverLastUpdated = formatAppBlank(metaRow?.meta_value?.lastUpdated);
+    const serverLastUpdated = trimVal(metaRow?.meta_value?.lastUpdated);
     if (!forceReload && appCurrentLastUpdated && serverLastUpdated && appCurrentLastUpdated === serverLastUpdated && applicationDataset.length > 0 && appRowIds.length === applicationDataset.length) {
       return;
     }
@@ -244,45 +150,35 @@ async function fetchApplicationData(authOverride = '', forceReload = false) {
       .order('id', { ascending: true });
     if (rowsErr) throw rowsErr;
 
-    const mappedRows = [];
-    const mappedIds = [];
+    const mappedRows = [], mappedIds = [];
     (rowsData || []).forEach(r => {
       mappedIds.push(r.id);
       mappedRows.push([
-        formatAppBlank(r.app_id),
-        formatAppBlank(r.substance_group),
-        formatAppBlank(r.application),
-        formatAppBlank(r.status),
-        formatAppBlank(r.reg_reference),
-        formatAppBlank(r.limit_val),
-        formatAppBlank(r.after_date),
-        formatAppBlank(r.before_date),
-        formatAppBlank(r.k_elv_before),
-        formatAppBlank(r.risk_level)
+        trimVal(r.app_id), trimVal(r.substance_group), trimVal(r.application), trimVal(r.status),
+        trimVal(r.reg_reference), trimVal(r.limit_val), trimVal(r.after_date), trimVal(r.before_date),
+        trimVal(r.k_elv_before), trimVal(r.risk_level)
       ]);
     });
 
     appRawHeaders = [...APP_LIGHT_HEADERS];
     applicationDataset = mappedRows;
+    window.applicationDataset = applicationDataset;
     appRowIds = mappedIds;
     appCurrentLastUpdated = serverLastUpdated;
-    await saveAppToDB(appRawHeaders, applicationDataset, appRowIds, appCurrentLastUpdated);
+
+    await appIdb.save({ headers: appRawHeaders, rows: applicationDataset, rowIds: appRowIds, lastUpdated: appCurrentLastUpdated });
     setupAppHeadersAndBuildTable();
-    if (appCurrentLastUpdated) {
-      const badge = document.getElementById('appLastModifiedBadge');
-      if (badge) badge.textContent = `Last Modified: ${appCurrentLastUpdated} KST(UTC+9)`;
-    }
     filterAppTableRows();
   } catch (e) {
-    console.error("fetchApplicationData Error:", e);
-  } finally {
-    if (btnSync) { btnSync.textContent = '🔄 Reload'; btnSync.disabled = false; }
+    console.error('fetchApplicationData Error:', e);
   }
 }
 
-// Column Classes Mapping (Columns A~J: 10 Columns)
+// =========================================================================
+// 3. TABLE SHELL, INSIGHTS & CASCADING MULTISELECT FILTERS
+// =========================================================================
 function getAppColumnClass(colName, idx) {
-  const c = cleanStr(colName);
+  const c = cleanAppStr(colName);
   if (idx === 0 || c.includes('appid') || c === 'id') return 'col-app-id';
   if (c.includes('name') || c === 'application') return 'col-app-name';
   if (c.includes('status')) return 'col-app-status';
@@ -298,25 +194,26 @@ function getAppColumnClass(colName, idx) {
 
 function setupAppHeadersAndBuildTable() {
   if (!appRawHeaders?.length) return;
-  // Columns A~J (0~9)
   appDisplayHeaders = appRawHeaders.slice(0, 10);
   appTableFilters = Array(appDisplayHeaders.length).fill('');
   appMultiSelectFilters = {};
   appSelectedInsightCodes.clear();
 
-  const [table, headRow, filterRow] = ['appDataTable', 'appTableHeadRow', 'appTableFilterRow'].map(id => document.getElementById(id));
+  const table = document.getElementById('appDataTable');
+  const headRow = document.getElementById('appTableHeadRow');
+  const filterRow = document.getElementById('appTableFilterRow');
   if (!table || !headRow || !filterRow) return;
 
   table.querySelector('colgroup')?.remove();
   const colgroup = document.createElement('colgroup');
-  headRow.innerHTML = ''; 
+  headRow.innerHTML = '';
   filterRow.innerHTML = '';
 
   appDisplayHeaders.forEach((colName, idx) => {
     const cls = getAppColumnClass(colName, idx);
-    const isMulti = /status|substan|limit|risk/.test(cleanStr(colName));
+    const isMulti = /status|substan|limit|risk/.test(cleanAppStr(colName));
     colgroup.innerHTML += `<col class="${cls}">`;
-    headRow.innerHTML += `<th class="data-table-th ${cls}">${colName}</th>`;
+    headRow.innerHTML += `<th class="data-table-th ${cls}">${escapeHtml(colName)}</th>`;
 
     if (isMulti) {
       appMultiSelectFilters[idx] = new Set();
@@ -325,7 +222,7 @@ function setupAppHeadersAndBuildTable() {
           <div class="multiselect-container">
             <button type="button" class="multiselect-btn" id="appMsBtn_${idx}" onclick="toggleAppDropdown(${idx})">
               <span class="multiselect-btn-text" id="appMsText_${idx}">All</span>
-              <span style="font-size:0.6rem; color:#64748b;">▼</span>
+              <span class="text-xs text-muted">▼</span>
             </button>
             <div class="multiselect-dropdown" id="appMsDropdown_${idx}"></div>
           </div>
@@ -339,76 +236,80 @@ function setupAppHeadersAndBuildTable() {
   renderAppDynamicInsights();
 }
 
-function getAppAvailableRows(targetIdx = -1) {
+function getAppAvailableRows(excludeIdx = -1) {
   const appIdIdx = Math.max(0, getAppHeaderIdx('appid'));
   return applicationDataset.filter(row => {
-    if (appSelectedInsightCodes.size > 0 && !appSelectedInsightCodes.has(formatAppBlank(row[appIdIdx]))) return false;
+    if (appSelectedInsightCodes.size > 0 && !appSelectedInsightCodes.has(trimVal(row[appIdIdx]))) return false;
     for (let i = 0; i < appTableFilters.length; i++) {
-      if (appTableFilters[i] && !formatAppBlank(row[i]).toLowerCase().includes(appTableFilters[i])) return false;
+      if (appTableFilters[i] && !trimVal(row[i]).toLowerCase().includes(appTableFilters[i])) return false;
     }
     for (const [idxStr, selectedSet] of Object.entries(appMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
-      if (i === targetIdx || !selectedSet.size) continue;
-      const cellVal = formatAppBlank(row[i]);
-      if (!cellVal) {
-        if (!selectedSet.has('(blank)')) return false;
-      } else {
-        if (!selectedSet.has(cellVal)) return false;
-      }
+      if (i === excludeIdx || !selectedSet.size) continue;
+      const cellVal = trimVal(row[i]);
+      if (!cellVal ? !selectedSet.has('(blank)') : !selectedSet.has(cellVal)) return false;
     }
     return true;
   });
 }
 
-function populateSingleAppDropdown(targetIdx) {
-  const dd = document.getElementById(`appMsDropdown_${targetIdx}`);
-  if (!dd) return;
-
-  const availableRows = getAppAvailableRows(targetIdx);
-  const uniqueSet = new Set();
-  let hasEmptyCell = false;
-
-  availableRows.forEach(row => {
-    const val = formatAppBlank(row[targetIdx]);
-    if (!val) {
-      hasEmptyCell = true;
-    } else {
-      uniqueSet.add(val);
-    }
+function syncAppDropdownUI(idx) {
+  const set = appMultiSelectFilters[idx] || new Set();
+  WsDropdown.syncLabel(`appMsText_${idx}`, set, `appChkAll_${idx}`);
+  document.querySelectorAll(`.insight-chip[data-col="${idx}"]`).forEach(c => {
+    c.classList.toggle('active', set.has(c.getAttribute('data-tag')));
   });
+}
 
-  const unique = Array.from(uniqueSet).sort();
-  if (hasEmptyCell) {
-    unique.unshift('(blank)');
-  }
+function toggleAppDropdown(idx) {
+  WsDropdown.toggle(`appMsDropdown_${idx}`, `appMsBtn_${idx}`, dd => {
+    if (!appMultiSelectFilters[idx]) appMultiSelectFilters[idx] = new Set();
+    const currentSet = appMultiSelectFilters[idx];
+    const uniqueSet = new Set();
+    let hasBlank = false;
 
-  const currentSet = appMultiSelectFilters[targetIdx] || new Set();
+    getAppAvailableRows(idx).forEach(row => {
+      const val = trimVal(row[idx]);
+      if (!val) hasBlank = true;
+      else uniqueSet.add(val);
+    });
 
-  for (const v of currentSet) {
-    if (v === '(blank)' && !hasEmptyCell) currentSet.delete(v);
-    else if (v !== '(blank)' && !uniqueSet.has(v)) currentSet.delete(v);
-  }
+    const values = Array.from(uniqueSet).sort();
+    if (hasBlank) values.unshift('(blank)');
 
-  const txt = document.getElementById(`appMsText_${targetIdx}`);
-  if (txt) txt.textContent = !currentSet.size ? 'All' : `${currentSet.size} selected`;
+    const validSet = new Set(values);
+    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+    syncAppDropdownUI(idx);
 
-  dd.innerHTML = `<label class="multiselect-item"><input type="checkbox" id="appChkAll_${targetIdx}" ${!currentSet.size ? 'checked' : ''} onchange="selectAllAppDropdown(${targetIdx}, this)"> <span>(Select All)</span></label><hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
-    unique.map(val => {
-      const displayLabel = val === '(blank)' ? '<span class="text-muted font-medium">(blank)</span>' : val;
-      const safeVal = val.replace(/'/g, "\\'");
-      return `<label class="multiselect-item"><input type="checkbox" value="${safeVal}" ${currentSet.has(val) ? 'checked' : ''} onchange="toggleAppDropdownItem(${targetIdx}, '${safeVal}', this.checked)"> <span>${displayLabel}</span></label>`;
-    }).join('');
+    WsDropdown.render(dd, {
+      values,
+      selectedSet: currentSet,
+      chkAllId: `appChkAll_${idx}`,
+      onSelectAll: chk => {
+        currentSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        syncAppDropdownUI(idx);
+        appCurrentPage = 1;
+        filterAppTableRows();
+      },
+      onToggle: (val, checked) => {
+        checked ? currentSet.add(val) : currentSet.delete(val);
+        syncAppDropdownUI(idx);
+        appCurrentPage = 1;
+        filterAppTableRows();
+      }
+    });
+  });
 }
 
 function populateAppDropdownFiltersAndWatchlist() {
-  const multiIndices = Object.keys(appMultiSelectFilters).map(k => parseInt(k, 10));
-  const uniqueCounts = Object.fromEntries(multiIndices.map(i => [i, {}]));
-
-  multiIndices.forEach(targetIdx => {
-    const availableRows = getAppAvailableRows(targetIdx);
-    availableRows.forEach(row => {
-      const val = formatAppBlank(row[targetIdx]);
-      if (val) uniqueCounts[targetIdx][val] = (uniqueCounts[targetIdx][val] || 0) + 1;
+  const uniqueCounts = {};
+  Object.keys(appMultiSelectFilters).forEach(k => {
+    const idx = parseInt(k, 10);
+    uniqueCounts[idx] = {};
+    getAppAvailableRows(idx).forEach(row => {
+      const val = trimVal(row[idx]);
+      if (val) uniqueCounts[idx][val] = (uniqueCounts[idx][val] || 0) + 1;
     });
   });
 
@@ -423,25 +324,22 @@ function renderAppChips(colIdx, containerId, badgeId, typeCategory, uniqueCounts
   if (!container || colIdx === -1) return;
   const counts = uniqueCounts[colIdx] || {};
   const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
-  document.getElementById(badgeId)?.replaceChildren(document.createTextNode(`${keys.length.toLocaleString()} types`));
+  const badge = document.getElementById(badgeId);
+  if (badge) badge.textContent = `${keys.length.toLocaleString()} types`;
 
-  if (!keys.length) { 
-    container.innerHTML = '<span class="text-sm text-muted">No records</span>'; 
-    return; 
-  }
-  container.innerHTML = keys.map(k => {
-    const chipCls = typeCategory === 'status' ? getStatusStyleInfo(k).chipCls : (typeCategory === 'risk' ? getRiskStyleInfo(k).chipCls : 'tag');
-    return `<span class="insight-chip ${chipCls} ${appMultiSelectFilters[colIdx]?.has(k) ? 'active' : ''}" data-col="${colIdx}" data-tag="${k}" onclick="applyAppSingleTagFilter(${colIdx}, '${k.replace(/'/g, "\\'")}')">
-      ${k} <span class="insight-chip-badge">${counts[k]}</span></span>`;
-  }).join('');
+  container.innerHTML = keys.length
+    ? keys.map(k => {
+        const chipCls = typeCategory === 'status' ? getStatusStyleInfo(k).chipCls : (typeCategory === 'risk' ? getRiskStyleInfo(k).chipCls : 'tag');
+        return `<span class="insight-chip ${chipCls} ${appMultiSelectFilters[colIdx]?.has(k) ? 'active' : ''}" data-col="${colIdx}" data-tag="${escapeHtmlAttr(k)}" onclick="applyAppSingleTagFilter(${colIdx}, this.getAttribute('data-tag'))">${escapeHtml(k)} <span class="insight-chip-badge">${counts[k]}</span></span>`;
+      }).join('')
+    : '<span class="text-sm text-muted">No records</span>';
 }
 
 function classifyShiftCategory(text, appId = '') {
-  const raw = String(text || '').trim(), idStr = String(appId || '').trim().toLowerCase();
+  const raw = trimVal(text), idStr = trimVal(appId).toLowerCase();
   if (!raw || /^https?:\/\//i.test(raw)) return null;
   const lines = raw.split(/[\r\n]+/).map(s => s.trim()).filter(s => s && !/^https?:\/\//i.test(s));
-  const isExempt = lines.every(s => /^(\d+(\([a-z0-9]+\))*[\s,\/-]*)+$/i.test(s));
-  if (isExempt && idStr !== 'new') return null;
+  if (lines.every(s => /^(\d+(\([a-z0-9]+\))*[\s,\/-]*)+$/i.test(s)) && idStr !== 'new') return null;
 
   const phrase = lines.map(s => s.replace(/^(\d+(\([a-z0-9]+\))*[\s\:\.\-–—]+)/i, '').trim()).filter(Boolean).join(' ');
   if (!phrase && idStr !== 'new') return null;
@@ -457,118 +355,93 @@ function classifyShiftCategory(text, appId = '') {
 }
 
 function renderAppDynamicInsights() {
-  const [fContainer, sContainer, kContainer] = ['appFutureTagsContainer', 'appShiftTagsContainer', 'appKelvDiffTagsContainer'].map(id => document.getElementById(id));
+  const fContainer = document.getElementById('appFutureTagsContainer');
+  const sContainer = document.getElementById('appShiftTagsContainer');
+  const kContainer = document.getElementById('appKelvDiffTagsContainer');
   if (!fContainer || !sContainer) return;
 
   const appIdIdx = Math.max(0, getAppHeaderIdx('appid'));
-  const beforeIdx = appRawHeaders.findIndex(h => cleanStr(h).includes('before') && !cleanStr(h).includes('kelv'));
-  const kelvBeforeIdx = appRawHeaders.findIndex(h => cleanStr(h).includes('kelv') && cleanStr(h).includes('before'));
-  const refColIdx = appRawHeaders.findIndex(h => cleanStr(h).includes('reference') || cleanStr(h).includes('ref'));
+  const beforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('before') && !cleanAppStr(h).includes('kelv'));
+  const kelvBeforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('kelv') && cleanAppStr(h).includes('before'));
+  const refColIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('reference') || cleanAppStr(h).includes('ref'));
 
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const futureCodes = [];
-  const kelvDiffCodes = [];
+  const todayStr = getKstDateOnly();
+  const futureCodes = [], kelvDiffCodes = [], recordedShiftIds = new Set();
   appShiftGroupsMap = {};
-  let totalShiftCount = 0;
-  const recordedShiftIds = new Set();
 
   applicationDataset.forEach(row => {
-    const appId = formatAppBlank(row[appIdIdx]);
+    const appId = trimVal(row[appIdIdx]);
     if (!appId) return;
 
-    // 1. Future Expiry Codes
     if (beforeIdx !== -1) {
       const bDate = formatAppDateStr(row[beforeIdx]);
-      if (bDate && bDate > todayStr && !futureCodes.some(f => f.id === appId)) {
-        futureCodes.push({ id: appId, date: bDate });
-      }
+      if (bDate && bDate > todayStr && !futureCodes.some(f => f.id === appId)) futureCodes.push({ id: appId, date: bDate });
     }
 
-    // 2. Codes of Concern (Reg. Reference, Index 4)
-    const effectiveRefIdx = refColIdx !== -1 ? refColIdx : 4;
-    const refVal = formatAppBlank(row[effectiveRefIdx]);
+    const refVal = trimVal(row[refColIdx !== -1 ? refColIdx : 4]);
     const catKey = classifyShiftCategory(refVal, appId);
     if (catKey) {
       if (!appShiftGroupsMap[catKey]) appShiftGroupsMap[catKey] = [];
       if (!appShiftGroupsMap[catKey].includes(appId)) appShiftGroupsMap[catKey].push(appId);
-      if (!recordedShiftIds.has(appId)) { recordedShiftIds.add(appId); totalShiftCount++; }
+      recordedShiftIds.add(appId);
     }
 
-    // 3. K-ELV Differences
     if (beforeIdx !== -1 && kelvBeforeIdx !== -1) {
-      const rawBefore = formatAppBlank(row[beforeIdx]);
-      const rawKelvBefore = formatAppBlank(row[kelvBeforeIdx]);
-      const normBefore = formatAppDateStr(rawBefore) || rawBefore;
-      const normKelvBefore = formatAppDateStr(rawKelvBefore) || rawKelvBefore;
-
-      const isBothEmpty = (!normBefore || normBefore === '-') && (!normKelvBefore || normKelvBefore === '-');
-      if (!isBothEmpty && normBefore !== normKelvBefore) {
-        const displayRef = refVal && refVal !== '-' ? refVal : `ID ${appId}`;
-        if (!kelvDiffCodes.some(k => k.id === appId)) {
-          kelvDiffCodes.push({
-            id: appId,
-            ref: displayRef,
-            euDate: normBefore || '-',
-            kelvDate: normKelvBefore || '-'
-          });
-        }
+      const normBefore = formatAppDateStr(row[beforeIdx]) || cleanVal(row[beforeIdx]);
+      const normKelv = formatAppDateStr(row[kelvBeforeIdx]) || cleanVal(row[kelvBeforeIdx]);
+      if ((normBefore || normKelv) && normBefore !== normKelv && !kelvDiffCodes.some(k => k.id === appId)) {
+        kelvDiffCodes.push({ id: appId, ref: cleanVal(refVal) || `ID ${appId}`, euDate: normBefore || '-', kelvDate: normKelv || '-' });
       }
     }
   });
 
-  document.getElementById('appFutureCountBadge')?.replaceChildren(document.createTextNode(`${futureCodes.length.toLocaleString()} codes`));
-  fContainer.innerHTML = futureCodes.length ? futureCodes.map(f => `
-    <span class="insight-chip tag ${appSelectedInsightCodes.has(f.id) ? 'active' : ''}" data-appid="${f.id}" title="Expires Before: ${f.date}" onclick="toggleAppSingleInsightCode('${f.id}')">
-      ID ${f.id} <span class="insight-chip-badge" style="background:#e0f2fe; color:#0369a1;">${f.date}</span></span>`).join('') : '<span class="text-sm text-muted">No future expiring codes recorded.</span>';
+  document.getElementById('appFutureCountBadge').textContent = `${futureCodes.length.toLocaleString()} codes`;
+  fContainer.innerHTML = futureCodes.length
+    ? futureCodes.map(f => `<span class="insight-chip tag ${appSelectedInsightCodes.has(f.id) ? 'active' : ''}" data-appid="${escapeHtmlAttr(f.id)}" title="Expires Before: ${f.date}" onclick="toggleAppSingleInsightCode(this.getAttribute('data-appid'))">ID ${escapeHtml(f.id)} <span class="insight-chip-badge" style="background:#e0f2fe; color:#0369a1;">${f.date}</span></span>`).join('')
+    : '<span class="text-sm text-muted">No future expiring codes recorded.</span>';
 
-  document.getElementById('appShiftCountBadge')?.replaceChildren(document.createTextNode(`${totalShiftCount.toLocaleString()} codes`));
+  document.getElementById('appShiftCountBadge').textContent = `${recordedShiftIds.size.toLocaleString()} codes`;
   const fixedKeys = ['New', 'Deleted', 'Date Changed', 'REACH', 'IMDS', 'No Longer Exist'];
   const orderedKeys = [...fixedKeys, ...Object.keys(appShiftGroupsMap).filter(k => !fixedKeys.includes(k)).sort()].filter(k => appShiftGroupsMap[k]?.length);
 
-  sContainer.innerHTML = orderedKeys.length ? orderedKeys.map(grp => {
-    const list = appShiftGroupsMap[grp];
-    const isAll = list.length && list.every(id => appSelectedInsightCodes.has(id));
-    return `<span class="insight-chip tag ${isAll ? 'active' : ''}" data-shift-group="${grp}" title="Filter IDs: ${list.join(', ')}" onclick="toggleAppKeywordGroupFilter('${grp.replace(/'/g, "\\'")}')">
-      ${grp} <span class="insight-chip-badge">${list.length}</span></span>`;
-  }).join('') : '<span class="text-sm text-muted">No regulatory changes recorded.</span>';
+  sContainer.innerHTML = orderedKeys.length
+    ? orderedKeys.map(grp => {
+        const list = appShiftGroupsMap[grp];
+        const isAll = list.length && list.every(id => appSelectedInsightCodes.has(id));
+        return `<span class="insight-chip tag ${isAll ? 'active' : ''}" data-shift-group="${escapeHtmlAttr(grp)}" title="Filter IDs: ${escapeHtmlAttr(list.join(', '))}" onclick="toggleAppKeywordGroupFilter(this.getAttribute('data-shift-group'))">${escapeHtml(grp)} <span class="insight-chip-badge">${list.length}</span></span>`;
+      }).join('')
+    : '<span class="text-sm text-muted">No regulatory changes recorded.</span>';
 
   appKelvDiffList = kelvDiffCodes;
   if (kContainer) {
-    document.getElementById('appKelvDiffCountBadge')?.replaceChildren(document.createTextNode(`${kelvDiffCodes.length.toLocaleString()} codes`));
-    kContainer.innerHTML = kelvDiffCodes.length ? kelvDiffCodes.map(k => `
-      <span class="insight-chip tag ${appSelectedInsightCodes.has(k.id) ? 'active' : ''}" data-appid="${k.id}" title="EU: ${k.euDate} vs K-ELV: ${k.kelvDate}" onclick="toggleAppSingleInsightCode('${k.id}')">
-        ${k.ref} <span class="insight-chip-badge" style="background:#fee2e2; color:#dc2626;">${k.kelvDate}</span></span>`).join('') : '<span class="text-sm text-muted">No differences identified.</span>';
+    document.getElementById('appKelvDiffCountBadge').textContent = `${kelvDiffCodes.length.toLocaleString()} codes`;
+    kContainer.innerHTML = kelvDiffCodes.length
+      ? kelvDiffCodes.map(k => `<span class="insight-chip tag ${appSelectedInsightCodes.has(k.id) ? 'active' : ''}" data-appid="${escapeHtmlAttr(k.id)}" title="EU: ${k.euDate} vs K-ELV: ${k.kelvDate}" onclick="toggleAppSingleInsightCode(this.getAttribute('data-appid'))">${escapeHtml(k.ref)} <span class="insight-chip-badge" style="background:#fee2e2; color:#dc2626;">${escapeHtml(k.kelvDate)}</span></span>`).join('')
+      : '<span class="text-sm text-muted">No differences identified.</span>';
   }
 }
 
 function toggleAppKeywordGroupFilter(grp) {
-  const ids = appShiftGroupsMap[grp] || [], isAll = ids.length && ids.every(id => appSelectedInsightCodes.has(id));
+  const ids = appShiftGroupsMap[grp] || [];
+  const isAll = ids.length && ids.every(id => appSelectedInsightCodes.has(id));
   ids.forEach(id => isAll ? appSelectedInsightCodes.delete(id) : appSelectedInsightCodes.add(id));
-  syncAllInsightUIStates(); 
-  appCurrentPage = 1; 
+  syncAllInsightUIStates();
+  appCurrentPage = 1;
   filterAppTableRows();
 }
 
 function toggleAppSingleInsightCode(id) {
   appSelectedInsightCodes.has(id) ? appSelectedInsightCodes.delete(id) : appSelectedInsightCodes.add(id);
-  syncAllInsightUIStates(); 
-  appCurrentPage = 1; 
+  syncAllInsightUIStates();
+  appCurrentPage = 1;
   filterAppTableRows();
 }
 
 function toggleKelvDiffAll() {
   if (!appKelvDiffList.length) return;
   const allIds = appKelvDiffList.map(k => k.id);
-  const isAllSelected = allIds.every(id => appSelectedInsightCodes.has(id));
-
-  allIds.forEach(id => {
-    if (isAllSelected) {
-      appSelectedInsightCodes.delete(id);
-    } else {
-      appSelectedInsightCodes.add(id);
-    }
-  });
-
+  const isAll = allIds.every(id => appSelectedInsightCodes.has(id));
+  allIds.forEach(id => isAll ? appSelectedInsightCodes.delete(id) : appSelectedInsightCodes.add(id));
   syncAllInsightUIStates();
   appCurrentPage = 1;
   filterAppTableRows();
@@ -592,68 +465,13 @@ function syncAllInsightUIStates() {
   }
 }
 
-// 4. Dropdown Multiselect & Table Filtering
-function toggleAppDropdown(idx) {
-  const [dd, btn] = [`appMsDropdown_${idx}`, `appMsBtn_${idx}`].map(id => document.getElementById(id));
-  if (!dd || !btn) return;
-
-  if (!dd.classList.contains('show')) {
-    populateSingleAppDropdown(idx);
-    const r = btn.getBoundingClientRect();
-    dd.style.top = `${r.bottom + 4}px`;
-    dd.style.left = `${Math.min(r.left, window.innerWidth - 230)}px`;
-    dd.classList.add('show');
-  } else {
-    dd.classList.remove('show');
-  }
-}
-window.toggleAppDropdown = toggleAppDropdown;
-
-function syncAppDropdownUI(idx) {
-  const cnt = appMultiSelectFilters[idx].size;
-  const chkAll = document.getElementById(`appChkAll_${idx}`);
-  if (chkAll) chkAll.checked = !cnt;
-  const txt = document.getElementById(`appMsText_${idx}`);
-  if (txt) txt.textContent = !cnt ? 'All' : `${cnt} selected`;
-  document.querySelectorAll(`.insight-chip[data-col="${idx}"]`).forEach(c => {
-    c.classList.toggle('active', Boolean(appMultiSelectFilters[idx]?.has(c.getAttribute('data-tag'))));
-  });
-}
-
-function selectAllAppDropdown(idx, chk) {
-  appMultiSelectFilters[idx].clear();
-  document.querySelectorAll(`#appMsDropdown_${idx} input[type="checkbox"]`).forEach(c => {
-    if (c !== chk) c.checked = false;
-  });
-  syncAppDropdownUI(idx);
-  appCurrentPage = 1;
-  filterAppTableRows();
-}
-window.selectAllAppDropdown = selectAllAppDropdown;
-
-function toggleAppDropdownItem(idx, val, checked) {
-  checked ? appMultiSelectFilters[idx].add(val) : appMultiSelectFilters[idx].delete(val);
-  syncAppDropdownUI(idx);
-  appCurrentPage = 1;
-  filterAppTableRows();
-}
-window.toggleAppDropdownItem = toggleAppDropdownItem;
-
 function applyAppSingleTagFilter(colIdx, val) {
   if (!appMultiSelectFilters[colIdx]) return;
-  appMultiSelectFilters[colIdx].has(val)
-    ? appMultiSelectFilters[colIdx].delete(val)
-    : appMultiSelectFilters[colIdx].add(val);
-
-  const dd = document.getElementById(`appMsDropdown_${colIdx}`);
-  if (dd && dd.classList.contains('show')) {
-    populateSingleAppDropdown(colIdx);
-  }
+  appMultiSelectFilters[colIdx].has(val) ? appMultiSelectFilters[colIdx].delete(val) : appMultiSelectFilters[colIdx].add(val);
   syncAppDropdownUI(colIdx);
   appCurrentPage = 1;
   filterAppTableRows();
 }
-window.applyAppSingleTagFilter = applyAppSingleTagFilter;
 
 function onAppFilterChange(idx, val) {
   appTableFilters[idx] = val.toLowerCase().trim();
@@ -661,28 +479,20 @@ function onAppFilterChange(idx, val) {
   clearTimeout(appFilterDebounceTimer);
   appFilterDebounceTimer = setTimeout(filterAppTableRows, 120);
 }
-window.onAppFilterChange = onAppFilterChange;
 
 function filterAppTableRows() {
   appFilteredIndices = [];
   const appIdIdx = Math.max(0, getAppHeaderIdx('appid'));
 
   applicationDataset.forEach((row, rIdx) => {
-    if (appSelectedInsightCodes.size > 0 && !appSelectedInsightCodes.has(formatAppBlank(row[appIdIdx]))) return;
-
+    if (appSelectedInsightCodes.size > 0 && !appSelectedInsightCodes.has(trimVal(row[appIdIdx]))) return;
     for (let i = 0; i < appTableFilters.length; i++) {
-      if (appTableFilters[i] && !formatAppBlank(row[i]).toLowerCase().includes(appTableFilters[i])) return;
+      if (appTableFilters[i] && !trimVal(row[i]).toLowerCase().includes(appTableFilters[i])) return;
     }
-
     for (const [idxStr, selectedSet] of Object.entries(appMultiSelectFilters)) {
-      if (selectedSet.size > 0) {
-        const cellVal = formatAppBlank(row[parseInt(idxStr, 10)]);
-        if (!cellVal) {
-          if (!selectedSet.has('(blank)')) return;
-        } else {
-          if (!selectedSet.has(cellVal)) return;
-        }
-      }
+      if (!selectedSet.size) continue;
+      const cellVal = trimVal(row[parseInt(idxStr, 10)]);
+      if (!cellVal ? !selectedSet.has('(blank)') : !selectedSet.has(cellVal)) return;
     }
     appFilteredIndices.push(rIdx);
   });
@@ -690,234 +500,138 @@ function filterAppTableRows() {
   populateAppDropdownFiltersAndWatchlist();
   renderAppCurrentPage();
 }
-window.filterAppTableRows = filterAppTableRows;
 
 function renderAppCurrentPage() {
   const tbody = document.getElementById('appTableDataBody');
   if (!tbody) return;
 
   const total = appFilteredIndices.length;
-  const pages = Math.ceil(total / appPageSize) || 1;
-  appCurrentPage = Math.max(1, Math.min(appCurrentPage, pages));
-
+  const totalPages = Math.ceil(total / appPageSize) || 1;
+  appCurrentPage = Math.max(1, Math.min(appCurrentPage, totalPages));
   const start = (appCurrentPage - 1) * appPageSize;
   const end = Math.min(start + appPageSize, total);
+
   let html = '';
-
   for (let i = start; i < end; i++) {
-    const realIdx = appFilteredIndices[i];
-    const row = applicationDataset[realIdx];
-
+    const realIdx = appFilteredIndices[i], row = applicationDataset[realIdx];
     html += '<tr>' + appDisplayHeaders.map((colName, cIdx) => {
-      let val = formatAppBlank(row[cIdx]);
+      let val = trimVal(row[cIdx]);
       const cls = getAppColumnClass(colName, cIdx);
-      const c = cleanStr(colName);
+      const c = cleanAppStr(colName);
 
       if (c.includes('after') || c.includes('before')) val = formatAppDateStr(val);
       else if (c.includes('limit')) val = formatAppLimitStr(val);
 
-      // App ID (A열)
+      const safeVal = escapeHtml(val), safeAttr = escapeHtmlAttr(val);
+
       if (cIdx === 0 || c.includes('appid') || c === 'id') {
-        const safeVal = window.escapeHtml(val);
-        const safeAttr = window.escapeHtmlAttr(val);
-        return `
-          <td class="data-cell text-center font-normal ${cls}">
-            <span class="clickable-cid font-normal" onclick="copyAppIdToClipboard('${safeAttr}', this, event)" data-tooltip="Click to copy">${safeVal}</span>
-          </td>`;
+        return `<td class="data-cell text-center ${cls}"><span class="clickable-cid" onclick="copyAppIdToClipboard('${safeAttr}', this, event)" data-tooltip="Click to copy">${safeVal}</span></td>`;
       }
-
-      // Application (C열: 말줄임 + 툴팁 + 온디맨드 📑 서랍 버튼)
       if (c.includes('name') || c === 'application') {
-        const safeVal = window.escapeHtml(val);
-        const safeAttr = window.escapeHtmlAttr(val);
-        return `
-          <td class="data-cell font-normal ${cls}">
-            <div class="flex-between gap-1" style="width:100%; min-width:0;">
-              <span class="cell-ellipsis font-normal" style="flex:1;" title="${safeAttr}">${safeVal}</span>
-              <button type="button" class="btn-view-drawer" onclick="openAppDetailsDrawer(${realIdx})" data-tooltip="Click to View Details">📑</button>
-            </div>
-          </td>`;
+        return `<td class="data-cell ${cls}"><div class="flex-between gap-1" style="width:100%; min-width:0;"><span class="cell-ellipsis" style="flex:1;" title="${safeAttr}">${safeVal}</span><button type="button" class="btn-view-drawer" onclick="openAppDetailsDrawer(${realIdx})" data-tooltip="Click to View Details">📑</button></div></td>`;
       }
-
-      // Status (D열: Active만 초록색)
       if (c.includes('status')) {
-        if (!val) return `<td class="data-cell text-center font-normal ${cls}"></td>`;
-        const s = getStatusStyleInfo(val);
-        return `<td class="data-cell text-center font-normal ${cls}" style="${s.style}" title="${window.escapeHtmlAttr(val)}">${window.escapeHtml(val)}</td>`;
+        return val ? `<td class="data-cell text-center ${cls}" style="${getStatusStyleInfo(val).style}" title="${safeAttr}">${safeVal}</td>` : `<td class="data-cell text-center ${cls}"></td>`;
       }
-
-      // Risk Level (J열)
       if (c.includes('risk')) {
-        if (!val) return `<td class="data-cell text-center font-normal ${cls}"></td>`;
-        const r = getRiskStyleInfo(val);
-        return `<td class="data-cell text-center font-normal ${cls}" style="${r.style}" title="${window.escapeHtmlAttr(val)}">${window.escapeHtml(val)}</td>`;
+        return val ? `<td class="data-cell text-center ${cls}" style="${getRiskStyleInfo(val).style}" title="${safeAttr}">${safeVal}</td>` : `<td class="data-cell text-center ${cls}"></td>`;
       }
 
-      // 일반 데이터 셀 (공란은 완전한 빈칸 "" 처리)
       const isSubstGroup = cls === 'col-app-group' || c.includes('substan');
-      const alignCls = isSubstGroup ? 'text-left' : 'text-center';
-      const safeVal = window.escapeHtml(val);
-      const safeAttr = window.escapeHtmlAttr(val);
-      return `<td class="data-cell font-normal ${alignCls} ${cls}" ${isSubstGroup ? 'style="padding-left:8px;"' : ''} title="${safeAttr}">${safeVal}</td>`;
+      return `<td class="data-cell ${isSubstGroup ? 'text-left' : 'text-center'} ${cls}" ${isSubstGroup ? 'style="padding-left:8px;"' : ''} title="${safeAttr}">${safeVal}</td>`;
     }).join('') + '</tr>';
   }
 
   tbody.innerHTML = html || '<tr><td colspan="10" class="empty-state-row text-sm">No matching records found.</td></tr>';
-  document.getElementById('appViewerBadgeCount')?.replaceChildren(document.createTextNode(`Showing ${total.toLocaleString()} of ${applicationDataset.length.toLocaleString()} applications`));
-  document.getElementById('appPageInfoDisplay')?.replaceChildren(document.createTextNode(`Page ${appCurrentPage} of ${pages}`));
-  
-  const prev = document.getElementById('btnAppPrevPage');
-  const next = document.getElementById('btnAppNextPage');
-  if (prev) prev.disabled = appCurrentPage <= 1;
-  if (next) next.disabled = appCurrentPage >= pages;
+  const badge = document.getElementById('appViewerBadgeCount');
+  if (badge) badge.textContent = `Showing ${total.toLocaleString()} of ${applicationDataset.length.toLocaleString()} applications`;
+  syncPaginationUI({ infoId: 'appPageInfoDisplay', prevId: 'btnAppPrevPage', nextId: 'btnAppNextPage', page: appCurrentPage, totalPages });
 }
 
 const goToAppPage = p => { appCurrentPage = p; renderAppCurrentPage(); };
-const changeAppPageSize = s => { appPageSize = parseInt(s, 10); appCurrentPage = 1; renderAppCurrentPage(); };
-window.goToAppPage = goToAppPage;
-window.changeAppPageSize = changeAppPageSize;
+const changeAppPageSize = s => { appPageSize = parseInt(s, 10) || 100; appCurrentPage = 1; renderAppCurrentPage(); };
 
 function resetAppFilters() {
-  document.querySelectorAll('#appTableFilterRow .filter-input').forEach(i => i.value = '');
+  document.querySelectorAll('#appTableFilterRow .filter-input').forEach(i => { i.value = ''; });
   appTableFilters = Array(appDisplayHeaders.length).fill('');
   appSelectedInsightCodes.clear();
   syncAllInsightUIStates();
-
   Object.keys(appMultiSelectFilters).forEach(idx => {
     appMultiSelectFilters[idx].clear();
-    const txt = document.getElementById(`appMsText_${idx}`);
-    if (txt) txt.textContent = 'All';
-    const chkAll = document.getElementById(`appChkAll_${idx}`);
-    if (chkAll) chkAll.checked = true;
-    document.querySelectorAll(`#appMsDropdown_${idx} input[type="checkbox"]`).forEach(c => { c.checked = false; });
+    syncAppDropdownUI(idx);
   });
-
   appCurrentPage = 1;
   filterAppTableRows();
 }
-window.resetAppFilters = resetAppFilters;
 
 // =========================================================================
-// 5. ON-DEMAND APPLICATION DETAILS DRAWER & ADMIN EDITOR (A~Q열 17개 항목)
+// 4. ON-DEMAND APPLICATION DETAILS DRAWER & ADMIN CRUD
 // =========================================================================
-const APP_EXTENDED_HEADERS = [
-  'ELV Annex II (Conditions)',
-  'K-ELV_Enforcement Decree Art. 9(2)',
-  'K-ELV_Ref',
-  'Typical Uses & Products',
-  'Additional Notes',
-  'ELV OJ date',
-  'Amended by'
-];
-
 function syncAppDrawerFooterButtons(mode, hasDetailLoaded = true) {
-  const isAdmin = typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin();
-  const btnDel = document.getElementById('btnAppDrawerDelete');
-  const btnEdit = document.getElementById('btnAppDrawerEdit');
-  const btnCancel = document.getElementById('btnAppDrawerCancelEdit');
-  const btnSave = document.getElementById('btnAppDrawerSave');
-  const btnClose = document.getElementById('btnAppDrawerClose');
+  const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
+  const show = (id, vis) => { const el = document.getElementById(id); if (el) el.style.display = vis ? 'inline-flex' : 'none'; };
 
   if (!isAdmin) {
-    if (btnDel) btnDel.style.display = 'none';
-    if (btnEdit) btnEdit.style.display = 'none';
-    if (btnCancel) btnCancel.style.display = 'none';
-    if (btnSave) btnSave.style.display = 'none';
-    if (btnClose) btnClose.style.display = 'inline-flex';
+    ['btnAppDrawerDelete', 'btnAppDrawerEdit', 'btnAppDrawerCancelEdit', 'btnAppDrawerSave'].forEach(id => show(id, false));
+    show('btnAppDrawerClose', true);
     return;
   }
 
-  if (mode === 'view') {
-    if (btnDel) btnDel.style.display = 'inline-flex';
-    if (btnEdit) {
-      btnEdit.style.display = 'inline-flex';
-      btnEdit.disabled = !hasDetailLoaded;
-    }
-    if (btnCancel) btnCancel.style.display = 'none';
-    if (btnSave) btnSave.style.display = 'none';
-    if (btnClose) btnClose.style.display = 'inline-flex';
-  } else if (mode === 'edit') {
-    if (btnDel) btnDel.style.display = 'inline-flex';
-    if (btnEdit) btnEdit.style.display = 'none';
-    if (btnCancel) btnCancel.style.display = 'inline-flex';
-    if (btnSave) {
-      btnSave.style.display = 'inline-flex';
-      btnSave.disabled = false;
-      btnSave.textContent = '💾 Save';
-    }
-    if (btnClose) btnClose.style.display = 'none';
-  } else if (mode === 'create') {
-    if (btnDel) btnDel.style.display = 'none';
-    if (btnEdit) btnEdit.style.display = 'none';
-    if (btnCancel) btnCancel.style.display = 'none';
-    if (btnSave) {
-      btnSave.style.display = 'inline-flex';
-      btnSave.disabled = false;
-      btnSave.textContent = '💾 Save';
-    }
-    if (btnClose) btnClose.style.display = 'inline-flex';
-  }
+  show('btnAppDrawerDelete', mode === 'view' || mode === 'edit');
+  show('btnAppDrawerEdit', mode === 'view');
+  show('btnAppDrawerCancelEdit', mode === 'edit');
+  show('btnAppDrawerSave', mode === 'edit' || mode === 'create');
+  show('btnAppDrawerClose', mode === 'view' || mode === 'create');
+
+  const btnEdit = document.getElementById('btnAppDrawerEdit');
+  if (btnEdit) btnEdit.disabled = !hasDetailLoaded;
+  const btnSave = document.getElementById('btnAppDrawerSave');
+  if (btnSave) { btnSave.disabled = false; btnSave.textContent = '💾 Save'; }
 }
 
 function renderAppDrawerEditForm(baseVals, detailMap) {
   const titleEl = document.getElementById('appDrawerTitle');
-  const isCreate = currentAppDrawerCtx?.mode === 'create';
   if (titleEl) {
-    titleEl.innerHTML = isCreate
+    titleEl.innerHTML = currentAppDrawerCtx?.mode === 'create'
       ? '➕ Add New Application Code'
-      : `✏️ Edit App ID: <strong>${window.escapeHtml(baseVals.appId)}</strong>`;
+      : `✏️ Edit App ID: <strong>${escapeHtml(baseVals.appId)}</strong>`;
   }
 
   const infoCard = document.getElementById('appDrawerInfoCard');
   if (infoCard) {
     const basicInputs = [
-      { id: 'editApp_appId', label: 'App ID *', val: baseVals.appId, placeholder: 'e.g. 1(a)' },
-      { id: 'editApp_substanceGroup', label: 'Substance Group', val: baseVals.substanceGroup, placeholder: 'e.g. Lead' },
-      { id: 'editApp_status', label: 'Status', val: baseVals.status, placeholder: 'e.g. Active / Expired' },
-      { id: 'editApp_limit', label: 'Limit', val: baseVals.limitVal, placeholder: 'e.g. 0.1% / 0.35%' },
-      { id: 'editApp_regRef', label: 'Reg. Reference', val: baseVals.regRef, placeholder: 'e.g. 2(c)(i)' },
-      { id: 'editApp_risk', label: 'Risk Level', val: baseVals.riskLevel, placeholder: 'High / Medium / Low' },
-      { id: 'editApp_after', label: 'After', val: baseVals.afterDate, placeholder: 'YYYY-MM-DD' },
-      { id: 'editApp_before', label: 'Before', val: baseVals.beforeDate, placeholder: 'YYYY-MM-DD' },
-      { id: 'editApp_kelvBefore', label: 'K-ELV_Before', val: baseVals.kelvBeforeDate, placeholder: 'YYYY-MM-DD' }
+      { id: 'editApp_appId', label: 'App ID *', val: baseVals.appId, ph: 'e.g. 1(a)' },
+      { id: 'editApp_substanceGroup', label: 'Substance Group', val: baseVals.substanceGroup, ph: 'e.g. Lead' },
+      { id: 'editApp_status', label: 'Status', val: baseVals.status, ph: 'e.g. Active / Expired' },
+      { id: 'editApp_limit', label: 'Limit', val: baseVals.limitVal, ph: 'e.g. 0.1% / 0.35%' },
+      { id: 'editApp_regRef', label: 'Reg. Reference', val: baseVals.regRef, ph: 'e.g. 2(c)(i)' },
+      { id: 'editApp_risk', label: 'Risk Level', val: baseVals.riskLevel, ph: 'High / Medium / Low' },
+      { id: 'editApp_after', label: 'After', val: baseVals.afterDate, ph: 'YYYY-MM-DD' },
+      { id: 'editApp_before', label: 'Before', val: baseVals.beforeDate, ph: 'YYYY-MM-DD' },
+      { id: 'editApp_kelvBefore', label: 'K-ELV_Before', val: baseVals.kelvBeforeDate, ph: 'YYYY-MM-DD' }
     ];
 
-    const appNameRowHtml = `
-      <div class="drawer-info-row mb-1" style="grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 4px; border-bottom: 1px dashed var(--border-gray); padding-bottom: 10px;">
+    infoCard.innerHTML = `
+      <div class="drawer-info-row mb-1" style="grid-column:1/-1; flex-direction:column; align-items:stretch; gap:4px; border-bottom:1px dashed var(--border-gray); padding-bottom:10px;">
         <span class="drawer-info-label">Application *</span>
-        <textarea id="editApp_application" class="tbl-textarea-details" style="min-height: 54px;" placeholder="Enter full application description...">${window.escapeHtml(baseVals.appName)}</textarea>
-      </div>`;
-
-    const gridInputsHtml = basicInputs.map(f => `
-      <div class="drawer-info-row" style="flex-direction: column; align-items: stretch; gap: 3px;">
-        <span class="drawer-info-label">${window.escapeHtml(f.label)}</span>
-        <input type="text" id="${f.id}" class="tbl-input-text" value="${window.escapeHtmlAttr(f.val)}" placeholder="${window.escapeHtmlAttr(f.placeholder)}">
-      </div>`).join('');
-
-    infoCard.innerHTML = appNameRowHtml + gridInputsHtml;
+        <textarea id="editApp_application" class="tbl-textarea-details" style="min-height:54px;" placeholder="Enter full application description...">${escapeHtml(baseVals.appName)}</textarea>
+      </div>` +
+      basicInputs.map(f => `
+        <div class="drawer-info-row" style="flex-direction:column; align-items:stretch; gap:3px;">
+          <span class="drawer-info-label">${escapeHtml(f.label)}</span>
+          <input type="text" id="${f.id}" class="tbl-input-text" value="${escapeHtmlAttr(f.val)}" placeholder="${escapeHtmlAttr(f.ph)}">
+        </div>`).join('');
   }
 
   const extContainer = document.getElementById('appDrawerExtendedContainer');
   if (extContainer) {
-    extContainer.style.display = 'block';
-    extContainer.style.height = 'auto';
-    extContainer.style.flex = 'none';
-    extContainer.style.marginBottom = 'auto';
-
-    const extRowsHtml = APP_EXTENDED_HEADERS.map((headerTitle, idx) => {
-      const rawVal = formatAppBlank(detailMap?.[headerTitle]);
-      const isShort = /date|oj|amended/i.test(headerTitle);
-      const fieldHtml = isShort
-        ? `<input type="text" id="editApp_ext_${idx}" class="tbl-input-text" value="${window.escapeHtmlAttr(rawVal)}">`
-        : `<textarea id="editApp_ext_${idx}" class="tbl-textarea-details" style="min-height: 56px;">${window.escapeHtml(rawVal)}</textarea>`;
-
-      return `<tr>
-        <td class="drawer-matrix-label">📝 ${window.escapeHtml(headerTitle)}</td>
-        <td class="drawer-matrix-val">${fieldHtml}</td>
-      </tr>`;
-    }).join('');
-
-    extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${extRowsHtml}</tbody></table></div>`;
+    extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${APP_EXTENDED_HEADERS.map((h, idx) => {
+      const rawVal = trimVal(detailMap?.[h]);
+      const field = /date|oj|amended/i.test(h)
+        ? `<input type="text" id="editApp_ext_${idx}" class="tbl-input-text" value="${escapeHtmlAttr(rawVal)}">`
+        : `<textarea id="editApp_ext_${idx}" class="tbl-textarea-details" style="min-height:56px;">${escapeHtml(rawVal)}</textarea>`;
+      return `<tr><td class="drawer-matrix-label">📝 ${escapeHtml(h)}</td><td class="drawer-matrix-val">${field}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
   }
 }
 
@@ -926,207 +640,125 @@ async function openAppDetailsDrawer(realIdx) {
   if (!row) return;
   const dbId = appRowIds[realIdx] ?? null;
 
-  const findVal = (keywords, isDate = false, isLimit = false) => {
-    const kwList = Array.isArray(keywords) ? keywords : [keywords];
-    let idx = -1;
-    for (const kw of kwList) {
-      idx = getAppHeaderIdx(kw);
-      if (idx !== -1) break;
-    }
+  const findVal = (kws, isDate = false, isLimit = false) => {
+    const idx = (Array.isArray(kws) ? kws : [kws]).map(getAppHeaderIdx).find(i => i !== -1) ?? -1;
     if (idx === -1) return '';
-    const v = formatAppBlank(row[idx]);
-    return isDate ? (formatAppDateStr(v) || '') : (isLimit ? (formatAppLimitStr(v) || '') : (v || ''));
+    const v = trimVal(row[idx]);
+    return isDate ? formatAppDateStr(v) : (isLimit ? formatAppLimitStr(v) : v);
   };
 
   const appIdIdx = getAppHeaderIdx('appid');
-  const appId = formatAppBlank(appIdIdx !== -1 ? row[appIdIdx] : row[0]) || '';
+  const appId = trimVal(appIdIdx !== -1 ? row[appIdIdx] : row[0]);
   const appName = findVal(['application', 'name']);
   const statusVal = findVal('status');
   const substanceGroup = findVal(['substan', 'group']);
   const afterDate = findVal('after', true);
-
-  const beforeIdx = appRawHeaders.findIndex(h => cleanStr(h).includes('before') && !cleanStr(h).includes('kelv'));
-  const kelvBeforeIdx = appRawHeaders.findIndex(h => cleanStr(h).includes('kelv') && cleanStr(h).includes('before'));
-  const beforeDate = beforeIdx !== -1 ? (formatAppDateStr(formatAppBlank(row[beforeIdx])) || '') : '';
-  const kelvBeforeDate = kelvBeforeIdx !== -1 ? (formatAppDateStr(formatAppBlank(row[kelvBeforeIdx])) || '') : '';
-
+  const beforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('before') && !cleanAppStr(h).includes('kelv'));
+  const kelvBeforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('kelv') && cleanAppStr(h).includes('before'));
+  const beforeDate = beforeIdx !== -1 ? formatAppDateStr(row[beforeIdx]) : '';
+  const kelvBeforeDate = kelvBeforeIdx !== -1 ? formatAppDateStr(row[kelvBeforeIdx]) : '';
   const limitVal = findVal(['limit', 'mcv', 'threshold'], false, true);
   const riskLevel = findVal(['risk', 'risklevel']);
   const regRef = findVal(['reference', 'ref', 'elvr', 'regref']);
 
   currentAppDrawerCtx = {
-    mode: 'view',
-    realIdx,
-    dbId,
-    baseVals: {
-      appId, substanceGroup, appName, status: statusVal,
-      regRef, limitVal, afterDate, beforeDate, kelvBeforeDate, riskLevel
-    },
+    mode: 'view', realIdx, dbId,
+    baseVals: { appId, substanceGroup, appName, status: statusVal, regRef, limitVal, afterDate, beforeDate, kelvBeforeDate, riskLevel },
     detailMap: null
   };
   syncAppDrawerFooterButtons('view', false);
 
-  const sInfo = getStatusStyleInfo(statusVal);
-  const rInfo = getRiskStyleInfo(riskLevel);
-
+  const sInfo = getStatusStyleInfo(statusVal), rInfo = getRiskStyleInfo(riskLevel);
   const titleEl = document.getElementById('appDrawerTitle');
   if (titleEl) {
-    titleEl.innerHTML = `📑 App ID: <strong>${window.escapeHtml(appId)}</strong>
-      ${statusVal ? `<span class="badge-tag-dp ${sInfo.cls}" style="margin-left:8px; font-size:0.8rem; padding:2px 8px; ${sInfo.style}">Status: ${window.escapeHtml(statusVal)}</span>` : ''}
-      ${riskLevel ? `<span class="badge-tag-dp ${rInfo.cls}" style="margin-left:6px; font-size:0.8rem; padding:2px 8px; ${rInfo.style}">Risk: ${window.escapeHtml(riskLevel)}</span>` : ''}`;
+    titleEl.innerHTML = `📑 App ID: <strong>${escapeHtml(appId)}</strong>`
+      + (statusVal ? `<span class="${sInfo.cls}" style="margin-left:8px; font-size:0.8rem; padding:2px 8px; ${sInfo.style}">Status: ${escapeHtml(statusVal)}</span>` : '')
+      + (riskLevel ? `<span class="${rInfo.cls}" style="margin-left:6px; font-size:0.8rem; padding:2px 8px; ${rInfo.style}">Risk: ${escapeHtml(riskLevel)}</span>` : '');
   }
 
   const metaFields = [
-    { label: 'Substance Group', val: substanceGroup },
-    { label: 'Limit', val: limitVal },
-    { label: 'Reg. Reference', val: regRef },
-    { label: 'After', val: afterDate },
-    { label: 'Before', val: beforeDate },
-    { label: 'K-ELV_Before', val: kelvBeforeDate }
+    { label: 'Substance Group', val: substanceGroup }, { label: 'Limit', val: limitVal },
+    { label: 'Reg. Reference', val: regRef }, { label: 'After', val: afterDate },
+    { label: 'Before', val: beforeDate }, { label: 'K-ELV_Before', val: kelvBeforeDate }
   ];
-
-  const appRowHtml = `
-    <div class="drawer-info-row mb-1" style="grid-column: 1 / -1; align-items: flex-start; line-height: 1.45; border-bottom: 1px dashed var(--border-gray); padding-bottom: 8px;">
-      <span class="drawer-info-label" style="margin-top: 1px;">Application</span>
-      <span class="drawer-info-val font-semibold" style="white-space: normal; word-break: break-word; overflow: visible;" title="${window.escapeHtmlAttr(appName)}">${window.escapeHtml(appName)}</span>
-    </div>`;
-
-  const metaRowsHtml = metaFields.map(f => `
-    <div class="drawer-info-row">
-      <span class="drawer-info-label">${window.escapeHtml(f.label)}</span>
-      <span class="drawer-info-val" title="${window.escapeHtmlAttr(f.val)}">${window.escapeHtml(f.val)}</span>
-    </div>`).join('');
 
   const infoCard = document.getElementById('appDrawerInfoCard');
   if (infoCard) {
-    infoCard.replaceChildren(document.createRange().createContextualFragment(appRowHtml + metaRowsHtml));
+    infoCard.innerHTML = `
+      <div class="drawer-info-row mb-1" style="grid-column:1/-1; align-items:flex-start; line-height:1.45; border-bottom:1px dashed var(--border-gray); padding-bottom:8px;">
+        <span class="drawer-info-label" style="margin-top:1px;">Application</span>
+        <span class="drawer-info-val font-semibold" style="white-space:normal; word-break:break-word; overflow:visible;" title="${escapeHtmlAttr(appName)}">${escapeHtml(appName)}</span>
+      </div>` +
+      metaFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('');
   }
 
   const extContainer = document.getElementById('appDrawerExtendedContainer');
   if (extContainer) {
-    extContainer.style.display = 'block';
-    extContainer.style.height = 'auto';
-    extContainer.style.flex = 'none';
-    extContainer.style.marginBottom = 'auto';
-    extContainer.innerHTML = `
-      <div class="empty-state-row text-sm bg-slate" style="border-radius:8px;">
-        <span>Loading regulatory details on-demand...</span>
-      </div>`;
+    extContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px;"><span>Loading regulatory details on-demand...</span></div>';
   }
-
   document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'flex');
 
   let detailMap = appDetailCache.get(appId);
   let rateLimitMsg = '';
-
   if (!detailMap) {
     try {
       const sb = window.supabaseClient;
       if (!sb) throw new Error('Supabase client is not initialized.');
-      const { data: res, error } = await sb.rpc('get_imds_application_detail', {
-        p_app_id: appId
-      });
+      const { data: res, error } = await sb.rpc('get_imds_application_detail', { p_app_id: appId });
       if (error) throw error;
-
-      if (res?.status === 'rate_limited') {
-        rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
-      } else if (res?.status === 'success' && res.extendedDetails) {
-        detailMap = res.extendedDetails;
-        appDetailCache.set(appId, detailMap);
-      }
-    } catch (e) {
-      console.error("Failed to fetch application detail:", e);
-    }
+      if (res?.status === 'rate_limited') rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
+      else if (res?.status === 'success' && res.extendedDetails) { detailMap = res.extendedDetails; appDetailCache.set(appId, detailMap); }
+    } catch (e) { console.error('Failed to fetch application detail:', e); }
   }
 
   if (!detailMap) {
     if (extContainer) {
-      if (rateLimitMsg) {
-        extContainer.innerHTML = `<div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:8px; padding:16px; text-align:center; font-size:0.84rem; line-height:1.5;">⚠️ ${window.escapeHtml(rateLimitMsg)}</div>`;
-      } else {
-        extContainer.innerHTML = '<div class="text-danger p-4 text-center">Failed to load extended regulatory details.</div>';
-      }
+      extContainer.innerHTML = rateLimitMsg
+        ? `<div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:8px; padding:16px; text-align:center; font-size:0.84rem;">⚠️ ${escapeHtml(rateLimitMsg)}</div>`
+        : '<div class="text-danger p-2 text-center">Failed to load extended regulatory details.</div>';
     }
     return;
   }
 
-  if (currentAppDrawerCtx) {
-    currentAppDrawerCtx.detailMap = detailMap;
-  }
+  if (currentAppDrawerCtx) currentAppDrawerCtx.detailMap = detailMap;
   syncAppDrawerFooterButtons('view', true);
 
-  const detailRowsHtml = APP_EXTENDED_HEADERS.map(headerTitle => {
-    let rawVal = detailMap[headerTitle] !== undefined ? detailMap[headerTitle] : '';
-    let formattedVal = formatAppBlank(rawVal);
-    if (/date|oj|after|before/i.test(headerTitle)) formattedVal = formatAppDateStr(formattedVal);
-
-    const isEmpty = (!formattedVal || formattedVal === '-' || formattedVal === 'null');
-    const contentHtml = isEmpty ? '' : renderClickableContent(formattedVal);
-
-    return `<tr>
-      <td class="drawer-matrix-label">📝 ${window.escapeHtml(headerTitle)}</td>
-      <td class="drawer-matrix-val font-normal text-main" style="white-space:pre-wrap; word-break:break-word;">${contentHtml}</td>
-    </tr>`;
-  }).join('');
-
   if (extContainer) {
-    extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${detailRowsHtml}</tbody></table></div>`;
+    extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${APP_EXTENDED_HEADERS.map(h => {
+      let val = trimVal(detailMap[h]);
+      if (/date|oj|after|before/i.test(h)) val = formatAppDateStr(val);
+      return `<tr><td class="drawer-matrix-label">📝 ${escapeHtml(h)}</td><td class="drawer-matrix-val">${renderClickableContent(val)}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
   }
 }
-window.openAppDetailsDrawer = openAppDetailsDrawer;
 
 function openNewAppDrawer() {
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
-  const emptyBase = {
-    appId: '', substanceGroup: '', appName: '', status: 'Active',
-    regRef: '', limitVal: '', afterDate: '', beforeDate: '', kelvBeforeDate: '', riskLevel: ''
-  };
-  const emptyDetail = {};
-  APP_EXTENDED_HEADERS.forEach(h => { emptyDetail[h] = ''; });
-
-  currentAppDrawerCtx = {
-    mode: 'create',
-    realIdx: null,
-    dbId: null,
-    baseVals: emptyBase,
-    detailMap: emptyDetail
-  };
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
+  const emptyBase = { appId: '', substanceGroup: '', appName: '', status: 'Active', regRef: '', limitVal: '', afterDate: '', beforeDate: '', kelvBeforeDate: '', riskLevel: '' };
+  const emptyDetail = Object.fromEntries(APP_EXTENDED_HEADERS.map(h => [h, '']));
+  currentAppDrawerCtx = { mode: 'create', realIdx: null, dbId: null, baseVals: emptyBase, detailMap: emptyDetail };
   syncAppDrawerFooterButtons('create', true);
   renderAppDrawerEditForm(emptyBase, emptyDetail);
   document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'flex');
 }
-window.openNewAppDrawer = openNewAppDrawer;
 
 function enterAppDrawerEditMode() {
-  if (!currentAppDrawerCtx || currentAppDrawerCtx.mode !== 'view') return;
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.mode !== 'view' || !(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
   currentAppDrawerCtx.mode = 'edit';
   syncAppDrawerFooterButtons('edit', true);
   renderAppDrawerEditForm(currentAppDrawerCtx.baseVals, currentAppDrawerCtx.detailMap || {});
 }
-window.enterAppDrawerEditMode = enterAppDrawerEditMode;
 
 function cancelAppDrawerEditMode() {
-  if (!currentAppDrawerCtx || currentAppDrawerCtx.realIdx === null) {
-    closeAppDrawer();
-    return;
-  }
-  openAppDetailsDrawer(currentAppDrawerCtx.realIdx);
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.realIdx === null) closeAppDrawer();
+  else openAppDetailsDrawer(currentAppDrawerCtx.realIdx);
 }
-window.cancelAppDrawerEditMode = cancelAppDrawerEditMode;
 
 async function saveAppDrawerForm() {
-  if (!currentAppDrawerCtx) return;
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
-
-  const getVal = id => formatAppBlank(document.getElementById(id)?.value);
-  const appId = getVal('editApp_appId');
-  const application = getVal('editApp_application');
-
-  if (!appId && !application) {
-    alert('App ID 또는 Application 명칭을 입력해 주세요.');
-    return;
-  }
+  if (!currentAppDrawerCtx || !(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
+  const getV = id => trimVal(document.getElementById(id)?.value);
+  const appId = getV('editApp_appId'), application = getV('editApp_application');
+  if (!appId && !application) return alert('App ID 또는 Application 명칭을 입력해 주세요.');
 
   const btnSave = document.getElementById('btnAppDrawerSave');
   if (btnSave) { btnSave.disabled = true; btnSave.textContent = 'Saving...'; }
@@ -1134,61 +766,44 @@ async function saveAppDrawerForm() {
   try {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
-
-    const payload = {
+    const { data: res, error } = await sb.rpc('upsert_imds_application', {
       p_id: currentAppDrawerCtx.mode === 'edit' ? currentAppDrawerCtx.dbId : null,
       p_app_id: appId,
-      p_substance_group: getVal('editApp_substanceGroup'),
+      p_substance_group: getV('editApp_substanceGroup'),
       p_application: application,
-      p_status: getVal('editApp_status'),
-      p_reg_reference: getVal('editApp_regRef'),
-      p_limit_val: getVal('editApp_limit'),
-      p_after_date: formatAppDateStr(getVal('editApp_after')),
-      p_before_date: formatAppDateStr(getVal('editApp_before')),
-      p_k_elv_before: formatAppDateStr(getVal('editApp_kelvBefore')),
-      p_risk_level: getVal('editApp_risk'),
-      p_elv_annex_conditions: getVal('editApp_ext_0'),
-      p_kelv_decree_art9: getVal('editApp_ext_1'),
-      p_kelv_ref: getVal('editApp_ext_2'),
-      p_typical_uses: getVal('editApp_ext_3'),
-      p_additional_notes: getVal('editApp_ext_4'),
-      p_elv_oj_date: formatAppDateStr(getVal('editApp_ext_5')),
-      p_amended_by: getVal('editApp_ext_6')
-    };
-
-    const { data: res, error } = await sb.rpc('upsert_imds_application', payload);
+      p_status: getV('editApp_status'),
+      p_reg_reference: getV('editApp_regRef'),
+      p_limit_val: getV('editApp_limit'),
+      p_after_date: formatAppDateStr(getV('editApp_after')),
+      p_before_date: formatAppDateStr(getV('editApp_before')),
+      p_k_elv_before: formatAppDateStr(getV('editApp_kelvBefore')),
+      p_risk_level: getV('editApp_risk'),
+      p_elv_annex_conditions: getV('editApp_ext_0'),
+      p_kelv_decree_art9: getV('editApp_ext_1'),
+      p_kelv_ref: getV('editApp_ext_2'),
+      p_typical_uses: getV('editApp_ext_3'),
+      p_additional_notes: getV('editApp_ext_4'),
+      p_elv_oj_date: formatAppDateStr(getV('editApp_ext_5')),
+      p_amended_by: getV('editApp_ext_6')
+    });
     if (error) throw error;
+    if (res?.status !== 'success') throw new Error(res?.message || 'Save failed.');
 
-    if (res?.status === 'success') {
-      appDetailCache.clear();
-      await fetchApplicationData('', true);
-
-      const savedId = res.id;
-      const newIdx = appRowIds.indexOf(savedId);
-      if (newIdx !== -1) {
-        await openAppDetailsDrawer(newIdx);
-      } else {
-        closeAppDrawer();
-      }
-    } else {
-      throw new Error(res?.message || 'Save failed.');
-    }
+    appDetailCache.clear();
+    await fetchApplicationData('', true);
+    const newIdx = appRowIds.indexOf(res.id);
+    if (newIdx !== -1) await openAppDetailsDrawer(newIdx);
+    else closeAppDrawer();
   } catch (err) {
     console.error('saveAppDrawerForm Error:', err);
     alert(`저장 실패: ${err.message}`);
     if (btnSave) { btnSave.disabled = false; btnSave.textContent = '💾 Save'; }
   }
 }
-window.saveAppDrawerForm = saveAppDrawerForm;
 
 async function deleteCurrentAppRecord() {
-  if (!currentAppDrawerCtx || currentAppDrawerCtx.dbId === null) return;
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) return;
-
-  const targetAppId = currentAppDrawerCtx.baseVals?.appId || '';
-  if (!confirm(`App ID [${targetAppId}] 항목을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) {
-    return;
-  }
+  if (!currentAppDrawerCtx || currentAppDrawerCtx.dbId === null || !(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
+  if (!confirm(`App ID [${currentAppDrawerCtx.baseVals?.appId || ''}] 항목을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) return;
 
   const btnDel = document.getElementById('btnAppDrawerDelete');
   if (btnDel) { btnDel.disabled = true; btnDel.textContent = 'Deleting...'; }
@@ -1196,19 +811,13 @@ async function deleteCurrentAppRecord() {
   try {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
-
-    const { data: res, error } = await sb.rpc('delete_imds_application', {
-      p_id: currentAppDrawerCtx.dbId
-    });
+    const { data: res, error } = await sb.rpc('delete_imds_application', { p_id: currentAppDrawerCtx.dbId });
     if (error) throw error;
+    if (res?.status !== 'success') throw new Error(res?.message || 'Delete failed.');
 
-    if (res?.status === 'success') {
-      appDetailCache.clear();
-      closeAppDrawer();
-      await fetchApplicationData('', true);
-    } else {
-      throw new Error(res?.message || 'Delete failed.');
-    }
+    appDetailCache.clear();
+    closeAppDrawer();
+    await fetchApplicationData('', true);
   } catch (err) {
     console.error('deleteCurrentAppRecord Error:', err);
     alert(`삭제 실패: ${err.message}`);
@@ -1216,34 +825,18 @@ async function deleteCurrentAppRecord() {
     if (btnDel) { btnDel.disabled = false; btnDel.textContent = '🗑️ Delete'; }
   }
 }
-window.deleteCurrentAppRecord = deleteCurrentAppRecord;
 
-const closeAppDrawer = () => {
+function closeAppDrawer() {
   currentAppDrawerCtx = null;
   document.getElementById('appDrawerOverlay')?.style.setProperty('display', 'none');
-};
-window.closeAppDrawer = closeAppDrawer;
-
-// =========================================================================
-// 5-1. ADMIN BULK EXCEL DOWNLOAD & FULL REFRESH UPLOAD (17 COLUMNS)
-// =========================================================================
-const APP_FULL_EXCEL_HEADERS = [
-  ...APP_LIGHT_HEADERS,
-  ...APP_EXTENDED_HEADERS
-];
-
-function getKstNowStringForAppMeta() {
-  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  return kst.toISOString().replace('T', ' ').substring(0, 19);
 }
 
+// =========================================================================
+// 5. ADMIN BULK EXCEL DOWNLOAD & FULL REFRESH UPLOAD (17 COLUMNS)
+// =========================================================================
 async function downloadApplicationExcel() {
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) {
-    return alert('Admin permission required.');
-  }
-  if (typeof XLSX === 'undefined') {
-    return alert('Excel export library is not loaded.');
-  }
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return alert('Admin permission required.');
+  if (typeof XLSX === 'undefined') return alert('Excel export library is not loaded.');
 
   const btn = document.getElementById('btnAppAdminDownload');
   const orgText = btn?.textContent || '📥 Download';
@@ -1252,7 +845,6 @@ async function downloadApplicationExcel() {
   try {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
-
     const { data, error } = await sb
       .from('ws_imds_applications')
       .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level, elv_annex_conditions, kelv_decree_art9, kelv_ref, typical_uses, additional_notes, elv_oj_date, amended_by')
@@ -1261,38 +853,17 @@ async function downloadApplicationExcel() {
     if (error) throw error;
 
     const rows = (data || []).map(r => [
-      formatAppBlank(r.app_id),
-      formatAppBlank(r.substance_group),
-      formatAppBlank(r.application),
-      formatAppBlank(r.status),
-      formatAppBlank(r.reg_reference),
-      formatAppBlank(r.limit_val),
-      formatAppDateStr(r.after_date),
-      formatAppDateStr(r.before_date),
-      formatAppDateStr(r.k_elv_before),
-      formatAppBlank(r.risk_level),
-      formatAppBlank(r.elv_annex_conditions),
-      formatAppBlank(r.kelv_decree_art9),
-      formatAppBlank(r.kelv_ref),
-      formatAppBlank(r.typical_uses),
-      formatAppBlank(r.additional_notes),
-      formatAppDateStr(r.elv_oj_date),
-      formatAppBlank(r.amended_by)
+      trimVal(r.app_id), trimVal(r.substance_group), trimVal(r.application), trimVal(r.status),
+      trimVal(r.reg_reference), trimVal(r.limit_val), formatAppDateStr(r.after_date), formatAppDateStr(r.before_date),
+      formatAppDateStr(r.k_elv_before), trimVal(r.risk_level), trimVal(r.elv_annex_conditions),
+      trimVal(r.kelv_decree_art9), trimVal(r.kelv_ref), trimVal(r.typical_uses), trimVal(r.additional_notes),
+      formatAppDateStr(r.elv_oj_date), trimVal(r.amended_by)
     ]);
-
-    if (!rows.length) {
-      return alert('No IMDS Application records found to export.');
-    }
+    if (!rows.length) return alert('No IMDS Application records found to export.');
 
     const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([APP_FULL_EXCEL_HEADERS, ...rows]);
-    XLSX.utils.book_append_sheet(wb, ws, 'Applications');
-
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    XLSX.writeFile(wb, `IMDS_Applications_${y}${m}${d}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([APP_FULL_EXCEL_HEADERS, ...rows]), 'Applications');
+    XLSX.writeFile(wb, `IMDS_Applications_${getKstDateOnly().replace(/-/g, '')}.xlsx`);
   } catch (err) {
     console.error('downloadApplicationExcel Error:', err);
     alert(`Download failed: ${err.message}`);
@@ -1301,23 +872,16 @@ async function downloadApplicationExcel() {
   }
 }
 
-let parsedAppUploadRows = null;
-
 function openAppUploadModal() {
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin())) {
-    return alert('Admin permission required.');
-  }
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return alert('Admin permission required.');
   parsedAppUploadRows = null;
-  const inp = document.getElementById('appExcelFileInput');
-  if (inp) inp.value = '';
-  const titleEl = document.getElementById('appDropZoneTitle');
-  if (titleEl) titleEl.innerHTML = 'Drag &amp; drop <code>IMDS_Applications_*.xlsx</code> here';
-  const subEl = document.getElementById('appDropZoneSub');
-  if (subEl) subEl.textContent = 'or click to browse file (uses the exact 17-column format exported by Download)';
-  const sumBox = document.getElementById('appUploadSummaryBox');
-  if (sumBox) { sumBox.innerHTML = ''; sumBox.style.display = 'none'; }
-  const statBox = document.getElementById('appUploadStatusBox');
-  if (statBox) { statBox.innerHTML = ''; statBox.style.display = 'none'; }
+  const inp = document.getElementById('appExcelFileInput'); if (inp) inp.value = '';
+  document.getElementById('appDropZone')?.classList.remove('is-dragover', 'has-file');
+  document.getElementById('appDropZoneTitle').innerHTML = 'Drag &amp; drop <code>IMDS_Applications_*.xlsx</code> here';
+  document.getElementById('appDropZoneSub').textContent = 'or click to browse file (uses the exact 17-column format exported by Download)';
+  ['appUploadSummaryBox', 'appUploadStatusBox'].forEach(id => {
+    const el = document.getElementById(id); if (el) { el.innerHTML = ''; el.style.display = 'none'; }
+  });
   const subBtn = document.getElementById('btnAppUploadSubmit');
   if (subBtn) { subBtn.style.display = 'none'; subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
   document.getElementById('appUploadModal')?.style.setProperty('display', 'flex');
@@ -1328,30 +892,14 @@ function closeAppUploadModal() {
   document.getElementById('appUploadModal')?.style.setProperty('display', 'none');
 }
 
-function handleAppDragOver(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  document.getElementById('appDropZone')?.classList.add('drag-over');
-}
-
-function handleAppDragLeave(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  document.getElementById('appDropZone')?.classList.remove('drag-over');
-}
-
-function handleAppDrop(e) {
-  e.preventDefault();
-  e.stopPropagation();
-  document.getElementById('appDropZone')?.classList.remove('drag-over');
-  const file = e.dataTransfer?.files?.[0];
-  if (file) parseAppUploadFile(file);
-}
-
-function handleAppExcelFileInput(e) {
-  const file = e.target?.files?.[0];
-  if (file) parseAppUploadFile(file);
-}
+const handleAppDragOver = e => { e.preventDefault(); e.stopPropagation(); document.getElementById('appDropZone')?.classList.add('is-dragover'); };
+const handleAppDragLeave = e => { e.preventDefault(); e.stopPropagation(); document.getElementById('appDropZone')?.classList.remove('is-dragover'); };
+const handleAppDrop = e => {
+  e.preventDefault(); e.stopPropagation();
+  document.getElementById('appDropZone')?.classList.remove('is-dragover');
+  if (e.dataTransfer?.files?.[0]) parseAppUploadFile(e.dataTransfer.files[0]);
+};
+const handleAppExcelFileInput = e => { if (e.target?.files?.[0]) parseAppUploadFile(e.target.files[0]); };
 
 function parseAppUploadFile(file) {
   const sumBox = document.getElementById('appUploadSummaryBox');
@@ -1361,15 +909,12 @@ function parseAppUploadFile(file) {
   if (subBtn) subBtn.style.display = 'none';
   if (statBox) statBox.style.display = 'none';
 
-  const showParseErr = msg => {
-    if (sumBox) {
-      sumBox.style.display = 'block';
-      sumBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">⚠️ ${window.escapeHtml(msg)}</span>`;
-    }
+  const showErr = msg => {
+    if (sumBox) { sumBox.style.display = 'block'; sumBox.innerHTML = `<span class="text-danger font-semibold">⚠️ ${escapeHtml(msg)}</span>`; }
   };
 
-  if (typeof XLSX === 'undefined') return showParseErr('Excel parser library is not loaded.');
-  if (!/\.xlsx$/i.test(file.name)) return showParseErr('Please upload a valid .xlsx file.');
+  if (typeof XLSX === 'undefined') return showErr('Excel parser library is not loaded.');
+  if (!/\.xlsx$/i.test(file.name)) return showErr('Please upload a valid .xlsx file.');
 
   const reader = new FileReader();
   reader.onload = ev => {
@@ -1377,34 +922,23 @@ function parseAppUploadFile(file) {
       const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
       const sheetName = wb.SheetNames.includes('Applications') ? 'Applications' : wb.SheetNames[0];
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
-      if (!aoa.length) return showParseErr('The uploaded sheet is empty.');
+      if (!aoa.length) return showErr('The uploaded sheet is empty.');
 
       let headerRowIdx = -1;
       for (let i = 0; i < Math.min(aoa.length, 10); i++) {
-        const norm = aoa[i].map(c => cleanStr(c));
-        if (norm.includes('appid') && norm.includes('application')) {
-          headerRowIdx = i;
-          break;
-        }
+        const norm = aoa[i].map(cleanAppStr);
+        if (norm.includes('appid') && norm.includes('application')) { headerRowIdx = i; break; }
       }
-      if (headerRowIdx === -1) {
-        return showParseErr('Header row with "App ID" and "Application" columns was not found.');
-      }
+      if (headerRowIdx === -1) return showErr('Header row with "App ID" and "Application" columns was not found.');
 
       const rawHeaderRow = aoa[headerRowIdx];
       const findCol = kwList => {
-        for (const kw of kwList) {
-          const idx = rawHeaderRow.findIndex(h => cleanStr(h) === kw);
-          if (idx !== -1) return idx;
-        }
-        for (const kw of kwList) {
-          const idx = rawHeaderRow.findIndex(h => cleanStr(h).includes(kw));
-          if (idx !== -1) return idx;
-        }
+        for (const kw of kwList) { const idx = rawHeaderRow.findIndex(h => cleanAppStr(h) === kw); if (idx !== -1) return idx; }
+        for (const kw of kwList) { const idx = rawHeaderRow.findIndex(h => cleanAppStr(h).includes(kw)); if (idx !== -1) return idx; }
         return -1;
       };
 
-      const colIdxMap = {
+      const colMap = {
         app_id: findCol(['appid']),
         substance_group: findCol(['substancegroup']),
         application: findCol(['application']),
@@ -1412,8 +946,8 @@ function parseAppUploadFile(file) {
         reg_reference: findCol(['regreference', 'reference']),
         limit_val: findCol(['limit']),
         after_date: findCol(['after']),
-        before_date: rawHeaderRow.findIndex(h => cleanStr(h).includes('before') && !cleanStr(h).includes('kelv')),
-        k_elv_before: rawHeaderRow.findIndex(h => cleanStr(h).includes('kelv') && cleanStr(h).includes('before')),
+        before_date: rawHeaderRow.findIndex(h => cleanAppStr(h).includes('before') && !cleanAppStr(h).includes('kelv')),
+        k_elv_before: rawHeaderRow.findIndex(h => cleanAppStr(h).includes('kelv') && cleanAppStr(h).includes('before')),
         risk_level: findCol(['risklevel', 'risk']),
         elv_annex_conditions: findCol(['elvannexiiconditions', 'elvannex']),
         kelv_decree_art9: findCol(['kelvenforcementdecreeart92', 'decreeart9']),
@@ -1427,100 +961,75 @@ function parseAppUploadFile(file) {
       const records = [];
       for (let r = headerRowIdx + 1; r < aoa.length; r++) {
         const row = aoa[r];
-        if (!row || !row.length) continue;
-        const getCell = idx => (idx >= 0 && row[idx] !== undefined && row[idx] !== null) ? String(row[idx]).trim() : '';
-
-        const appId = getCell(colIdxMap.app_id);
-        const appName = getCell(colIdxMap.application);
+        if (!row?.length) continue;
+        const getCell = idx => (idx >= 0 ? trimVal(row[idx]) : '');
+        const appId = getCell(colMap.app_id), appName = getCell(colMap.application);
         if (!appId && !appName) continue;
 
         records.push({
           sort_order: records.length + 1,
           app_id: appId,
-          substance_group: getCell(colIdxMap.substance_group),
+          substance_group: getCell(colMap.substance_group),
           application: appName,
-          status: getCell(colIdxMap.status),
-          reg_reference: getCell(colIdxMap.reg_reference),
-          limit_val: getCell(colIdxMap.limit_val),
-          after_date: formatAppDateStr(getCell(colIdxMap.after_date)),
-          before_date: formatAppDateStr(getCell(colIdxMap.before_date)),
-          k_elv_before: formatAppDateStr(getCell(colIdxMap.k_elv_before)),
-          risk_level: getCell(colIdxMap.risk_level),
-          elv_annex_conditions: getCell(colIdxMap.elv_annex_conditions),
-          kelv_decree_art9: getCell(colIdxMap.kelv_decree_art9),
-          kelv_ref: getCell(colIdxMap.kelv_ref),
-          typical_uses: getCell(colIdxMap.typical_uses),
-          additional_notes: getCell(colIdxMap.additional_notes),
-          elv_oj_date: formatAppDateStr(getCell(colIdxMap.elv_oj_date)),
-          amended_by: getCell(colIdxMap.amended_by)
+          status: getCell(colMap.status),
+          reg_reference: getCell(colMap.reg_reference),
+          limit_val: getCell(colMap.limit_val),
+          after_date: formatAppDateStr(getCell(colMap.after_date)),
+          before_date: formatAppDateStr(getCell(colMap.before_date)),
+          k_elv_before: formatAppDateStr(getCell(colMap.k_elv_before)),
+          risk_level: getCell(colMap.risk_level),
+          elv_annex_conditions: getCell(colMap.elv_annex_conditions),
+          kelv_decree_art9: getCell(colMap.kelv_decree_art9),
+          kelv_ref: getCell(colMap.kelv_ref),
+          typical_uses: getCell(colMap.typical_uses),
+          additional_notes: getCell(colMap.additional_notes),
+          elv_oj_date: formatAppDateStr(getCell(colMap.elv_oj_date)),
+          amended_by: getCell(colMap.amended_by)
         });
       }
-
-      if (!records.length) {
-        return showParseErr('No valid Application rows found in the uploaded file.');
-      }
+      if (!records.length) return showErr('No valid Application rows found in the uploaded file.');
 
       parsedAppUploadRows = records;
-
-      const titleEl = document.getElementById('appDropZoneTitle');
-      if (titleEl) titleEl.innerHTML = `📄 <strong>${window.escapeHtml(file.name)}</strong>`;
-      const subEl = document.getElementById('appDropZoneSub');
-      if (subEl) subEl.textContent = `Sheet: "${sheetName}" — Ready to refresh`;
+      document.getElementById('appDropZone')?.classList.add('has-file');
+      document.getElementById('appDropZoneTitle').innerHTML = `📄 <strong>${escapeHtml(file.name)}</strong>`;
+      document.getElementById('appDropZoneSub').textContent = `Sheet: "${sheetName}" — Ready to refresh`;
 
       const activeCnt = records.filter(r => r.status.toLowerCase() === 'active').length;
       if (sumBox) {
         sumBox.style.display = 'block';
-        sumBox.innerHTML = `
-          <div style="font-weight:600; margin-bottom:4px;">Preview Summary</div>
-          • <strong>Target Table:</strong> Replace ${applicationDataset.length.toLocaleString()} existing → <strong>${records.length.toLocaleString()}</strong> new records<br>
-          • <strong>Status Breakdown:</strong> Active (${activeCnt.toLocaleString()}) / Others (${(records.length - activeCnt).toLocaleString()})
-        `;
+        sumBox.innerHTML = `<div class="font-semibold mb-1">Preview Summary</div>• <strong>Target Table:</strong> Replace ${applicationDataset.length.toLocaleString()} existing → <strong>${records.length.toLocaleString()}</strong> new records<br>• <strong>Status Breakdown:</strong> Active (${activeCnt.toLocaleString()}) / Others (${(records.length - activeCnt).toLocaleString()})`;
       }
       if (subBtn) subBtn.style.display = 'inline-flex';
     } catch (err) {
       console.error('parseAppUploadFile Error:', err);
-      showParseErr(err?.message || 'Failed to parse Excel file.');
+      showErr(err?.message || 'Failed to parse Excel file.');
     }
   };
   reader.readAsArrayBuffer(file);
 }
 
 async function submitAppParsedUpload() {
-  if (!(typeof window.isWorkspaceAdmin === 'function' && window.isWorkspaceAdmin()) || !parsedAppUploadRows?.length) return;
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) || !parsedAppUploadRows?.length) return;
   const sb = window.supabaseClient;
   if (!sb) return alert('Supabase client is not initialized.');
 
   const subBtn = document.getElementById('btnAppUploadSubmit');
   const statBox = document.getElementById('appUploadStatusBox');
   if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Refreshing...'; }
-  if (statBox) {
-    statBox.style.display = 'block';
-    statBox.innerHTML = 'Synchronizing IMDS Applications with database...';
-  }
+  if (statBox) { statBox.className = 'ew-upload-status is-info'; statBox.textContent = 'Synchronizing IMDS Applications with database...'; statBox.style.display = 'block'; }
 
   try {
-    const { error: delErr } = await sb
-      .from('ws_imds_applications')
-      .delete()
-      .gt('id', 0);
+    const { error: delErr } = await sb.from('ws_imds_applications').delete().gt('id', 0);
     if (delErr) throw delErr;
 
-    const BATCH_SIZE = 200;
-    for (let i = 0; i < parsedAppUploadRows.length; i += BATCH_SIZE) {
-      const chunk = parsedAppUploadRows.slice(i, i + BATCH_SIZE);
-      const { error: insErr } = await sb
-        .from('ws_imds_applications')
-        .insert(chunk);
+    for (let i = 0; i < parsedAppUploadRows.length; i += 200) {
+      const { error: insErr } = await sb.from('ws_imds_applications').insert(parsedAppUploadRows.slice(i, i + 200));
       if (insErr) throw insErr;
     }
 
-    const nowKst = getKstNowStringForAppMeta();
     const { error: metaErr } = await sb
       .from('ws_imds_meta')
-      .upsert({
-        meta_key: 'application',
-        meta_value: { lastUpdated: nowKst }
-      }, { onConflict: 'meta_key' });
+      .upsert({ meta_key: 'application', meta_value: { lastUpdated: formatKstDateTime(new Date()) } }, { onConflict: 'meta_key' });
     if (metaErr) console.warn('ws_imds_meta update warning:', metaErr);
 
     appDetailCache.clear();
@@ -1528,60 +1037,60 @@ async function submitAppParsedUpload() {
     closeAppUploadModal();
   } catch (err) {
     console.error('submitAppParsedUpload Error:', err);
-    if (statBox) {
-      statBox.style.display = 'block';
-      statBox.innerHTML = `<span style="color:#dc2626; font-weight:600;">❌ ${window.escapeHtml(err?.message || 'Upload failed.')}</span>`;
-    }
+    if (statBox) { statBox.className = 'ew-upload-status is-error'; statBox.textContent = `❌ ${err?.message || 'Upload failed.'}`; statBox.style.display = 'block'; }
     if (subBtn) { subBtn.disabled = false; subBtn.textContent = 'Confirm & Refresh DB'; }
   }
 }
 
-window.downloadApplicationExcel = downloadApplicationExcel;
-window.openAppUploadModal = openAppUploadModal;
-window.closeAppUploadModal = closeAppUploadModal;
-window.handleAppDragOver = handleAppDragOver;
-window.handleAppDragLeave = handleAppDragLeave;
-window.handleAppDrop = handleAppDrop;
-window.handleAppExcelFileInput = handleAppExcelFileInput;
-window.submitAppParsedUpload = submitAppParsedUpload;
-
 // =========================================================================
-// 6. IMDS SUB-TAB CONTROLLER & GLOBAL WINDOW EXPORTS
+// 6. IMDS SUB-TAB CONTROLLER & GLOBAL EXPORTS
 // =========================================================================
 function switchImdsSubTab(tab, btnElem) {
   document.querySelectorAll('#viewImds .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('#viewImds .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
   const tabMap = {
-    application:    { btn: 'btnImdsTabApp', pane: 'imdsSubPaneApplication' },
-    guide:          { btn: 'btnImdsTabGuide', pane: 'imdsSubPaneGuide' },
-    classification: { btn: 'btnImdsTabCls', pane: 'imdsSubPaneClassification' },
-    ew:             { btn: 'btnImdsTabEw', pane: 'imdsSubPaneEw' }
+    application: { btn: 'btnImdsTabApp', pane: 'imdsSubPaneApplication' },
+    guide: { btn: 'btnImdsTabGuide', pane: 'imdsSubPaneGuide', init: 'initImdsAppGuideModule' },
+    classification: { btn: 'btnImdsTabCls', pane: 'imdsSubPaneClassification', init: 'initImdsClassificationModule' },
+    ew: { btn: 'btnImdsTabEw', pane: 'imdsSubPaneEw', init: 'initImdsEwModule' }
   };
   const target = tabMap[tab] || tabMap.application;
-
-  if (btnElem) {
-    btnElem.classList.add('active');
-  } else {
-    document.getElementById(target.btn)?.classList.add('active');
-  }
-
+  (btnElem || document.getElementById(target.btn))?.classList.add('active');
   document.getElementById(target.pane)?.classList.add('active');
-
-  if (tab === 'guide' && typeof window.initImdsAppGuideModule === 'function') {
-    window.initImdsAppGuideModule();
-  } else if (tab === 'classification' && typeof window.initImdsClassificationModule === 'function') {
-    window.initImdsClassificationModule();
-  } else if (tab === 'ew' && typeof window.initImdsEwModule === 'function') {
-    window.initImdsEwModule();
-  }
+  if (target.init && typeof window[target.init] === 'function') window[target.init]();
 }
 
-window.switchImdsSubTab = switchImdsSubTab;
-window.initApplicationModule = initApplicationModule;
-window.fetchApplicationData = fetchApplicationData;
-window.clearAppIndexedDB = clearAppIndexedDB;
-window.copyAppIdToClipboard = copyAppIdToClipboard;
-window.toggleAppSingleInsightCode = toggleAppSingleInsightCode;
-window.toggleAppKeywordGroupFilter = toggleAppKeywordGroupFilter;
-window.toggleKelvDiffAll = toggleKelvDiffAll;
+Object.assign(window, {
+  switchImdsSubTab,
+  initApplicationModule,
+  fetchApplicationData,
+  clearAppIndexedDB,
+  toggleAppSummarySection,
+  copyAppIdToClipboard,
+  toggleAppDropdown,
+  applyAppSingleTagFilter,
+  onAppFilterChange,
+  filterAppTableRows,
+  goToAppPage,
+  changeAppPageSize,
+  resetAppFilters,
+  toggleAppSingleInsightCode,
+  toggleAppKeywordGroupFilter,
+  toggleKelvDiffAll,
+  openAppDetailsDrawer,
+  openNewAppDrawer,
+  enterAppDrawerEditMode,
+  cancelAppDrawerEditMode,
+  saveAppDrawerForm,
+  deleteCurrentAppRecord,
+  closeAppDrawer,
+  downloadApplicationExcel,
+  openAppUploadModal,
+  closeAppUploadModal,
+  handleAppDragOver,
+  handleAppDragLeave,
+  handleAppDrop,
+  handleAppExcelFileInput,
+  submitAppParsedUpload
+});

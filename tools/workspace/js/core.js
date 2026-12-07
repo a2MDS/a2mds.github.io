@@ -1,5 +1,5 @@
 /* =========================================================================
-   GLOBAL CONFIGURATION & USER AUTHENTICATION (Supabase Auth + Legacy GAS Bridge)
+   GLOBAL CONFIGURATION, COMMON UI ENGINE & USER AUTHENTICATION
    ========================================================================= */
 window.SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
 window.SUPABASE_ANON_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
@@ -17,8 +17,41 @@ const supabaseClient = (window.supabase && typeof window.supabase.createClient =
 window.supabaseClient = supabaseClient;
 
 // =========================================================================
-// GLOBAL CORE UTILITIES (전역 공통 유틸리티 일원화)
+// 1. GLOBAL CORE UTILITIES (전역 공통 유틸리티 일원화)
 // =========================================================================
+function escapeHtml(str) {
+  return str == null
+    ? ''
+    : String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function escapeHtmlAttr(str) {
+  return escapeHtml(str);
+}
+
+function trimVal(val) {
+  return val === undefined || val === null ? '' : String(val).trim();
+}
+
+function cleanVal(val) {
+  const s = trimVal(val);
+  return (!s || s === '-') ? '' : s;
+}
+
+function renderClickableContent(val) {
+  const s = cleanVal(val);
+  if (!s) return '';
+  return escapeHtml(s).replace(
+    /(https?:\/\/[^\s<]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-info font-normal" style="text-decoration:underline;">$1</a>'
+  );
+}
+
 function formatKstTimestampDetailed(rawTs) {
   let dateObj = !rawTs ? new Date() : (rawTs instanceof Date ? rawTs : new Date(String(rawTs).trim()));
   if (isNaN(dateObj.getTime())) dateObj = new Date();
@@ -32,29 +65,38 @@ function formatKstTimestampDetailed(rawTs) {
   return `${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}:${p('second')} KST`;
 }
 
+function formatKstDateTime(rawTs) {
+  return formatKstTimestampDetailed(rawTs).replace(/\s+KST$/i, '');
+}
+
 function getKstTimestamp() {
   return formatKstTimestampDetailed(new Date());
 }
 
 function getKstDateOnly() {
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(now);
-  const p = t => parts.find(x => x.type === t)?.value || '00';
-  return `${p('year')}-${p('month')}-${p('day')}`;
+  return formatKstTimestampDetailed(new Date()).slice(0, 10);
+}
+
+function toggleSection(bodyId, iconId, openDisplay = 'block') {
+  const body = document.getElementById(bodyId);
+  const icon = iconId ? document.getElementById(iconId) : null;
+  if (!body) return;
+  const isHidden = body.style.display === 'none';
+  body.style.display = isHidden ? openDisplay : 'none';
+  if (icon) icon.textContent = isHidden ? '▲' : '▼';
 }
 
 async function copyTextToClipboard(text, el, ev) {
   if (ev) ev.stopPropagation();
-  const clean = String(text || '').trim();
+  const clean = trimVal(text);
   if (!clean || clean === '-' || clean === 'Unknown / Not in Master DB' || clean === 'Unknown') return;
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(clean);
     } else {
-      const temp = document.createElement('input');
+      const temp = document.createElement('textarea');
       temp.value = clean;
+      temp.style.cssText = 'position:fixed;opacity:0;';
       document.body.appendChild(temp);
       temp.select();
       document.execCommand('copy');
@@ -87,14 +129,14 @@ async function copyFormattedTableToClipboard(headers, rowsData, btn = null, orig
       if (/facility|country|vendor|name|remarks|notes|source|driver/i.test(header)) align = 'left';
       if (header === 'CID' || header === 'CAS') styleStr += " font-family:'Consolas',monospace; color:#0284c7; font-weight:600;";
       else if (header.includes('Status')) {
-        let statusColor = (cellVal === 'Conformant') ? '#16a34a' : '#334155';
+        const statusColor = (cellVal === 'Conformant') ? '#16a34a' : '#334155';
         styleStr += ` color:${statusColor}; font-weight:500;`;
-      } else if (header === 'SoCs') {
+      } else if (header === 'SoCs' || header === 'Smelter of Concern') {
         styleStr += (cellVal && String(cellVal).startsWith('Y')) ? ' color:#dc2626; font-weight:600;' : ' color:#94a3b8;';
       }
       tableHtml += `<td style="${styleStr} text-align:${align};">${cellVal}</td>`;
     });
-    tableHtml += `</tr>`;
+    tableHtml += '</tr>';
   });
   tableHtml += '</tbody></table>';
 
@@ -127,14 +169,174 @@ async function copyFormattedTableToClipboard(headers, rowsData, btn = null, orig
   }
 }
 
-window.formatKstTimestampDetailed = formatKstTimestampDetailed;
-window.getKstTimestamp = getKstTimestamp;
-window.getKstDateOnly = getKstDateOnly;
-window.copyTextToClipboard = copyTextToClipboard;
-window.copyFormattedTableToClipboard = copyFormattedTableToClipboard;
+// =========================================================================
+// 2. COMMON INDEXEDDB, MULTISELECT DROPDOWN & PAGINATION ENGINES
+// =========================================================================
+function createIdbStore(dbName, version = 1, storeName = 'data') {
+  const open = () => new Promise(res => {
+    try {
+      const req = indexedDB.open(dbName, version);
+      req.onupgradeneeded = e => {
+        const db = e.target.result;
+        if (db.objectStoreNames.contains(storeName)) db.deleteObjectStore(storeName);
+        db.createObjectStore(storeName, { keyPath: 'id' });
+      };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+
+  return {
+    open,
+    async save(payload, key = 'all_data') {
+      try {
+        const db = await open();
+        if (!db) return;
+        const tx = db.transaction(storeName, 'readwrite');
+        const st = tx.objectStore(storeName);
+        st.clear();
+        st.put({ id: key, ...payload });
+      } catch (e) {}
+    },
+    async load(key = 'all_data') {
+      try {
+        const db = await open();
+        if (!db) return null;
+        return new Promise(res => {
+          const req = db.transaction(storeName, 'readonly').objectStore(storeName).get(key);
+          req.onsuccess = () => res(req.result || null);
+          req.onerror = () => res(null);
+        });
+      } catch (e) { return null; }
+    },
+    async clear() {
+      try {
+        const db = await open();
+        if (db) db.transaction(storeName, 'readwrite').objectStore(storeName).clear();
+      } catch (e) {}
+    }
+  };
+}
+
+const WsDropdown = {
+  toggle(ddId, btnId, populateFn) {
+    const dd = document.getElementById(ddId);
+    const btn = document.getElementById(btnId);
+    if (!dd || !btn) return;
+
+    const isShowing = dd.classList.contains('show');
+    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+
+    if (!isShowing) {
+      if (typeof populateFn === 'function') populateFn(dd, btn);
+      const r = btn.getBoundingClientRect();
+      const top = (r.bottom + 4 + 250 > window.innerHeight && r.top > 250) ? r.top - 254 : r.bottom + 4;
+      const left = Math.max(10, Math.min(r.left, window.innerWidth - 250));
+      dd.style.top = `${top}px`;
+      dd.style.left = `${left}px`;
+      dd.classList.add('show');
+    }
+  },
+
+  syncLabel(textId, selectedSet, chkAllId = '') {
+    const cnt = selectedSet ? selectedSet.size : 0;
+    const txt = document.getElementById(textId);
+    if (txt) txt.textContent = cnt ? `${cnt} selected` : 'All';
+    if (chkAllId) {
+      const chkAll = document.getElementById(chkAllId);
+      if (chkAll) chkAll.checked = !cnt;
+    }
+  },
+
+  render(dd, { values = [], selectedSet = new Set(), chkAllId = '', onSelectAll, onToggle, formatLabel, isCheckedFn } = {}) {
+    if (!dd) return;
+    dd.innerHTML = '';
+
+    const allLabel = document.createElement('label');
+    allLabel.className = 'multiselect-item';
+    const allChk = document.createElement('input');
+    allChk.type = 'checkbox';
+    if (chkAllId) allChk.id = chkAllId;
+    allChk.checked = !selectedSet.size;
+    allChk.addEventListener('change', () => {
+      if (typeof onSelectAll === 'function') onSelectAll(allChk);
+    });
+    const allSpan = document.createElement('span');
+    allSpan.textContent = '(Select All)';
+    allLabel.append(allChk, allSpan);
+    dd.appendChild(allLabel);
+
+    const hr = document.createElement('hr');
+    hr.className = 'multiselect-divider';
+    dd.appendChild(hr);
+
+    values.forEach(val => {
+      const itemLabel = document.createElement('label');
+      itemLabel.className = 'multiselect-item';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.value = val;
+      chk.checked = typeof isCheckedFn === 'function' ? isCheckedFn(val) : selectedSet.has(val);
+      chk.addEventListener('change', () => {
+        if (typeof onToggle === 'function') onToggle(val, chk.checked, chk);
+      });
+      const span = document.createElement('span');
+      if (val === '(blank)') {
+        span.innerHTML = '<span class="dropdown-blank">(blank)</span>';
+      } else if (typeof formatLabel === 'function') {
+        span.innerHTML = formatLabel(val);
+      } else {
+        span.textContent = val;
+      }
+      itemLabel.append(chk, span);
+      dd.appendChild(itemLabel);
+    });
+  }
+};
+
+function buildPaginationBarHtml({
+  pageSizeId = '',
+  prevId = '',
+  nextId = '',
+  infoId = '',
+  onPageSizeChange = '',
+  onPrev = '',
+  onNext = '',
+  pageSize = 50,
+  pageSizeOptions = [25, 50, 100],
+  page = 1,
+  totalPages = 1
+}) {
+  const optsHtml = pageSizeOptions
+    .map(n => `<option value="${n}" ${Number(pageSize) === n ? 'selected' : ''}>${n}</option>`)
+    .join('');
+
+  return `
+    <div class="flex-start pagination-size-wrap">
+      <span>Show</span>
+      <select ${pageSizeId ? `id="${pageSizeId}"` : ''} class="page-select" onchange="${onPageSizeChange}">
+        ${optsHtml}
+      </select>
+      <span>per page</span>
+    </div>
+    <div class="pagination-controls">
+      <button type="button" class="pagination-btn" ${prevId ? `id="${prevId}"` : ''} ${page <= 1 ? 'disabled' : ''} onclick="${onPrev}">◀ Prev</button>
+      <span ${infoId ? `id="${infoId}"` : ''} class="pagination-info">Page ${page} of ${totalPages}</span>
+      <button type="button" class="pagination-btn" ${nextId ? `id="${nextId}"` : ''} ${page >= totalPages ? 'disabled' : ''} onclick="${onNext}">Next ▶</button>
+    </div>`;
+}
+
+function syncPaginationUI({ infoId, prevId, nextId, page, totalPages }) {
+  const infoEl = document.getElementById(infoId);
+  const prevEl = document.getElementById(prevId);
+  const nextEl = document.getElementById(nextId);
+  if (infoEl) infoEl.textContent = `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}`;
+  if (prevEl) prevEl.disabled = page <= 1;
+  if (nextEl) nextEl.disabled = page >= totalPages;
+}
 
 // =========================================================================
-// AUTHENTICATION STORE & SUPABASE PROFILE RESOLVER
+// 3. AUTHENTICATION STORE & SUPABASE PROFILE RESOLVER
 // =========================================================================
 const AuthStore = {
   get: k => { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } },
@@ -163,49 +365,32 @@ const setStoredDataSources = list => AuthStore.set(DATA_SOURCES_KEY, JSON.string
 const clearStoredAuthKey = () => AuthStore.clear();
 
 function buildWorkspaceProfileFromSupabaseUser(sbUser) {
-  if (!sbUser) {
-    return { valid: false, message: 'Invalid user session.' };
-  }
+  if (!sbUser) return { valid: false, message: 'Invalid user session.' };
 
   const appMeta = sbUser.app_metadata || {};
   const userMeta = sbUser.user_metadata || {};
-  const wsRole = String(appMeta.ws_role || '').toLowerCase().trim();
+  const wsRole = trimVal(appMeta.ws_role).toLowerCase();
 
   if (wsRole !== 'admin' && wsRole !== 'user') {
-    return {
-      valid: false,
-      message: 'Access denied: No Workspace permissions assigned to this account.'
-    };
+    return { valid: false, message: 'Access denied: No Workspace permissions assigned to this account.' };
   }
 
-  const wsStatus = String(appMeta.ws_status || 'Active').trim();
+  const wsStatus = trimVal(appMeta.ws_status || 'Active');
   if (wsStatus.toLowerCase() === 'locked') {
-    return {
-      valid: false,
-      message: 'Account locked due to multiple failed login attempts. Please contact administrator.'
-    };
+    return { valid: false, message: 'Account locked due to multiple failed login attempts. Please contact administrator.' };
   }
   if (wsStatus.toLowerCase() !== 'active') {
-    return {
-      valid: false,
-      message: 'Your account is inactive. Please contact administrator.'
-    };
+    return { valid: false, message: 'Your account is inactive. Please contact administrator.' };
   }
 
-  const expiresAt = String(appMeta.ws_expires_at || '').trim();
-  if (expiresAt) {
-    const todayKst = getKstDateOnly();
-    if (expiresAt < todayKst) {
-      return {
-        valid: false,
-        message: `Your subscription period expired on ${expiresAt}. Please renew your access.`
-      };
-    }
+  const expiresAt = trimVal(appMeta.ws_expires_at);
+  if (expiresAt && expiresAt < getKstDateOnly()) {
+    return { valid: false, message: `Your subscription period expired on ${expiresAt}. Please renew your access.` };
   }
 
-  const firstName = String(userMeta.first_name || '').trim();
-  const lastName = String(userMeta.last_name || '').trim();
-  const fullName = [firstName, lastName].filter(Boolean).join(' ') || (sbUser.email || '').split('@')[0] || 'User';
+  const fullName = [trimVal(userMeta.first_name), trimVal(userMeta.last_name)].filter(Boolean).join(' ')
+    || (sbUser.email || '').split('@')[0]
+    || 'User';
 
   return {
     valid: true,
@@ -214,8 +399,8 @@ function buildWorkspaceProfileFromSupabaseUser(sbUser) {
       supabaseUid: sbUser.id,
       email: sbUser.email || '',
       name: fullName,
-      company: String(appMeta.company_name || 'a2MDS Consulting').trim(),
-      companyId: String(appMeta.company_id || '').trim(),
+      company: trimVal(appMeta.company_name || 'a2MDS Consulting'),
+      companyId: trimVal(appMeta.company_id),
       role: wsRole === 'admin' ? 'Admin' : 'User',
       allowedTabs: Array.isArray(appMeta.allowed_tabs) ? appMeta.allowed_tabs : []
     }
@@ -227,18 +412,19 @@ function getNormalizedAllowedTabs(user) {
   const raw = user.allowedTabs || user.allowed_tabs || user['Allowed Tabs'] || '';
   if (!raw) return [];
   return (Array.isArray(raw) ? raw : String(raw).split(','))
-    .map(t => String(t).trim().toLowerCase()).filter(Boolean);
+    .map(t => String(t).trim().toLowerCase())
+    .filter(Boolean);
 }
 
 const ADMIN_ONLY_TABS = ['assets', 'cockpit'];
 
 function isWorkspaceAdmin(userObj = null) {
   const user = userObj || getStoredUserProfile();
-  return Boolean(user?.role && String(user.role).toLowerCase().trim() === 'admin');
+  return Boolean(user?.role && trimVal(user.role).toLowerCase() === 'admin');
 }
 
 function canAccessTab(tabKey, userObj = null) {
-  const key = String(tabKey || '').toLowerCase().trim();
+  const key = trimVal(tabKey).toLowerCase();
   if (!key) return false;
 
   const user = userObj || getStoredUserProfile();
@@ -252,7 +438,7 @@ function canAccessTab(tabKey, userObj = null) {
 }
 
 // =========================================================================
-// LEGACY GAS BRIDGE (미이관 탭용 백그라운드 토큰 동기화 & 오버레이 보호)
+// 4. LEGACY GAS BRIDGE & AUTH ACTIONS
 // =========================================================================
 window.__wsAuthenticated = false;
 let authOverlayGuardObserver = null;
@@ -293,9 +479,7 @@ async function bridgeLegacyGasAuth(email, password, retryCount = 1) {
     } catch (e) {
       console.warn(`Legacy GAS bridge attempt ${attempt + 1} warning:`, e);
     }
-    if (attempt < retryCount) {
-      await new Promise(r => setTimeout(r, 800));
-    }
+    if (attempt < retryCount) await new Promise(r => setTimeout(r, 800));
   }
   return false;
 }
@@ -336,15 +520,10 @@ async function executeLogout() {
   }
 
   if (supabaseClient) {
-    try {
-      await supabaseClient.auth.signOut();
-    } catch (e) {
-      console.warn('Supabase signOut warning:', e);
-    }
+    try { await supabaseClient.auth.signOut(); } catch (e) { console.warn('Supabase signOut warning:', e); }
   }
 
   clearStoredAuthKey();
-
   const dbs = ['clearSubstIndexedDB', 'clearAppIndexedDB', 'clearSmelterIndexedDB'];
   await Promise.allSettled(dbs.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
   window.location.reload();
@@ -361,7 +540,6 @@ async function executeAuth() {
     if (errBox) { errBox.textContent = 'Please enter both Email and Password.'; errBox.style.display = 'block'; }
     return;
   }
-
   if (!supabaseClient) {
     if (errBox) { errBox.textContent = 'Authentication client failed to initialize. Please refresh.'; errBox.style.display = 'block'; }
     return;
@@ -389,7 +567,6 @@ async function executeAuth() {
       } catch (rpcErr) {
         console.warn('Login failure tracker warning:', rpcErr);
       }
-
       if (errBox) { errBox.textContent = errMsg; errBox.style.display = 'block'; }
       if (pwInput) pwInput.value = '';
       return;
@@ -408,7 +585,6 @@ async function executeAuth() {
     enableAuthOverlayGuard();
     recordSupabaseLastLogin(data.user.id);
 
-    // 1. 미이관 탭(Assets/Cockpit)용 GAS 토큰은 관리자(Admin)에게만 선 확보
     if (isWorkspaceAdmin(profile)) {
       await bridgeLegacyGasAuth(email, password, 1);
     }
@@ -425,7 +601,7 @@ async function executeAuth() {
 }
 
 // =========================================================================
-// USER PASSWORD CHANGE HANDLERS (Supabase Auth)
+// 5. USER PASSWORD CHANGE HANDLERS
 // =========================================================================
 function openPasswordModal() {
   const modal = document.getElementById('passwordModal');
@@ -461,40 +637,15 @@ async function executePasswordChange() {
   const currentPassword = curPwInput ? curPwInput.value.trim() : '';
   const newPassword = newPwInput ? newPwInput.value.trim() : '';
   const confirmPassword = confPwInput ? confPwInput.value.trim() : '';
+  const showError = msg => { if (errBox) { errBox.textContent = msg; errBox.style.display = 'block'; } };
 
-  const showError = msg => {
-    if (errBox) { errBox.textContent = msg; errBox.style.display = 'block'; }
-  };
+  if (!user?.email || !supabaseClient) return showError('Session invalid. Please refresh the page.');
+  if (!currentPassword || !newPassword || !confirmPassword) return showError('Please fill in all password fields.');
+  if (newPassword.length < 6) return showError('New password must be at least 6 characters long.');
+  if (newPassword !== confirmPassword) return showError('New password and confirmation do not match.');
+  if (currentPassword === newPassword) return showError('New password must be different from current password.');
 
-  if (!user?.email || !supabaseClient) {
-    showError('Session invalid. Please refresh the page.');
-    return;
-  }
-
-  if (!currentPassword || !newPassword || !confirmPassword) {
-    showError('Please fill in all password fields.');
-    return;
-  }
-
-  if (newPassword.length < 6) {
-    showError('New password must be at least 6 characters long.');
-    return;
-  }
-
-  if (newPassword !== confirmPassword) {
-    showError('New password and confirmation do not match.');
-    return;
-  }
-
-  if (currentPassword === newPassword) {
-    showError('New password must be different from current password.');
-    return;
-  }
-
-  if (submitBtn) {
-    submitBtn.textContent = 'Updating...';
-    submitBtn.disabled = true;
-  }
+  if (submitBtn) { submitBtn.textContent = 'Updating...'; submitBtn.disabled = true; }
   if (errBox) errBox.style.display = 'none';
 
   try {
@@ -502,34 +653,21 @@ async function executePasswordChange() {
       email: user.email,
       password: currentPassword
     });
-
     if (verifyErr) {
       showError('Current password is incorrect.');
       if (curPwInput) curPwInput.value = '';
       return;
     }
 
-    const { error: updErr } = await supabaseClient.auth.updateUser({
-      password: newPassword
-    });
-
-    if (updErr) {
-      showError(updErr.message || 'Failed to update password.');
-      return;
-    }
+    const { error: updErr } = await supabaseClient.auth.updateUser({ password: newPassword });
+    if (updErr) return showError(updErr.message || 'Failed to update password.');
 
     const sessionId = getStoredSessionId();
     if (sessionId) {
       fetch(URL_CENTRAL_AUTH, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'change_password',
-          userId: user.email,
-          currentPassword,
-          newPassword,
-          sessionId
-        })
+        body: JSON.stringify({ action: 'change_password', userId: user.email, currentPassword, newPassword, sessionId })
       }).catch(() => {});
     }
 
@@ -539,15 +677,12 @@ async function executePasswordChange() {
   } catch (e) {
     showError('Connection error while updating password. Please try again.');
   } finally {
-    if (submitBtn) {
-      submitBtn.textContent = 'Update Password';
-      submitBtn.disabled = false;
-    }
+    if (submitBtn) { submitBtn.textContent = 'Update Password'; submitBtn.disabled = false; }
   }
 }
 
 // =========================================================================
-// PERMISSION & VIEW CONTROLLER
+// 6. PERMISSION & VIEW CONTROLLER
 // =========================================================================
 function applyUserTabPermissions(user) {
   let firstVisibleTab = '';
@@ -555,16 +690,14 @@ function applyUserTabPermissions(user) {
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => {
     const tabKey = (btn.getAttribute('data-tab') || '').toLowerCase();
     const canView = canAccessTab(tabKey, user);
-
     btn.style.display = canView ? 'inline-flex' : 'none';
     if (canView && !firstVisibleTab) firstVisibleTab = tabKey;
   });
 
   const userBadge = document.getElementById('gnbUserInfoBadge');
   if (userBadge) {
-    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const displayName = esc(user?.name || user?.userId || 'User');
-    const companyName = esc(user?.company || 'a2MDS');
+    const displayName = escapeHtml(user?.name || user?.userId || 'User');
+    const companyName = escapeHtml(user?.company || 'a2MDS');
     const isAdmin = isWorkspaceAdmin(user);
     const rolePill = user?.role
       ? `<span class="gnb-role-pill ${isAdmin ? 'admin' : 'user'}">${isAdmin ? 'Admin' : 'User'}</span>`
@@ -596,32 +729,30 @@ function renderGnbDbDropdown(activeTabKey = '') {
   }
 
   wrap.style.display = 'inline-block';
-  const curTab = String(activeTabKey || '').toLowerCase().trim();
-  const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const curTab = trimVal(activeTabKey).toLowerCase();
 
   const folderItems = sources.filter(s => s.type === 'folder');
   const currentItems = sources.filter(s => s.type !== 'folder' && s.tab === curTab);
   const otherItems = sources.filter(s => s.type !== 'folder' && s.tab !== curTab);
 
   let html = '';
-
   folderItems.forEach(item => {
-    html += `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-folder"><span>📁 ${esc(item.label)}</span><span>↗</span></a>`;
+    html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-folder"><span>📁 ${escapeHtml(item.label)}</span><span>↗</span></a>`;
   });
 
   if (currentItems.length) {
-    html += `<div class="gnb-db-divider"></div><div class="gnb-db-section-label">★ Current Tab</div>`;
+    html += '<div class="gnb-db-divider"></div><div class="gnb-db-section-label">★ Current Tab</div>';
     currentItems.forEach(item => {
       const icon = item.type === 'file' ? '📄' : '📊';
-      html += `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-current"><span>${icon} ${esc(item.label)}</span><span>↗</span></a>`;
+      html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-current"><span>${icon} ${escapeHtml(item.label)}</span><span>↗</span></a>`;
     });
   }
 
   if (otherItems.length) {
-    html += `<div class="gnb-db-divider"></div>`;
+    html += '<div class="gnb-db-divider"></div>';
     otherItems.forEach(item => {
       const icon = item.type === 'file' ? '📄' : '📊';
-      html += `<a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item"><span>${icon} ${esc(item.label)}</span><span>↗</span></a>`;
+      html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item"><span>${icon} ${escapeHtml(item.label)}</span><span>↗</span></a>`;
     });
   }
 
@@ -652,7 +783,7 @@ function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
     { key: 'assets', fn: 'initAssetsModule', noToken: true, checkLoaded: () => Boolean(window.assetsDataset?.length) },
     { key: 'chemhub', fn: 'syncSubstanceData', noToken: true, checkLoaded: () => Boolean(window.substanceDataset?.length) },
     { key: 'imds', fn: 'fetchApplicationData', noToken: true, checkLoaded: () => Boolean(window.applicationDataset?.length) },
-    { key: 'smelter', fn: 'fetchSmelterData', noToken: true, checkLoaded: () => Boolean(window.consolidatedDataStore?.length) },
+    { key: 'smelter', fn: 'fetchSmelterData', noToken: true, checkLoaded: () => Boolean(window.consolidatedDataStore?.length) }
   ];
 
   syncMap.forEach(m => {
@@ -670,56 +801,36 @@ function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
 }
 
 function switchView(tabKey) {
-  const normalizedKey = (tabKey || '').toLowerCase().trim();
+  const normalizedKey = trimVal(tabKey).toLowerCase();
   if (!canAccessTab(normalizedKey)) return;
 
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => btn.classList.remove('active'));
   document.querySelectorAll('.tab-view-panel').forEach(p => p.classList.remove('active'));
 
   const capKey = normalizedKey.charAt(0).toUpperCase() + normalizedKey.slice(1);
-  const targetBtn = document.getElementById(`btnTab${capKey}`);
-  const targetView = document.getElementById(`view${capKey}`);
-
-  if (targetBtn) targetBtn.classList.add('active');
-  if (targetView) targetView.classList.add('active');
+  document.getElementById(`btnTab${capKey}`)?.classList.add('active');
+  document.getElementById(`view${capKey}`)?.classList.add('active');
   renderGnbDbDropdown(normalizedKey);
-
-  const token = getStoredAuthKey();
 
   try {
     if (normalizedKey === 'assets') {
       if (typeof initAssetsModule === 'function') initAssetsModule();
     } else if (normalizedKey === 'chemhub') {
       if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI();
-
-      const activeSubstPane = document.querySelector('#viewChemhub .smelter-sub-pane.active');
-      if (!activeSubstPane) {
-        const firstSubstTabBtn = document.getElementById('btnSubstTabMaster');
-        if (typeof switchSubstSubTab === 'function') {
-          switchSubstSubTab('master', firstSubstTabBtn);
-        } else if (firstSubstTabBtn) {
-          firstSubstTabBtn.click();
-        }
+      if (!document.querySelector('#viewChemhub .smelter-sub-pane.active')) {
+        const firstBtn = document.getElementById('btnSubstTabMaster');
+        if (typeof switchSubstSubTab === 'function') switchSubstSubTab('master', firstBtn);
+        else firstBtn?.click();
       }
-
-      if (typeof syncSubstanceData === 'function') {
-        syncSubstanceData('', !window.substanceDataset?.length);
-      }
+      if (typeof syncSubstanceData === 'function') syncSubstanceData('', !window.substanceDataset?.length);
     } else if (normalizedKey === 'imds') {
-      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') {
-        fetchApplicationData();
-      }
+      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') fetchApplicationData();
     } else if (normalizedKey === 'smelter') {
-      const activeSmelterPane = document.querySelector('#viewSmelter .smelter-sub-pane.active');
-      if (!activeSmelterPane) {
-        const firstSmelterTabBtn = document.getElementById('btnSmelterTabMaster');
-        if (typeof switchSmelterSubTab === 'function') {
-          switchSmelterSubTab('master', firstSmelterTabBtn);
-        } else if (firstSmelterTabBtn) {
-          firstSmelterTabBtn.click();
-        }
+      if (!document.querySelector('#viewSmelter .smelter-sub-pane.active')) {
+        const firstBtn = document.getElementById('btnSmelterTabMaster');
+        if (typeof switchSmelterSubTab === 'function') switchSmelterSubTab('master', firstBtn);
+        else firstBtn?.click();
       }
-
       if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
       if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
       if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
@@ -745,39 +856,35 @@ function switchView(tabKey) {
 }
 
 // =========================================================================
-// GLOBAL INITIALIZATION & EVENT LISTENERS
+// 7. GLOBAL INITIALIZATION & EVENT LISTENERS
 // =========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   const tip = document.getElementById('globalLogTooltip');
 
   document.addEventListener('mouseover', e => {
     const t = e.target.closest('[data-tooltip]');
-    if (t && tip) {
-      tip.textContent = t.getAttribute('data-tooltip');
-      tip.style.display = 'block';
-      tip.style.opacity = '1';
+    if (!t || !tip) return;
+    tip.textContent = t.getAttribute('data-tooltip');
+    tip.style.display = 'block';
+    tip.style.opacity = '1';
 
-      const r = t.getBoundingClientRect();
-      const tr = tip.getBoundingClientRect();
+    const r = t.getBoundingClientRect();
+    const tr = tip.getBoundingClientRect();
+    let top = r.top - tr.height - 8;
+    let isBottom = false;
 
-      let top = r.top - tr.height - 8;
-      let isBottom = false;
-
-      if (top < 10) {
-        top = r.bottom + 8;
-        isBottom = true;
-      }
-
-      let left = r.left + (r.width / 2) - (tr.width / 2);
-      if (left < 10) left = 10;
-      if (left + tr.width > window.innerWidth - 10) left = window.innerWidth - tr.width - 10;
-
-      tip.classList.toggle('pos-bottom', isBottom);
-      tip.classList.toggle('pos-top', !isBottom);
-
-      tip.style.top = `${top}px`;
-      tip.style.left = `${left}px`;
+    if (top < 10) {
+      top = r.bottom + 8;
+      isBottom = true;
     }
+
+    let left = r.left + (r.width / 2) - (tr.width / 2);
+    left = Math.max(10, Math.min(left, window.innerWidth - tr.width - 10));
+
+    tip.classList.toggle('pos-bottom', isBottom);
+    tip.classList.toggle('pos-top', !isBottom);
+    tip.style.top = `${top}px`;
+    tip.style.left = `${left}px`;
   });
 
   document.addEventListener('mouseout', e => {
@@ -836,13 +943,35 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 });
 
-// Window 함수 바인딩
-window.isWorkspaceAdmin = isWorkspaceAdmin;
-window.canAccessTab = canAccessTab;
-window.openPasswordModal = openPasswordModal;
-window.closePasswordModal = closePasswordModal;
-window.executePasswordChange = executePasswordChange;
-window.applyUserTabPermissions = applyUserTabPermissions;
-window.synchronizeAuthorizedData = synchronizeAuthorizedData;
-window.switchView = switchView;
-window.toggleGnbDbDropdown = toggleGnbDbDropdown;
+// =========================================================================
+// 8. GLOBAL WINDOW EXPORTS
+// =========================================================================
+Object.assign(window, {
+  escapeHtml,
+  escapeHtmlAttr,
+  trimVal,
+  cleanVal,
+  renderClickableContent,
+  formatKstTimestampDetailed,
+  formatKstDateTime,
+  getKstTimestamp,
+  getKstDateOnly,
+  toggleSection,
+  copyTextToClipboard,
+  copyFormattedTableToClipboard,
+  createIdbStore,
+  WsDropdown,
+  buildPaginationBarHtml,
+  syncPaginationUI,
+  isWorkspaceAdmin,
+  canAccessTab,
+  executeAuth,
+  executeLogout,
+  openPasswordModal,
+  closePasswordModal,
+  executePasswordChange,
+  applyUserTabPermissions,
+  synchronizeAuthorizedData,
+  switchView,
+  toggleGnbDbDropdown
+});
