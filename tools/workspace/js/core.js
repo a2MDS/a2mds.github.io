@@ -229,12 +229,23 @@ const WsDropdown = {
 
     if (!isShowing) {
       if (typeof populateFn === 'function') populateFn(dd, btn);
+      dd.style.visibility = 'hidden';
+      dd.classList.add('show');
+
       const r = btn.getBoundingClientRect();
-      const top = (r.bottom + 4 + 250 > window.innerHeight && r.top > 250) ? r.top - 254 : r.bottom + 4;
-      const left = Math.max(10, Math.min(r.left, window.innerWidth - 250));
+      const ddHeight = dd.offsetHeight || 250;
+      const ddWidth = dd.offsetWidth || 220;
+      const spaceBelow = window.innerHeight - r.bottom - 8;
+      const spaceAbove = r.top - 8;
+
+      const top = (spaceBelow < ddHeight && spaceAbove > spaceBelow)
+        ? Math.max(8, r.top - ddHeight - 4)
+        : r.bottom + 4;
+      const left = Math.max(10, Math.min(r.left, window.innerWidth - ddWidth - 10));
+
       dd.style.top = `${top}px`;
       dd.style.left = `${left}px`;
-      dd.classList.add('show');
+      dd.style.visibility = '';
     }
   },
 
@@ -903,6 +914,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('gnbDbDropdownMenu')?.classList.remove('show');
     }
   });
+
+  window.addEventListener('scroll', e => {
+    if (e.target && e.target.closest && e.target.closest('.multiselect-dropdown')) return;
+    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  }, true);
 
   const lockEl = document.getElementById('authLockOverlay');
 
