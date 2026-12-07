@@ -1480,25 +1480,58 @@ async function fetchIndustryUpdatesFromSupabase() {
   if (!sb) return [];
 
   const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
-  let query = sb
-    .from('ws_industry_updates')
-    .select('id, monitored_at, region, source_endpoint, source_url, published_date, title, link_url, jurisdiction, status, domain, category, regulation, summary, more_details_url, remarks')
-    .order('monitored_at', { ascending: false })
-    .order('id', { ascending: false });
+  const selectCols = 'id, monitored_at, region, source_endpoint, source_url, published_date, title, link_url, jurisdiction, status, domain, category, regulation, summary, more_details_url, remarks';
+
+  let mergedRows = [];
 
   if (!isAdmin) {
-    query = query.in('status', ['In Progress', 'in-progress', 'In-Progress', 'Completed', 'completed']);
+    const { data, error } = await sb
+      .from('ws_industry_updates')
+      .select(selectCols)
+      .in('status', ['In Progress', 'in-progress', 'In-Progress', 'Completed', 'completed'])
+      .order('monitored_at', { ascending: false })
+      .order('id', { ascending: false });
+
+    if (error) {
+      console.error('fetchIndustryUpdatesFromSupabase error:', error);
+      return [];
+    }
+    mergedRows = Array.isArray(data) ? data : [];
   } else {
-    query = query.limit(1000);
+    const buildAdminRangeQuery = (from, to) => sb
+      .from('ws_industry_updates')
+      .select(selectCols)
+      .order('monitored_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to);
+
+    const [res1, res2] = await Promise.all([
+      buildAdminRangeQuery(0, 999),
+      buildAdminRangeQuery(1000, 1999)
+    ]);
+
+    if (res1.error) {
+      console.error('fetchIndustryUpdatesFromSupabase (0-999) error:', res1.error);
+      return [];
+    }
+    if (res2.error) {
+      console.warn('fetchIndustryUpdatesFromSupabase (1000-1999) warning:', res2.error);
+    }
+
+    const combined = [
+      ...(Array.isArray(res1.data) ? res1.data : []),
+      ...(Array.isArray(res2.data) ? res2.data : [])
+    ];
+    const dedupMap = new Map();
+    combined.forEach(row => {
+      if (row && row.id != null && !dedupMap.has(row.id)) {
+        dedupMap.set(row.id, row);
+      }
+    });
+    mergedRows = Array.from(dedupMap.values());
   }
 
-  const { data, error } = await query;
-  if (error) {
-    console.error('fetchIndustryUpdatesFromSupabase error:', error);
-    return [];
-  }
-
-  substIndustryUpdatesRawData = Array.isArray(data) ? data : [];
+  substIndustryUpdatesRawData = mergedRows;
   if (document.getElementById('substSubPaneRegNews')?.classList.contains('active')) {
     renderSubstRegNewsTable();
   }

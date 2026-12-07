@@ -160,11 +160,33 @@ def get_supabase_headers(prefer: str = ""):
 
 
 def get_existing_keys_supabase(scan_limit: int = 5000) -> set:
-    url = f"{SUPABASE_URL}/rest/v1/ws_industry_updates?select=unique_key&order=id.desc&limit={scan_limit}"
-    resp = requests.get(url, headers=get_supabase_headers(), timeout=25)
-    resp.raise_for_status()
-    rows = resp.json()
-    return {str(r.get("unique_key") or "").strip() for r in rows if r.get("unique_key")}
+    existing_keys = set()
+    page_size = 1000
+    base_url = f"{SUPABASE_URL}/rest/v1/ws_industry_updates?select=unique_key&order=id.desc"
+
+    for offset in range(0, scan_limit, page_size):
+        end = min(offset + page_size - 1, scan_limit - 1)
+        headers = get_supabase_headers()
+        headers["Range"] = f"{offset}-{end}"
+
+        resp = requests.get(base_url, headers=headers, timeout=25)
+        if resp.status_code == 416:
+            break
+        resp.raise_for_status()
+
+        rows = resp.json()
+        if not rows:
+            break
+
+        for r in rows:
+            key = str(r.get("unique_key") or "").strip()
+            if key:
+                existing_keys.add(key)
+
+        if len(rows) < (end - offset + 1):
+            break
+
+    return existing_keys
 
 
 def insert_new_industry_updates_supabase(records: list):
