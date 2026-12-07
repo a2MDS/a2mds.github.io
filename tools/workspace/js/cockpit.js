@@ -477,10 +477,9 @@ function renderCockpitBase(container) {
       <div class="viewer-box">
         <div class="viewer-header">
           <div class="viewer-title">Workspace Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
-          <div class="viewer-actions flex-start gap-2">
-            <button type="button" class="btn-action-soft" onclick="loadWsUsersData()">🔄 Refresh</button>
-            <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>
+          <div class="viewer-actions flex-start gap-2">            
             <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
+            <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>            
           </div>
         </div>
         <div class="table-wrapper">
