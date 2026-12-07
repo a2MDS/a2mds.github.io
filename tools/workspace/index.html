@@ -116,7 +116,7 @@
           </select>
         </div>
         <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
-          <label class="text-sm font-semibold text-muted">Source / Endpoint</label>
+          <label class="text-sm font-semibold text-muted">Source / Endpoint *</label>
           <input type="text" id="iuModalSource" style="width: 100%;" placeholder="e.g. ECHA News, Manual Entry...">
         </div>
       </div>
@@ -138,20 +138,32 @@
 
       <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
         <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+          <label class="text-sm font-semibold text-muted">Category</label>
+          <select id="iuModalCategory" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+            <option value=""></option>
+            <option value="General">General</option>
+            <option value="IMDS">IMDS</option>
+            <option value="Regulation">Regulation</option>
+            <option value="RM">RM</option>
+          </select>
+        </div>
+        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
           <label class="text-sm font-semibold text-muted">Jurisdiction</label>
           <input type="text" id="iuModalJurisdiction" style="width: 100%;" placeholder="e.g. EU, Korea">
         </div>
         <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
-          <label class="text-sm font-semibold text-muted">Domain</label>
-          <input type="text" id="iuModalDomain" style="width: 100%;" placeholder="e.g. Chemical">
-        </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
-          <label class="text-sm font-semibold text-muted">Category</label>
-          <input type="text" id="iuModalCategory" style="width: 100%;" placeholder="e.g. Restriction">
-        </div>
-        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
           <label class="text-sm font-semibold text-muted">Regulation</label>
           <input type="text" id="iuModalRegulation" style="width: 100%;" placeholder="e.g. EU REACH">
+        </div>
+        <div class="modal-field" style="margin-bottom: 0; min-width: 0;">
+          <label class="text-sm font-semibold text-muted">Type</label>
+          <select id="iuModalType" class="page-select" style="width: 100%; height: 35px; font-size: 0.82rem;">
+            <option value=""></option>
+            <option value="Amendment">Amendment</option>
+            <option value="Report">Report</option>
+            <option value="News">News</option>
+            <option value="Event">Event</option>
+          </select>
         </div>
       </div>
 
@@ -1044,7 +1056,7 @@
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnImdsTabApp" onclick="switchImdsSubTab('application', this)">📑 Application</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabGuide" onclick="switchImdsSubTab('guide', this)">📘 App. Guide</button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabCls" onclick="switchImdsSubTab('classification', this)">🏷️ Classification</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabCls" onclick="switchImdsSubTab('classification', this)">🏷️ Classification & BPR</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnImdsTabEw" onclick="switchImdsSubTab('ew', this)">⚠️ Errors &amp; Warnings</button>
       </div>
     </div>
@@ -1356,8 +1368,7 @@
         <div class="viewer-header">
           <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="smelterViewerBadgeCount">0 facilities</span></div>
           <div class="viewer-actions flex-start gap-2">
-            <span id="smelterSummaryUpdateDate" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Latest Harvest: Checking...</span>
-            <button type="button" class="btn-action-soft" onclick="openRmiPublicList()" data-tooltip="Open RMI Public List page (New tab)">🌐 RMI Public List</button>
+            <span id="smelterSummaryUpdateDate" class="last-modified-badge" style="font-size: 0.76rem; padding: 4px 8px;">Latest Harvest: Checking...</span>            
             <button type="button" class="btn-action-soft" onclick="openManualModal()" data-tooltip="Detailed Guide to How Smelter Log Works">📖 Manual</button>
             <button type="button" class="btn-action-soft" onclick="resetSmelterFilters()" data-tooltip="Clear all keyword filters">🧹 Clear</button>
           </div>
@@ -2157,7 +2168,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=3.4"></script>
 <script src="js/assets.js?v=1.2"></script>
-<script src="js/chemhub.js?v=2.0"></script>
+<script src="js/chemhub.js?v=2.1"></script>
 <script src="js/imds_application.js?v=3.6"></script>
 <script src="js/imds_app_guide.js?v=1.1"></script>
 <script src="js/imds_classification.js?v=1.3"></script>

@@ -921,7 +921,7 @@
   <script>
     const SHEET_ID = '1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk';
     const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwK-EWJg8_SVGwBcQ9NkKwhVkYG67S49HTlMJjH67N_RPLVdYnlrm58E9D-SdTOcwCL3w/exec';
-    const ADMIN_EMAILS = ['jpahn@a2mds.com', 'ahn1515@gmail.com'];
+    const ADMIN_EMAILS = ['jpahn@a2mds.com'];
 
     const TAB_CONFIG = {
       'training-info': {
@@ -1047,31 +1047,24 @@
 
     async function resolveUserRole() {
       const isLocal = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
-
-      if (isLocal) {
-        isAdmin = true;
-      } else {
-        try {
-          const res = await fetch('/cdn-cgi/access/get-identity', { credentials: 'same-origin' });
-          if (res.ok) {
-            const data = await res.json();
-            const email = String(data.email || '').trim().toLowerCase();
-            isAdmin = ADMIN_EMAILS.includes(email);
-          }
-        } catch (e) {
-          isAdmin = false;
+      isAdmin = isLocal;
+      if (!isLocal) try {
+        const res = await fetch('/cdn-cgi/access/get-identity', { credentials: 'same-origin' });
+        if (res.ok) {
+          const data = await res.json();
+          const email = String(data.email || '').trim().toLowerCase();
+          isAdmin = ADMIN_EMAILS.includes(email);
         }
+      } catch (e) {
+        isAdmin = false;
       }
 
       document.getElementById('footerLinks').classList.toggle('hidden', !isAdmin);
-      if (!isAdmin && currentSession !== 'training-info') {
-        currentSession = 'training-info';
-      }
     }
 
     function renderSessionTabs() {
       const tabsContainer = document.getElementById('sessionTabs');
-      const entries = Object.entries(TAB_CONFIG).filter(([, cfg]) => isAdmin || cfg.type === 'info');
+      const entries = Object.entries(TAB_CONFIG);
 
       tabsContainer.innerHTML = entries.map(([key, cfg], idx) => {
         const divider = idx === 1 ? '<span class="tab-divider" aria-hidden="true"></span>' : '';
@@ -1124,7 +1117,7 @@
       });
       document.getElementById('sessionTitle').textContent = cfg.subtitle;
 
-      if (cfg.type === 'info') {
+      if (cfg.type === 'info' || !isAdmin) {
         headerRight.classList.add('hidden');
         closeQrModal();
       } else {
@@ -1139,7 +1132,7 @@
     }
 
     function openQrModal() {
-      if (TAB_CONFIG[currentSession].type === 'info') return;
+      if (TAB_CONFIG[currentSession].type === 'info' || !isAdmin) return;
       document.getElementById('qrModal').classList.add('open');
     }
 
@@ -1153,7 +1146,6 @@
 
     function switchSession(sessionKey) {
       if (currentSession === sessionKey || !TAB_CONFIG[sessionKey]) return;
-      if (!isAdmin && TAB_CONFIG[sessionKey].type !== 'info') return;
 
       isEditingInfo = false;
       editDraft = null;

@@ -41,10 +41,10 @@ let substRegNewsFilteredRows = [];
 let substRegNewsFilters = {};
 let substRegNewsMultiFilters = {
   status: new Set(),
-  jurisdiction: new Set(),
-  domain: new Set(),
   category: new Set(),
-  subcategory: new Set()
+  jurisdiction: new Set(),
+  regulation: new Set(),
+  type: new Set()
 };
 let substRegNewsCurrentPage = 1;
 let substRegNewsPageSize = 50;
@@ -1480,7 +1480,7 @@ async function fetchIndustryUpdatesFromSupabase() {
   if (!sb) return [];
 
   const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
-  const selectCols = 'id, monitored_at, region, source_endpoint, source_url, published_date, title, link_url, jurisdiction, status, domain, category, regulation, summary, more_details_url, remarks';
+  const selectCols = 'id, monitored_at, region, source_endpoint, source_url, published_date, title, link_url, jurisdiction, status, category, type, regulation, summary, more_details_url, remarks';
 
   let mergedRows = [];
 
@@ -1587,10 +1587,10 @@ function renderSubstRegNewsTable() {
     { label: 'Source / Endpoint', width: '11%', filterType: 'text', prop: 'source_endpoint' },
     { label: 'Title', width: isAdmin ? '14%' : '16%', filterType: 'text', prop: 'title' },
     ...(isAdmin ? [{ label: 'Status', width: '7.5%', filterType: 'dropdown', key: 'status', prop: 'status' }] : []),
-    { label: 'Jurisdiction', width: '6.5%', filterType: 'dropdown', key: 'jurisdiction', prop: 'jurisdiction' },
-    { label: 'Domain', width: '6.5%', filterType: 'dropdown', key: 'domain', prop: 'domain' },
     { label: 'Category', width: '6.5%', filterType: 'dropdown', key: 'category', prop: 'category' },
-    { label: 'Regulation', width: '7.5%', filterType: 'dropdown', key: 'subcategory', prop: 'regulation' },
+    { label: 'Jurisdiction', width: '6.5%', filterType: 'dropdown', key: 'jurisdiction', prop: 'jurisdiction' },
+    { label: 'Regulation', width: '7.5%', filterType: 'dropdown', key: 'regulation', prop: 'regulation' },
+    { label: 'Type', width: '6.5%', filterType: 'dropdown', key: 'type', prop: 'type' },
     { label: 'Summary', width: 'auto', filterType: 'text', prop: 'summary' },
     ...(isAdmin ? [{ label: 'Action', width: '4.5%', filterType: 'none' }] : [])
   ];
@@ -1642,21 +1642,21 @@ function getSubstRegNewsAvailableRows(excludeKey = '') {
       const st = String(row.status || '').trim();
       if (!substRegNewsMultiFilters.status.has(st || '(blank)')) return false;
     }
-    if (excludeKey !== 'jurisdiction' && substRegNewsMultiFilters.jurisdiction?.size > 0) {
-      const jur = String(row.jurisdiction || '').trim();
-      if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
-    }
-    if (excludeKey !== 'domain' && substRegNewsMultiFilters.domain?.size > 0) {
-      const dom = String(row.domain || '').trim();
-      if (!substRegNewsMultiFilters.domain.has(dom || '(blank)')) return false;
-    }
     if (excludeKey !== 'category' && substRegNewsMultiFilters.category?.size > 0) {
       const cat = String(row.category || '').trim();
       if (!substRegNewsMultiFilters.category.has(cat || '(blank)')) return false;
     }
-    if (excludeKey !== 'subcategory' && substRegNewsMultiFilters.subcategory?.size > 0) {
-      const sub = String(row.regulation || '').trim();
-      if (!substRegNewsMultiFilters.subcategory.has(sub || '(blank)')) return false;
+    if (excludeKey !== 'jurisdiction' && substRegNewsMultiFilters.jurisdiction?.size > 0) {
+      const jur = String(row.jurisdiction || '').trim();
+      if (!substRegNewsMultiFilters.jurisdiction.has(jur || '(blank)')) return false;
+    }
+    if (excludeKey !== 'regulation' && substRegNewsMultiFilters.regulation?.size > 0) {
+      const reg = String(row.regulation || '').trim();
+      if (!substRegNewsMultiFilters.regulation.has(reg || '(blank)')) return false;
+    }
+    if (excludeKey !== 'type' && substRegNewsMultiFilters.type?.size > 0) {
+      const typ = String(row.type || '').trim();
+      if (!substRegNewsMultiFilters.type.has(typ || '(blank)')) return false;
     }
     for (const [prop, kw] of Object.entries(substRegNewsFilters)) {
       if (!kw) continue;
@@ -1673,10 +1673,10 @@ function populateSingleSubstRegNewsDropdown(key) {
 
   const propMap = {
     status: 'status',
-    jurisdiction: 'jurisdiction',
-    domain: 'domain',
     category: 'category',
-    subcategory: 'regulation'
+    jurisdiction: 'jurisdiction',
+    regulation: 'regulation',
+    type: 'type'
   };
   const prop = propMap[key];
   const availableRows = getSubstRegNewsAvailableRows(key);
@@ -1780,13 +1780,13 @@ function resetSubstRegNewsFilters() {
   substRegNewsFilters = {};
   substRegNewsMultiFilters = {
     status: new Set(),
-    jurisdiction: new Set(),
-    domain: new Set(),
     category: new Set(),
-    subcategory: new Set()
+    jurisdiction: new Set(),
+    regulation: new Set(),
+    type: new Set()
   };
   document.querySelectorAll('#substRegNewsFilterRow .filter-input').forEach(i => i.value = '');
-  ['status', 'jurisdiction', 'domain', 'category', 'subcategory'].forEach(key => {
+  ['status', 'category', 'jurisdiction', 'regulation', 'type'].forEach(key => {
     const textEl = document.getElementById(`substNewsMsText_${key}`);
     if (textEl) textEl.textContent = 'All';
     const chkAll = document.getElementById(`substNewsChkAll_${key}`);
@@ -1848,10 +1848,10 @@ function renderSubstRegNewsCurrentPage() {
     const title = String(row.title || '').trim();
     const link = String(row.link_url || '').trim();
     const statusVal = String(row.status || '').trim();
-    const jurisdiction = String(row.jurisdiction || '').trim();
-    const domain = String(row.domain || '').trim();
     const category = String(row.category || '').trim();
-    const subcategory = String(row.regulation || '').trim();
+    const jurisdiction = String(row.jurisdiction || '').trim();
+    const regulation = String(row.regulation || '').trim();
+    const typeVal = String(row.type || '').trim();
     const { text: summaryText, isPlaceholder: isSummaryPlaceholder } = getSubstRegNewsSummaryText(row);
     const moreDetails = String(row.more_details_url || '').trim();
     const remarksText = String(row.remarks || '').trim();
@@ -1896,10 +1896,10 @@ function renderSubstRegNewsCurrentPage() {
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${sourceHtml}</td>
         <td class="data-cell text-sm" style="vertical-align:middle; white-space:normal; word-break:break-word;">${titleHtml}</td>
         ${adminStatusCell}
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(jurisdiction)}">${window.escapeHtml(jurisdiction)}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(domain)}">${window.escapeHtml(domain)}</td>
         <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(category)}">${window.escapeHtml(category)}</td>
-        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(subcategory)}">${window.escapeHtml(subcategory)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(jurisdiction)}">${window.escapeHtml(jurisdiction)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(regulation)}">${window.escapeHtml(regulation)}</td>
+        <td class="data-cell text-center text-sm text-body font-normal cell-ellipsis" style="max-width:0;" title="${window.escapeHtmlAttr(typeVal)}">${window.escapeHtml(typeVal)}</td>
         <td class="data-cell text-xs" style="vertical-align:middle;">${summaryHtml}</td>
         ${adminActionCell}
       </tr>`;
@@ -1945,18 +1945,15 @@ function openIndustryUpdateModal(id = null) {
   const sourceUrlIn = document.getElementById('iuModalSourceUrl');
   const itemTitleIn = document.getElementById('iuModalItemTitle');
   const linkUrlIn = document.getElementById('iuModalLinkUrl');
+  const catSel = document.getElementById('iuModalCategory');
   const jurIn = document.getElementById('iuModalJurisdiction');
-  const domIn = document.getElementById('iuModalDomain');
-  const catIn = document.getElementById('iuModalCategory');
   const regIn = document.getElementById('iuModalRegulation');
+  const typeSel = document.getElementById('iuModalType');
   const sumIn = document.getElementById('iuModalSummary');
   const moreUrlIn = document.getElementById('iuModalMoreDetailsUrl');
   const remIn = document.getElementById('iuModalRemarks');
 
   const record = id ? substIndustryUpdatesRawData.find(r => Number(r.id) === Number(id)) : null;
-  const isEditMode = Boolean(record);
-
-  [sourceIn, sourceUrlIn, itemTitleIn, linkUrlIn].forEach(el => setIndustryUpdateFieldReadOnly(el, isEditMode));
 
   if (record) {
     if (titleEl) titleEl.textContent = '📰 Edit Industry Update';
@@ -1967,10 +1964,10 @@ function openIndustryUpdateModal(id = null) {
     if (sourceUrlIn) sourceUrlIn.value = record.source_url || '';
     itemTitleIn.value = record.title || '';
     linkUrlIn.value = record.link_url || '';
+    if (catSel) catSel.value = record.category || '';
     jurIn.value = record.jurisdiction || '';
-    domIn.value = record.domain || '';
-    catIn.value = record.category || '';
     regIn.value = record.regulation || '';
+    if (typeSel) typeSel.value = record.type || '';
     sumIn.value = record.summary || '';
     moreUrlIn.value = record.more_details_url || '';
     remIn.value = record.remarks || '';
@@ -1983,10 +1980,10 @@ function openIndustryUpdateModal(id = null) {
     if (sourceUrlIn) sourceUrlIn.value = '';
     itemTitleIn.value = '';
     linkUrlIn.value = '';
+    if (catSel) catSel.value = '';
     jurIn.value = '';
-    domIn.value = '';
-    catIn.value = '';
     regIn.value = '';
+    if (typeSel) typeSel.value = '';
     sumIn.value = '';
     moreUrlIn.value = '';
     remIn.value = '';
@@ -2007,21 +2004,21 @@ async function saveIndustryUpdateRecord() {
   if (!sb) return alert('Database client unavailable.');
 
   const idVal = document.getElementById('iuModalId')?.value.trim();
-  const statusVal = document.getElementById('iuModalStatus')?.value.trim() || 'In Progress';
+  const statusVal = document.getElementById('iuModalStatus')?.value.trim() || '';
   const sourceVal = document.getElementById('iuModalSource')?.value.trim() || '';
   const sourceUrlVal = document.getElementById('iuModalSourceUrl')?.value.trim() || '';
   const titleVal = document.getElementById('iuModalItemTitle')?.value.trim() || '';
   const linkUrlVal = document.getElementById('iuModalLinkUrl')?.value.trim() || '';
-  const jurVal = document.getElementById('iuModalJurisdiction')?.value.trim() || '';
-  const domVal = document.getElementById('iuModalDomain')?.value.trim() || '';
   const catVal = document.getElementById('iuModalCategory')?.value.trim() || '';
+  const jurVal = document.getElementById('iuModalJurisdiction')?.value.trim() || '';
   const regVal = document.getElementById('iuModalRegulation')?.value.trim() || '';
+  const typeVal = document.getElementById('iuModalType')?.value.trim() || '';
   const sumVal = document.getElementById('iuModalSummary')?.value.trim() || '';
   const moreUrlVal = document.getElementById('iuModalMoreDetailsUrl')?.value.trim() || '';
   const remVal = document.getElementById('iuModalRemarks')?.value.trim() || '';
 
-  if (!idVal && !titleVal) {
-    return alert('Title is required.');
+  if (!statusVal || !sourceVal || !titleVal) {
+    return alert('Status, Source / Endpoint, and Title are required.');
   }
 
   const saveBtn = document.getElementById('btnIuModalSave');
@@ -2033,10 +2030,14 @@ async function saveIndustryUpdateRecord() {
   try {
     const payload = {
       status: statusVal,
-      jurisdiction: jurVal,
-      domain: domVal,
+      source_endpoint: sourceVal,
+      source_url: sourceUrlVal,
+      title: titleVal,
+      link_url: linkUrlVal,
       category: catVal,
+      jurisdiction: jurVal,
       regulation: regVal,
+      type: typeVal,
       summary: sumVal,
       more_details_url: moreUrlVal,
       remarks: remVal,
@@ -2053,11 +2054,7 @@ async function saveIndustryUpdateRecord() {
       payload.unique_key = `MANUAL_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       payload.monitored_at = nowKst;
       payload.region = jurVal || 'Global';
-      payload.source_endpoint = sourceVal;
-      payload.source_url = sourceUrlVal;
       payload.published_date = nowKst.split(' ')[0];
-      payload.title = titleVal;
-      payload.link_url = linkUrlVal;
 
       const { error } = await sb.from('ws_industry_updates').insert(payload);
       if (error) throw error;
