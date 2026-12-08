@@ -4,13 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Contact Us - a2MDS Consulting</title>
+    <title>Inquiry - a2MDS Consulting</title>
     <link rel="icon" href="/images/favicon.png?v=2" type="image/png">
-    <!-- 세련된 폰트 적용 (구글 폰트: Noto Sans KR & Inter) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-    
     <style>
         :root {
             --primary-green: #16a34a;
@@ -19,66 +17,60 @@
             --dark-gray: #111827;
         }
 
-        /* 모든 가로 폭 계산 일원화 및 가로 밀림 방지 */
         *, *::before, *::after {
             box-sizing: border-box;
         }
 
         html, body {
             max-width: 100%;
-            overflow-x: hidden; /* 가로 스크롤 및 우측 화면 늘어남 원천 차단 */
+            overflow-x: hidden;
         }
 
-        /* 국문본의 90% zoom 효과 및 표준 폰트 규격 맞춤 */
-        body { 
-            zoom: 0.9; /* 크롬, 엣지, 사파리 전용 */
+        body {
+            zoom: 0.9;
         }
-        
-        /* Firefox 대응: zoom 미지원 브라우저용 크기/여백 보정 표준화 */
+
         @supports not (zoom: 0.9) {
             html {
-                font-size: 90%; 
+                font-size: 90%;
             }
         }
 
-        /* 기본 레이아웃 최적화 */
-        body { 
-            font-family: 'Noto Sans KR', sans-serif; 
-            margin: 0; 
-            padding: 0; 
-            line-height: 1.75; 
-            color: #333; 
-            background-color: #ffffff; 
-            overflow-y: scroll; 
-            word-break: keep-all; 
+        body {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            padding: 0;
+            line-height: 1.75;
+            color: #333;
+            background-color: #ffffff;
+            overflow-y: scroll;
+            word-break: keep-all;
         }
 
-        /* 헤더 개편 */
-        header { 
-            background-color: #ffffff; 
-            border-bottom: 1px solid #e5e7eb; 
-            padding: 1.2rem 0; 
-            position: fixed; 
-            width: 100%; 
-            top: 0; 
-            left: 0; 
-            z-index: 1000; 
+        /* Standalone Header */
+        header {
+            background-color: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+            padding: 1.2rem 0;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            left: 0;
+            z-index: 1000;
         }
-        .nav-container { 
-            display: flex; 
-            align-items: center; 
-            width: 100%; 
-            max-width: 780px; 
-            margin: 0 auto; 
-            padding: 0 1rem; 
+        .nav-container {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            max-width: 780px;
+            margin: 0 auto;
+            padding: 0 1rem;
             position: relative;
             min-height: 2.2rem;
         }
-        
-        /* 대표님 피드백 반영: 수직 정렬 유지를 위한 로고 앵커 스타일 */
         .brand-logo-box {
             position: absolute;
-            left: 1rem; 
+            left: 1rem;
             display: inline-flex;
             align-items: center;
             font-family: 'Inter', sans-serif;
@@ -87,7 +79,7 @@
             color: var(--dark-gray);
             padding-bottom: 4px;
             border-bottom: 3px solid var(--primary-green);
-            text-decoration: none; /* 링크 밑줄 제거 */
+            text-decoration: none;
         }
         .brand-logo-badge {
             background-color: var(--primary-green);
@@ -103,154 +95,249 @@
             color: var(--primary-green);
             margin-left: 6px;
         }
-        
-        /* 본문 영역 마진 세팅 */
+
+        /* Main Layout */
         .main-content { margin-top: 5.5rem; width: 100%; }
         .container { max-width: 780px; margin: 3.5rem auto; padding: 0 1rem; box-sizing: border-box; }
-        
-        /* 디자인 보정 */
+
         .page-header-box { border-left: 5px solid var(--primary-green); padding-left: 1.2rem; margin-bottom: 2.5rem; }
         .page-title { font-size: 2.3rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.5rem 0; letter-spacing: -0.02em; }
         .page-subtitle { font-size: 1.15rem; color: #4b5563; margin: 0; }
-        
-        /* 문의하기 폼 레이아웃 및 스타일 */
-        .contact-box { background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 6px; padding: 2.5rem; box-sizing: border-box; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-        
-        .form-group-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin-bottom: 1.5rem; }
-        .form-group-full { margin-bottom: 1.5rem; }
-        
-        label { display: block; font-size: 1.05rem; font-weight: 700; color: var(--dark-gray); margin-bottom: 0.5rem; }
-        label span { color: #c0392b; margin-left: 0.2rem; font-weight: bold; }
-        
-        .form-control { width: 100%; background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 0.75rem; font-size: 1.05rem; font-family: inherit; box-sizing: border-box; transition: border-color 0.2s, box-shadow 0.2s; }
-        .form-control:focus { border-color: var(--primary-green); outline: none; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.08); }
-        .form-textarea { resize: vertical; min-height: 160px; }
-        
-        /* 체크박스 스타일 */
-        .checkbox-group { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.5rem; }
-        .checkbox-label { display: flex; align-items: center; font-size: 1.05rem; font-weight: 500; color: #374151; cursor: pointer; user-select: none; }
-        .checkbox-label input { width: 18px; height: 18px; margin: 0 0.6rem 0 0; cursor: pointer; }
-        .checkbox-label input:checked { accent-color: var(--primary-green); }
 
-        /* 제출 버튼 스타일 */
-        .btn-submit { display: inline-block; width: 100%; background-color: var(--primary-green); color: #ffffff; text-align: center; text-decoration: none; padding: 0.85rem 0; font-size: 1.1rem; font-weight: 600; border-radius: 4px; transition: background-color 0.2s; border: none; cursor: pointer; margin-top: 2rem; letter-spacing: 0.05em; }
-        .btn-submit:hover { background-color: var(--hover-green); }
+        /* Inquiry Form Box */
+        .contact-box {
+            background-color: #ffffff;
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            padding: 2.5rem;
+            box-sizing: border-box;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        }
+
+        .form-group-row-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.25rem;
+            margin-bottom: 1.4rem;
+        }
+        .form-group-row-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+        }
+        .form-group-full {
+            margin-bottom: 1.4rem;
+        }
+
+        label {
+            display: block;
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--dark-gray);
+            margin-bottom: 0.45rem;
+        }
+        label span.req {
+            color: #dc2626;
+            margin-left: 0.2rem;
+            font-weight: 700;
+        }
+
+        .form-control {
+            width: 100%;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            padding: 0.72rem 0.85rem;
+            font-size: 1rem;
+            font-family: inherit;
+            color: var(--dark-gray);
+            box-sizing: border-box;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .form-control:focus {
+            border-color: var(--primary-green);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.1);
+        }
+        .form-textarea {
+            resize: vertical;
+            min-height: 150px;
+            line-height: 1.6;
+        }
+
+        /* Optional Info Section */
+        .optional-section {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 1.15rem 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+        .optional-section-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 0.75rem;
+        }
+        .optional-section label {
+            font-size: 0.92rem;
+            font-weight: 500;
+            color: #374151;
+        }
+
+        /* Inline Feedback Message */
+        .form-feedback {
+            display: none;
+            padding: 0.85rem 1rem;
+            border-radius: 5px;
+            font-size: 0.98rem;
+            font-weight: 500;
+            line-height: 1.5;
+            margin-bottom: 1.25rem;
+        }
+        .form-feedback.error {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+        }
+        .form-feedback.success {
+            background-color: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #15803d;
+        }
+
+        /* Submit Button */
+        .btn-submit {
+            display: inline-block;
+            width: 100%;
+            background-color: var(--primary-green);
+            color: #ffffff;
+            text-align: center;
+            text-decoration: none;
+            padding: 0.9rem 0;
+            font-size: 1.1rem;
+            font-weight: 700;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+            border: none;
+            cursor: pointer;
+            letter-spacing: 0.03em;
+        }
+        .btn-submit:hover:not(:disabled) { background-color: var(--hover-green); }
         .btn-submit:disabled { background-color: #9ca3af; cursor: not-allowed; }
-        
-        /* 안내 구문 박스 */
-        .info-notice-box { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 1.2rem; margin-top: 2rem; font-size: 0.98rem; color: #4b5563; line-height: 1.6; }
-        .info-notice-box h4 { font-size: 1.05rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.5rem 0; }
 
-        /* 폼 하단 사업자 정보 스타일 */
-        .form-footer-info { margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid #e5e7eb; font-size: 0.92rem; color: #6b7280; line-height: 1.7; text-align: left; }
+        /* Privacy Notice Box */
+        .info-notice-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 1.2rem;
+            margin-top: 2rem;
+            font-size: 0.95rem;
+            color: #4b5563;
+            line-height: 1.6;
+        }
+        .info-notice-box h4 { font-size: 1.02rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.5rem 0; }
 
-        /* 반응형 모바일 */
+        /* Business Info Footer */
+        .form-footer-info {
+            margin-top: 2rem;
+            padding-top: 1.2rem;
+            border-top: 1px solid #e5e7eb;
+            font-size: 0.92rem;
+            color: #6b7280;
+            line-height: 1.7;
+            text-align: left;
+        }
+
+        /* Mobile Responsive */
         @media (max-width: 768px) {
             html, body { zoom: 1 !important; }
             header { padding: 0.8rem 0; }
-            .nav-container { justify-content: center; } 
+            .nav-container { justify-content: center; }
             .brand-logo-box { position: static; }
             .main-content { margin-top: 4.5rem; }
             .container { margin-top: 2rem; }
             .contact-box { padding: 1.5rem; }
-            .form-group-row { grid-template-columns: 1fr; gap: 1.5rem; }
+            .form-group-row-2,
+            .form-group-row-3 { grid-template-columns: 1fr; gap: 1rem; }
         }
     </style>
 </head>
 <body>
 
-    <!-- 1. 소거형 독립 노드 헤더 컴포넌트 -->
     <header>
         <div class="nav-container">
-            <!-- 로고 클릭 시 새 창에서 /en/으로 이동하도록 <a> 태그 적용 -->
-<a href="/en/" target="_blank" rel="noopener noreferrer" class="brand-logo-box">
+            <a href="/en/" class="brand-logo-box">
                 <span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span>
             </a>
         </div>
     </header>
 
-    <!-- 메인 본문 섹션 -->
     <main class="main-content">
         <div class="container">
             <div class="page-header-box">
-                <h1 class="page-title">Inquiry</h1>
-                <p class="page-subtitle">Please leave your inquiry details. Our experts will get back to you shortly.</p>
+                <h1 class="page-title">Request a Consultation</h1>
+                <p class="page-subtitle">Fill in the required fields below and our experts will respond shortly.</p>
             </div>
-            
+
             <div class="contact-box">
-                <form id="contact-form" action="https://formspree.io/f/xojganay" method="POST">
-                    
- <!-- 성 및 이름 -->
-                    <div class="form-group-row">
+                <form id="contact-form" novalidate>
+                    <!-- Honeypot Anti-Spam Field -->
+                    <div style="position: absolute; left: -9999px; opacity: 0; height: 0; overflow: hidden;" aria-hidden="true">
+                        <label for="hp-website">Website</label>
+                        <input type="text" id="hp-website" name="website_url" tabindex="-1" autocomplete="off">
+                    </div>
+
+                    <!-- Required 3 Fields -->
+                    <div class="form-group-row-2">
                         <div>
-                            <label for="last-name">Last name<span>*</span></label>
-                            <input type="text" id="last-name" name="last_name" class="form-control" placeholder="e.g., Smith" required>
+                            <label for="company-name">Company Name <span class="req">*</span></label>
+                            <input type="text" id="company-name" name="company" class="form-control" placeholder="e.g., a2MDS Consulting" maxlength="200" required>
                         </div>
                         <div>
-                            <label for="first-name">First name<span>*</span></label>
-                            <input type="text" id="first-name" name="first_name" class="form-control" placeholder="e.g., John" required>
+                            <label for="business-email">Business Email <span class="req">*</span></label>
+                            <input type="email" id="business-email" name="email" class="form-control" placeholder="example@company.com" maxlength="200" required>
                         </div>
                     </div>
-                    
-                    <!-- 회사명 및 직책 -->
-                    <div class="form-group-row">
-                        <div>
-                            <label for="company-name">Company name<span>*</span></label>
-                            <input type="text" id="company-name" name="company" class="form-control" placeholder="e.g., a2MDS Consulting" required>
-                        </div>
-                        <div>
-                            <label for="job-title">Job title<span>*</span></label>
-                            <input type="text" id="job-title" name="job_title" class="form-control" placeholder="e.g., Manager / Director" required>
-                        </div>
-                    </div>
-                    
-                    <!-- 이메일 및 전화번호 -->
-                    <div class="form-group-row">
-                        <div>
-                            <label for="business-email">Business email<span>*</span></label>
-                            <input type="email" id="business-email" name="_replyto" class="form-control" placeholder="example@domain.com" required>
-                        </div>
-                        <div>
-                            <label for="phone-no">Phone No.</label>
-                            <input type="tel" id="phone-no" name="phone" class="form-control" placeholder="e.g., +82-10-0000-0000">
-                        </div>
-                    </div>
-                    
-                    <!-- 문의 유형 -->
+
                     <div class="form-group-full">
-                        <label>Inquiry type<span>*</span></label>
-                        <div class="checkbox-group">
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="inquiry_type[]" value="Training & Consulting"> Training &amp; Consulting
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="inquiry_type[]" value="Outsourcing"> Outsourcing Services
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="inquiry_type[]" value="Automation solutions"> Automation Solutions
-                            </label>
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="inquiry_type[]" value="Others"> Others
-                            </label>
+                        <label for="inquiry-details">Inquiry Details <span class="req">*</span></label>
+                        <textarea id="inquiry-details" name="message" class="form-control form-textarea" maxlength="5000" placeholder="Please describe your inquiry regarding training, consulting, outsourcing, or software solutions." required></textarea>
+                    </div>
+
+                    <!-- Optional 3 Fields -->
+                    <div class="optional-section">
+                        <div class="optional-section-title">Additional Information (Optional)</div>
+                        <div class="form-group-row-3">
+                            <div>
+                                <label for="contact-name">Name</label>
+                                <input type="text" id="contact-name" name="name" class="form-control" placeholder="John Smith" maxlength="100">
+                            </div>
+                            <div>
+                                <label for="job-title">Job Title</label>
+                                <input type="text" id="job-title" name="job_title" class="form-control" placeholder="Manager / Director" maxlength="100">
+                            </div>
+                            <div>
+                                <label for="phone-no">Phone</label>
+                                <input type="tel" id="phone-no" name="phone" class="form-control" placeholder="+1-000-000-0000" maxlength="50">
+                            </div>
                         </div>
                     </div>
-                    
-                    <!-- 문의 상세 -->
-                    <div class="form-group-full" style="margin-top: 1.8rem;">
-                        <label for="inquiry-details">Inquiry details<span>*</span></label>
-                        <textarea id="inquiry-details" name="message" class="form-control form-textarea" placeholder="Please describe your compliance or training needs, or any difficulties you are facing with global regulations in detail." required></textarea>
-                    </div>
 
-                    <!-- 제출 버튼 -->
-                    <button type="submit" class="btn-submit">Submit</button>
-                    
-                    <!-- 개인정보 수집 및 이용 안내 -->
-                    <div class="info-notice-box">           
+                    <!-- Inline Status Feedback -->
+                    <div id="contact-feedback" class="form-feedback"></div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="contact-submit" class="btn-submit">Submit Inquiry</button>
+
+                    <!-- Privacy Notice -->
+                    <div class="info-notice-box">
                         <h4>Notice on the Collection and Use of Personal Information</h4>
-                        <p>The information collected through this survey will be used exclusively to assess your service needs. The survey results and related information may be provided to relevant organizations for the purpose of delivering more specialized and effective services. Such information will not be shared with any other third parties or used for marketing purposes.</p>
+                        <p>The information collected through this inquiry will be used exclusively to respond to your request and assess your service needs. Information may be shared with partner organizations solely to provide specialized services and will not be used for marketing purposes.</p>
                     </div>
 
-                    <!-- 폼 하단 사업자 정보 영역 -->
+                    <!-- Business Info Footer -->
                     <div class="form-footer-info">
                         Company Name: a2MDS Consulting<br>
                         Business Registration No. (Korea): 412-09-29348<br>
@@ -261,56 +348,101 @@
         </div>
     </main>
 
-    <!-- 비동기 전송 인터랙션 제어 스크립트 -->
     <script>
         document.addEventListener("DOMContentLoaded", function() {
-            const form = document.getElementById('contact-form');
-            const checkboxes = document.querySelectorAll('input[name="inquiry_type[]"]');
-            const submitBtn = form.querySelector('.btn-submit');
-            
-            form.addEventListener('submit', function(e) {
+            const SUPABASE_URL = "https://vdsgczytxokselfcqwmu.supabase.co";
+            const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5";
+            const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+            const form = document.getElementById("contact-form");
+            const submitBtn = document.getElementById("contact-submit");
+            const feedbackBox = document.getElementById("contact-feedback");
+
+            function showFeedback(type, text) {
+                feedbackBox.className = "form-feedback " + type;
+                feedbackBox.textContent = text;
+                feedbackBox.style.display = "block";
+            }
+
+            function clearFeedback() {
+                feedbackBox.style.display = "none";
+                feedbackBox.textContent = "";
+            }
+
+            form.addEventListener("submit", async function(e) {
                 e.preventDefault();
-                
-                let checkedCount = 0;
-                checkboxes.forEach(cb => {
-                    if (cb.checked) checkedCount++;
-                });
-                
-                if (checkedCount === 0) {
-                    alert('Please select at least one inquiry type.');
+                clearFeedback();
+
+                const honeypot = document.getElementById("hp-website").value;
+                if (honeypot && honeypot.trim() !== "") {
+                    showFeedback("success", "Your inquiry has been submitted.");
+                    form.reset();
                     return;
                 }
-                
+
+                const company = document.getElementById("company-name").value.trim();
+                const email = document.getElementById("business-email").value.trim().toLowerCase();
+                const message = document.getElementById("inquiry-details").value.trim();
+                const name = document.getElementById("contact-name").value.trim();
+                const jobTitle = document.getElementById("job-title").value.trim();
+                const phone = document.getElementById("phone-no").value.trim();
+
+                if (!company) {
+                    showFeedback("error", "Please enter your company name.");
+                    document.getElementById("company-name").focus();
+                    return;
+                }
+                if (!email || !EMAIL_REGEX.test(email)) {
+                    showFeedback("error", "Please enter a valid business email address.");
+                    document.getElementById("business-email").focus();
+                    return;
+                }
+                if (!message) {
+                    showFeedback("error", "Please enter your inquiry details.");
+                    document.getElementById("inquiry-details").focus();
+                    return;
+                }
+
+                const payload = {
+                    company: company,
+                    email: email,
+                    message: message,
+                    name: name || null,
+                    job_title: jobTitle || null,
+                    phone: phone || null,
+                    source_page: "/en/contact (en_direct_page)"
+                };
+
                 submitBtn.disabled = true;
-                submitBtn.innerText = "Sending...";
-                
-                var data = new FormData(form);
-                fetch(form.action, {
-                    method: form.method,
-                    body: data,
-                    headers: {
-                        'Accept': 'application/json'
+                submitBtn.textContent = "Submitting...";
+
+                try {
+                    const response = await fetch(SUPABASE_URL + "/rest/v1/ws_admin_inquiry", {
+                        method: "POST",
+                        headers: {
+                            "apikey": SUPABASE_PUBLISHABLE_KEY,
+                            "Authorization": "Bearer " + SUPABASE_PUBLISHABLE_KEY,
+                            "Content-Type": "application/json",
+                            "Prefer": "return=minimal"
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error("HTTP " + response.status);
                     }
-                }).then(response => {
-                    if (response.ok) {
-                        alert("Your inquiry has been successfully submitted. We will review it and get back to you shortly.");
-                        window.location.href = "index.html";
-                    } else {
-                        response.json().then(data => {
-                            if (Object.hasOwn(data, 'errors')) {
-                                alert(data["errors"].map(error => error["message"]).join(", "));
-                            } else {
-                                alert("An unknown system error occurred while sending the form. Please try again later.");
-                            }
-                            submitBtn.disabled = false;
-                            submitBtn.innerText = "Submit";
-                        });
-                    }
-                }).catch(error => {
-                    alert("The network connection is unstable. Please check your internet connection and submit again.");
+
+                    form.reset();
+                    showFeedback("success", "Your inquiry has been received. We will review it and get back to you shortly.");
+                    setTimeout(function() {
+                        window.location.href = "/en/";
+                    }, 1800);
+                } catch (err) {
+                    console.error("Contact submit failed:", err);
+                    showFeedback("error", "An error occurred while submitting your inquiry. Please try again shortly.");
                     submitBtn.disabled = false;
-                    submitBtn.innerText = "Submit";
-                });
+                    submitBtn.textContent = "Submit Inquiry";
+                }
             });
         });
     </script>

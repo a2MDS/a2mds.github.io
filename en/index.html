@@ -1117,7 +1117,7 @@
                 <a href="/en/#outsourcing">Outsourcing</a>
                 <a href="/en/#solutions">Software</a>
                 <a href="/en/library">Library</a>
-                <a href="/en/contact" target="_blank" class="inquiry-btn">Inquiry</a>                
+                <a href="/en/contact" class="inquiry-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_header_nav'); }">Inquiry</a>
             </nav>
         </div>
     </header>
@@ -1131,7 +1131,7 @@
                     <h1 class="hero-title">IMDS, Responsible Minerals, and Product Environmental Regulations</h1>
                     <p class="hero-subtitle">IMDS | Responsible Minerals | Conflict Minerals | Product Environmental Compliance | Supply Chain Due Diligence</p>
                     <p class="hero-description"><strong>Simplify</strong> operations. <strong>Optimize</strong> costs. <strong>Build</strong> supply chain trust.</p>
-                    <a href="/en/contact" target="_blank" class="hero-btn">Request a Consultation</a>                    
+                    <a href="/en/contact" class="hero-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_hero_cta'); }">Request a Consultation</a>
                 </div>
             </div>
 
@@ -1306,7 +1306,7 @@
             </div>
 
             <div class="training-action-group">
-                <a href="/en/contact" target="_blank" class="training-big-btn primary">
+                <a href="/en/contact" class="training-big-btn primary" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_training_cta'); }">
                     Customized Training Inquiry 
                 </a>
                 <a href="https://blog.naver.com/PostList.naver?blogId=a2mds&from=postList&categoryNo=21" target="_blank" class="training-big-btn outline">
@@ -1416,7 +1416,7 @@
                 </div>
 
                 <div class="btn-wrapper">
-                    <a href="/en/contact" target="_blank" class="outsourcing-action-btn">
+                    <a href="/en/contact" class="outsourcing-action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_outsourcing_cta'); }">
                         Outsourcing Inquiry
                     </a>
                     <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" class="view-details-btn">
@@ -1495,7 +1495,7 @@
                 </div>
 
                 <div class="btn-wrapper">
-                    <a href="/en/contact" target="_blank" class="solutions-action-btn">
+                    <a href="/en/contact" class="solutions-action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_solutions_cta'); }">
                         Compliance Automation Inquiry
                     </a>
                     <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" class="view-details-btn">
@@ -1660,6 +1660,452 @@
         function startAutoSlider(sliderId) {
             restartAutoSlider(sliderId);
         }
+    </script>
+
+    <!-- Floating Inquiry Button (EN) -->
+    <button type="button" id="a2mds-floating-btn" class="a2mds-floating-btn" aria-label="Inquiry" onclick="window.openInquiryModal('en_floating_widget')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Inquiry</span>
+    </button>
+
+    <!-- Inquiry Modal (EN) -->
+    <div id="a2mds-inquiry-overlay" class="a2mds-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="a2mds-modal-title">
+        <div class="a2mds-modal-card">
+            <div class="a2mds-modal-header">
+                <div>
+                    <h3 id="a2mds-modal-title" class="a2mds-modal-title">Request a Consultation</h3>
+                    <p class="a2mds-modal-subtitle">Fill in the required fields below and our experts will respond shortly.</p>
+                </div>
+                <button type="button" id="a2mds-modal-close" class="a2mds-modal-close" aria-label="Close">&times;</button>
+            </div>
+
+            <form id="a2mds-widget-form" class="a2mds-modal-body" novalidate>
+                <!-- Honeypot Anti-Spam Field -->
+                <div style="position: absolute; left: -9999px; opacity: 0; height: 0; overflow: hidden;" aria-hidden="true">
+                    <label for="a2mds-hp-field">Website</label>
+                    <input type="text" id="a2mds-hp-field" name="website_url" tabindex="-1" autocomplete="off">
+                </div>
+
+                <!-- Required 3 Fields -->
+                <div class="a2mds-form-row-2">
+                    <div class="a2mds-field">
+                        <label for="a2mds-inq-company">Company Name <span class="req">*</span></label>
+                        <input type="text" id="a2mds-inq-company" name="company" placeholder="e.g., a2MDS Consulting" maxlength="200" required>
+                    </div>
+                    <div class="a2mds-field">
+                        <label for="a2mds-inq-email">Business Email <span class="req">*</span></label>
+                        <input type="email" id="a2mds-inq-email" name="email" placeholder="example@company.com" maxlength="200" required>
+                    </div>
+                </div>
+
+                <div class="a2mds-field">
+                    <label for="a2mds-inq-message">Inquiry Details <span class="req">*</span></label>
+                    <textarea id="a2mds-inq-message" name="message" rows="4" maxlength="5000" placeholder="Please describe your inquiry regarding training, consulting, outsourcing, or software solutions." required></textarea>
+                </div>
+
+                <!-- Optional 3 Fields -->
+                <div class="a2mds-optional-box">
+                    <div class="a2mds-optional-label">Additional Information (Optional)</div>
+                    <div class="a2mds-form-row-3">
+                        <div class="a2mds-field">
+                            <label for="a2mds-inq-name">Name</label>
+                            <input type="text" id="a2mds-inq-name" name="name" placeholder="John Smith" maxlength="100">
+                        </div>
+                        <div class="a2mds-field">
+                            <label for="a2mds-inq-title">Job Title</label>
+                            <input type="text" id="a2mds-inq-title" name="job_title" placeholder="Manager / Director" maxlength="100">
+                        </div>
+                        <div class="a2mds-field">
+                            <label for="a2mds-inq-phone">Phone</label>
+                            <input type="tel" id="a2mds-inq-phone" name="phone" placeholder="+1-000-000-0000" maxlength="50">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Inline Status Feedback -->
+                <div id="a2mds-inq-feedback" class="a2mds-feedback" style="display: none;"></div>
+
+                <div class="a2mds-modal-footer">
+                    <div class="a2mds-privacy-note">
+                        Your information will be used strictly to respond to your inquiry.
+                    </div>
+                    <button type="submit" id="a2mds-inq-submit" class="a2mds-submit-btn">Submit Inquiry</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <style>
+        .a2mds-floating-btn {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            z-index: 9990;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background-color: #16a34a;
+            color: #ffffff;
+            border: none;
+            border-radius: 9999px;
+            padding: 13px 20px;
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(22, 163, 74, 0.32);
+            transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .a2mds-floating-btn:hover {
+            background-color: #15803d;
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px rgba(22, 163, 74, 0.4);
+        }
+
+        .a2mds-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10050;
+            background-color: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(2px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            box-sizing: border-box;
+        }
+        .a2mds-modal-overlay.open {
+            display: flex;
+        }
+        .a2mds-modal-card {
+            background-color: #ffffff;
+            width: 100%;
+            max-width: 560px;
+            max-height: 92vh;
+            overflow-y: auto;
+            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22);
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            color: #1f2937;
+            text-align: left;
+        }
+        .a2mds-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 20px 24px 16px 24px;
+            border-bottom: 1px solid #e5e7eb;
+            border-top: 4px solid #16a34a;
+        }
+        .a2mds-modal-title {
+            margin: 0 0 4px 0;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: #111827;
+        }
+        .a2mds-modal-subtitle {
+            margin: 0;
+            font-size: 0.9rem;
+            color: #4b5563;
+        }
+        .a2mds-modal-close {
+            background: none;
+            border: none;
+            font-size: 26px;
+            line-height: 1;
+            color: #6b7280;
+            cursor: pointer;
+            padding: 0 4px;
+        }
+        .a2mds-modal-close:hover {
+            color: #111827;
+        }
+
+        .a2mds-modal-body {
+            padding: 20px 24px 24px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .a2mds-form-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .a2mds-form-row-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+        }
+        .a2mds-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .a2mds-field label {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #111827;
+            margin: 0;
+        }
+        .a2mds-field label .req {
+            color: #dc2626;
+            margin-left: 2px;
+        }
+        .a2mds-field input,
+        .a2mds-field textarea {
+            width: 100%;
+            padding: 9px 11px;
+            font-size: 0.94rem;
+            font-family: inherit;
+            color: #111827;
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            box-sizing: border-box;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .a2mds-field input:focus,
+        .a2mds-field textarea:focus {
+            outline: none;
+            border-color: #16a34a;
+            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+        }
+        .a2mds-field textarea {
+            resize: vertical;
+            min-height: 96px;
+            line-height: 1.55;
+        }
+
+        .a2mds-optional-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 12px;
+        }
+        .a2mds-optional-label {
+            font-size: 0.8rem;
+            font-weight: 700;
+            color: #64748b;
+            margin-bottom: 8px;
+        }
+        .a2mds-optional-box .a2mds-field label {
+            font-weight: 500;
+            color: #374151;
+            font-size: 0.82rem;
+        }
+
+        .a2mds-feedback {
+            padding: 10px 12px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            line-height: 1.5;
+        }
+        .a2mds-feedback.error {
+            background-color: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
+        }
+        .a2mds-feedback.success {
+            background-color: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #15803d;
+        }
+
+        .a2mds-modal-footer {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 2px;
+        }
+        .a2mds-privacy-note {
+            font-size: 0.8rem;
+            color: #6b7280;
+            line-height: 1.45;
+        }
+        .a2mds-submit-btn {
+            width: 100%;
+            padding: 12px;
+            background-color: #16a34a;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        .a2mds-submit-btn:hover:not(:disabled) {
+            background-color: #15803d;
+        }
+        .a2mds-submit-btn:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 640px) {
+            .a2mds-floating-btn {
+                right: 16px;
+                bottom: 16px;
+                padding: 11px 16px;
+                font-size: 14px;
+            }
+            .a2mds-modal-header {
+                padding: 16px 18px 12px 18px;
+            }
+            .a2mds-modal-body {
+                padding: 16px 18px 18px 18px;
+            }
+            .a2mds-form-row-2,
+            .a2mds-form-row-3 {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+
+    <script>
+    (function() {
+        if (window.__a2mdsInquiryInitialized) return;
+        window.__a2mdsInquiryInitialized = true;
+
+        const SUPABASE_URL = "https://vdsgczytxokselfcqwmu.supabase.co";
+        const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5";
+        const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        let currentTriggerSource = "en_floating_widget";
+
+        const overlay = document.getElementById("a2mds-inquiry-overlay");
+        const closeBtn = document.getElementById("a2mds-modal-close");
+        const form = document.getElementById("a2mds-widget-form");
+        const submitBtn = document.getElementById("a2mds-inq-submit");
+        const feedbackBox = document.getElementById("a2mds-inq-feedback");
+
+        function showFeedback(type, message) {
+            feedbackBox.className = "a2mds-feedback " + type;
+            feedbackBox.textContent = message;
+            feedbackBox.style.display = "block";
+        }
+
+        function clearFeedback() {
+            feedbackBox.style.display = "none";
+            feedbackBox.textContent = "";
+        }
+
+        window.openInquiryModal = function(triggerSource) {
+            currentTriggerSource = triggerSource || "en_floating_widget";
+            clearFeedback();
+            overlay.classList.add("open");
+            document.body.style.overflow = "hidden";
+            setTimeout(function() {
+                const companyInput = document.getElementById("a2mds-inq-company");
+                if (companyInput) companyInput.focus();
+            }, 50);
+        };
+
+        window.closeInquiryModal = function() {
+            overlay.classList.remove("open");
+            document.body.style.overflow = "";
+        };
+
+        closeBtn.addEventListener("click", window.closeInquiryModal);
+
+        overlay.addEventListener("click", function(e) {
+            if (e.target === overlay) {
+                window.closeInquiryModal();
+            }
+        });
+
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "Escape" && overlay.classList.contains("open")) {
+                window.closeInquiryModal();
+            }
+        });
+
+        form.addEventListener("submit", async function(e) {
+            e.preventDefault();
+            clearFeedback();
+
+            const honeypot = document.getElementById("a2mds-hp-field").value;
+            if (honeypot && honeypot.trim() !== "") {
+                showFeedback("success", "Your inquiry has been submitted.");
+                form.reset();
+                return;
+            }
+
+            const company = document.getElementById("a2mds-inq-company").value.trim();
+            const email = document.getElementById("a2mds-inq-email").value.trim().toLowerCase();
+            const message = document.getElementById("a2mds-inq-message").value.trim();
+            const name = document.getElementById("a2mds-inq-name").value.trim();
+            const jobTitle = document.getElementById("a2mds-inq-title").value.trim();
+            const phone = document.getElementById("a2mds-inq-phone").value.trim();
+
+            if (!company) {
+                showFeedback("error", "Please enter your company name.");
+                document.getElementById("a2mds-inq-company").focus();
+                return;
+            }
+            if (!email || !EMAIL_REGEX.test(email)) {
+                showFeedback("error", "Please enter a valid business email address.");
+                document.getElementById("a2mds-inq-email").focus();
+                return;
+            }
+            if (!message) {
+                showFeedback("error", "Please enter your inquiry details.");
+                document.getElementById("a2mds-inq-message").focus();
+                return;
+            }
+
+            const pagePath = window.location.pathname || "/en/";
+            const sourcePage = pagePath + " (" + currentTriggerSource + ")";
+
+            const payload = {
+                company: company,
+                email: email,
+                message: message,
+                name: name || null,
+                job_title: jobTitle || null,
+                phone: phone || null,
+                source_page: sourcePage
+            };
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Submitting...";
+
+            try {
+                const response = await fetch(SUPABASE_URL + "/rest/v1/ws_admin_inquiry", {
+                    method: "POST",
+                    headers: {
+                        "apikey": SUPABASE_PUBLISHABLE_KEY,
+                        "Authorization": "Bearer " + SUPABASE_PUBLISHABLE_KEY,
+                        "Content-Type": "application/json",
+                        "Prefer": "return=minimal"
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error("HTTP " + response.status);
+                }
+
+                form.reset();
+                showFeedback("success", "Your inquiry has been received. We will review it and get back to you shortly.");
+                setTimeout(function() {
+                    window.closeInquiryModal();
+                    clearFeedback();
+                }, 1800);
+            } catch (err) {
+                console.error("Inquiry submit failed:", err);
+                showFeedback("error", "An error occurred while submitting your inquiry. Please try again shortly.");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = "Submit Inquiry";
+            }
+        });
+    })();
     </script>
 </body>
 </html>
