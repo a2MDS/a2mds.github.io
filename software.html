@@ -468,9 +468,9 @@
                     </div>
                 </div>
 
-                <!-- Workspace 전용 네이버 폼 상담/문의 버튼 (새창 열림) -->
+                <!-- Workspace 전용 상담 모달 호출 버튼 -->
                 <div>
-                    <a href="https://m.site.naver.com/2caXL" target="_blank" rel="noopener noreferrer" class="action-btn">a2MDS Workspace 상담 신청 →</a>
+                    <a href="/contact" class="action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('workspace_cta'); }">a2MDS Workspace 상담 신청 →</a>
                     <a href="https://blog.naver.com/a2mds/224453952674" target="_blank" rel="noopener noreferrer" class="action-btn secondary-btn">a2MDS Workspace (<span style="color: #16a34a;">자세히 보기 →</span>)</a>
                 </div>
             </section>
@@ -545,9 +545,8 @@
                     </div>
                 </div>
 
-                <div class="btn-wrapper">
-                    <!-- 외부 링크 보안 강화: rel="noopener noreferrer" 적용 -->
-                    <a href="https://m.site.naver.com/2caXL" target="_blank" rel="noopener noreferrer" class="action-btn">APA Suites 상담 신청</a>
+               <div class="btn-wrapper">
+                    <a href="/contact" class="action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('apa_suites_cta'); }">APA Suites 상담 신청</a>
                     <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" rel="noopener noreferrer" class="action-btn secondary-btn">APA Engineering - Software Suites (<span style="color: #16a34a;">자세히 보기 →</span>)</a>
                 </div>
             </section>
