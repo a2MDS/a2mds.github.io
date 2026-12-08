@@ -427,7 +427,7 @@ function getNormalizedAllowedTabs(user) {
     .filter(Boolean);
 }
 
-const ADMIN_ONLY_TABS = ['assets', 'cockpit'];
+const ADMIN_ONLY_TABS = ['assets', 'cockpit', 'admin'];
 
 function isWorkspaceAdmin(userObj = null) {
   const user = userObj || getStoredUserProfile();
@@ -781,7 +781,7 @@ function toggleGnbDbDropdown(e) {
 async function initializeAuthorizedModules(profile) {
   const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
   if (isWorkspaceAdmin(profile)) {
-    modules.push('initAssetsModule', 'initCockpitModule');
+    modules.push('initAssetsModule', 'initCockpitModule', 'initAdminModule');
   }
   await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
 }
@@ -860,6 +860,8 @@ function switchView(tabKey) {
       }
     } else if (normalizedKey === 'cockpit') {
       if (typeof initCockpitModule === 'function') initCockpitModule();
+    } else if (normalizedKey === 'admin') {
+      if (isWorkspaceAdmin() && typeof initAdminModule === 'function') initAdminModule();
     }
   } catch (e) {
     console.error(`Error switching to tab ${tabKey}:`, e);

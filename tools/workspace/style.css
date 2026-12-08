@@ -1068,33 +1068,7 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #taxStrategyTable .col-tax-base   { width: 155px; } /* 기준경비 */
 #taxStrategyTable .col-tax-note   { width: auto; }  /* 비고 및 계산 근거 */
 
-/* --- [COCKPIT] 4. Contacts (#cockpitContactsTable) --- */
-#cockpitContactsTable { min-width: 1200px; font-size: 0.76rem; }
-#cockpitContactsTable .col-con-no      { width: 3.5%; } /* No. */
-#cockpitContactsTable .col-con-name    { width: 8%; }   /* Name (Email) */
-#cockpitContactsTable .col-con-company { width: 12%; }  /* Company */
-#cockpitContactsTable .col-con-title   { width: 8%; }   /* Job Title */
-#cockpitContactsTable .col-con-imds    { width: 6%; }   /* IMDS */
-#cockpitContactsTable .col-con-reg     { width: 6%; }   /* Reg/RM */
-#cockpitContactsTable .col-con-inquiry { width: 6%; }   /* Inquiry */
-#cockpitContactsTable .col-con-sc      { width: 8%; }   /* Supply Chain */
-#cockpitContactsTable .col-con-koreca  { width: 6%; }   /* KORECA */
-#cockpitContactsTable .col-con-mdsk    { width: 6%; }   /* MDSK */
-#cockpitContactsTable .col-con-remarks { width: auto; } /* Remarks */
-
-/* --- [COCKPIT] 5. Job Postings (#cockpitJobPostingsTable) --- */
-#cockpitJobPostingsTable { font-size: 0.76rem; }
-#cockpitJobPostingsTable .col-job-no       { width: 3.5%; } /* No. */
-#cockpitJobPostingsTable .col-job-source   { width: 6.5%; } /* Source */
-#cockpitJobPostingsTable .col-job-searched { width: 7%; }   /* Searched */
-#cockpitJobPostingsTable .col-job-company  { width: 11%; }  /* Company */
-#cockpitJobPostingsTable .col-job-title    { width: 21%; }  /* Job Title (Link) */
-#cockpitJobPostingsTable .col-job-screen   { width: 8.5%; } /* Screening */
-#cockpitJobPostingsTable .col-job-outreach { width: 8.5%; } /* Outreach Status */
-#cockpitJobPostingsTable .col-job-contact  { width: 13%; }  /* Contact (E-mail) */
-#cockpitJobPostingsTable .col-job-remarks  { width: 21%; }  /* Remarks */
-
-/* --- [COCKPIT] 6. Accounts (#cockpitAccountsTable) --- */
+/* --- [COCKPIT] 4. Accounts (#cockpitAccountsTable) --- */
 #cockpitAccountsTable { min-width: 950px; font-size: 0.78rem; }
 #cockpitAccountsTable .col-acc-no      { width: 45px; }  /* No. */
 #cockpitAccountsTable .col-acc-site    { width: 140px; } /* Site */
@@ -1103,17 +1077,44 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #cockpitAccountsTable .col-acc-id      { width: 240px; } /* ID / Email */
 #cockpitAccountsTable .col-acc-remarks { width: auto; }  /* Remarks */
 
-/* --- [COCKPIT] 7. WS Users (#cockpitWsUsersTable) --- */
-#cockpitWsUsersTable { font-size: 0.77rem; }
-#cockpitWsUsersTable .col-wsu-no      { width: 3.5%; }  /* No. */
-#cockpitWsUsersTable .col-wsu-email   { width: 13.5%; } /* Email (User ID) */
-#cockpitWsUsersTable .col-wsu-name    { width: 8%; }    /* Name */
-#cockpitWsUsersTable .col-wsu-company { width: 9.5%; }  /* Company */
-#cockpitWsUsersTable .col-wsu-compid  { width: 6.5%; }  /* Company ID */
-#cockpitWsUsersTable .col-wsu-tabs    { width: 11%; }   /* Allowed Tabs */
-#cockpitWsUsersTable .col-wsu-status  { width: 5.5%; }  /* Status */
-#cockpitWsUsersTable .col-wsu-role    { width: 5%; }    /* Role */
-#cockpitWsUsersTable .col-wsu-login   { width: 11%; }   /* Last Logged In */
-#cockpitWsUsersTable .col-wsu-expires { width: 7.5%; }  /* Expires At */
-#cockpitWsUsersTable .col-wsu-remarks { width: auto; }  /* Remarks */
-#cockpitWsUsersTable .col-wsu-actions { width: 6.5%; }  /* Actions */
+/* --- [ADMIN] 1. WS Users (#adminWsUsersTable) --- */
+#adminWsUsersTable { font-size: 0.77rem; }
+#adminWsUsersTable .col-wsu-no      { width: 3.5%; }  /* No. */
+#adminWsUsersTable .col-wsu-email   { width: 13.5%; } /* Email (User ID) */
+#adminWsUsersTable .col-wsu-name    { width: 8%; }    /* Name */
+#adminWsUsersTable .col-wsu-company { width: 9.5%; }  /* Company */
+#adminWsUsersTable .col-wsu-compid  { width: 6.5%; }  /* Company ID */
+#adminWsUsersTable .col-wsu-tabs    { width: 11%; }   /* Allowed Tabs */
+#adminWsUsersTable .col-wsu-status  { width: 5.5%; }  /* Status */
+#adminWsUsersTable .col-wsu-role    { width: 5%; }    /* Role */
+#adminWsUsersTable .col-wsu-login   { width: 11%; }   /* Last Logged In */
+#adminWsUsersTable .col-wsu-expires { width: 7.5%; }  /* Expires At */
+#adminWsUsersTable .col-wsu-remarks { width: auto; }  /* Remarks */
+#adminWsUsersTable .col-wsu-actions { width: 6.5%; }  /* Actions */
+
+/* --- [ADMIN] 2. Contacts (#adminContactsTable) --- */
+#adminContactsTable { min-width: 1120px; font-size: 0.76rem; }
+#adminContactsTable .col-con-no      { width: 3.5%; } /* No. */
+#adminContactsTable .col-con-name    { width: 9%; }   /* Name (Email) */
+#adminContactsTable .col-con-company { width: 12%; }  /* Company */
+#adminContactsTable .col-con-title   { width: 8%; }   /* Job Title */
+#adminContactsTable .col-con-phone   { width: 9.5%; } /* Phone */
+#adminContactsTable .col-con-imds    { width: 5.5%; } /* IMDS */
+#adminContactsTable .col-con-reg     { width: 6%; }   /* Reg/RM */
+#adminContactsTable .col-con-sc      { width: 8.5%; } /* Supply Chain */
+#adminContactsTable .col-con-channel { width: 7%; }   /* Channel */
+#adminContactsTable .col-con-remarks { width: auto; } /* Remarks */
+#adminContactsTable .col-con-actions { width: 5.5%; } /* Actions */
+
+/* --- [ADMIN] 3. Inquiry (#adminInquiryTable) --- */
+#adminInquiryTable { min-width: 1080px; font-size: 0.76rem; }
+#adminInquiryTable .col-inq-no      { width: 3.5%; } /* No. */
+#adminInquiryTable .col-inq-date    { width: 11%; }  /* Created (KST) */
+#adminInquiryTable .col-inq-status  { width: 7.5%; } /* Status */
+#adminInquiryTable .col-inq-company { width: 11%; }  /* Company */
+#adminInquiryTable .col-inq-name    { width: 11%; }  /* Name (Email) */
+#adminInquiryTable .col-inq-msg     { width: auto; } /* Message */
+#adminInquiryTable .col-inq-source  { width: 8%; }   /* Source */
+#adminInquiryTable .col-inq-sync    { width: 5.5%; } /* Sync */
+#adminInquiryTable .col-inq-memo    { width: 15%; }  /* Admin Memo */
+#adminInquiryTable .col-inq-actions { width: 5%; }   /* Actions */

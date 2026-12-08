@@ -1,6 +1,6 @@
 /**
  * a2MDS Cockpit Module
- * 5 Domains: Strategy | Finance & Tax (Dashboard + Fixed Costs, Financial Records, Tax Filing) | CRM & Outreach (Contacts, Job Postings) | Accounts | WS Users
+ * 3 Domains: Strategy | Finance & Tax (Dashboard + Fixed Costs, Financial Records, Tax Filing) | Accounts
  */
 
 const COCKPIT_API_URL = window.APP_CONFIG?.COCKPIT_API_URL || 'https://script.google.com/macros/s/AKfycbxwPeAGqxjvBHPRF0S4zrXKOJ-luwhdJk7yFAMYqbDAhS4LR_7s11XWbXM62wERlQkn2A/exec';
@@ -18,10 +18,7 @@ const DEFAULT_TAX_INPUTS = {
 
 const TAB_META = {
   finance: { pfx: 'fin', filterRowId: 'finTableFilterRow', badgeId: 'finBadgeCount' },
-  accounts: { pfx: 'acc', filterRowId: 'accTableFilterRow', badgeId: 'accountsBadgeCount' },
-  contacts: { pfx: 'con', filterRowId: 'conTableFilterRow', badgeId: 'conBadgeCount' },
-  job: { pfx: 'job', filterRowId: 'jobTableFilterRow', badgeId: 'jobBadgeCount' },
-  wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount' }
+  accounts: { pfx: 'acc', filterRowId: 'accTableFilterRow', badgeId: 'accountsBadgeCount' }
 };
 
 let cockpitState = {
@@ -29,28 +26,18 @@ let cockpitState = {
   finance: [],
   fixedCosts: [],
   accounts: [],
-  contacts: [],
-  jobPostings: [],
-  wsUsers: [],
   currentGroup: 'strategy',
   currentFinSub: 'dashboard',
-  currentCrmSub: 'contacts',
   dashboardYear: String(new Date().getFullYear()),
   isLoaded: false,
-  textFilters: { finance: {}, accounts: {}, contacts: {}, job: {}, wsUsers: {} },
+  textFilters: { finance: {}, accounts: {} },
   multiFilters: {
     finance: { type: new Set(), category: new Set(), client: new Set(), transaction: new Set(), taxType: new Set() },
-    accounts: { site: new Set(), companyId: new Set(), rootOrgUnit: new Set() },
-    contacts: { imds: new Set(), regRm: new Set(), inquiry: new Set(), supplyChain: new Set(), koreca: new Set(), mdsk: new Set() },
-    job: { source: new Set(), status: new Set(), outreachStatus: new Set() },
-    wsUsers: { companyId: new Set(), status: new Set(), role: new Set() }
+    accounts: { site: new Set(), companyId: new Set(), rootOrgUnit: new Set() }
   },
   pagination: {
     finance: { page: 1, pageSize: 50 },
-    accounts: { page: 1, pageSize: 50 },
-    contacts: { page: 1, pageSize: 50 },
-    job: { page: 1, pageSize: 50 },
-    wsUsers: { page: 1, pageSize: 50 }
+    accounts: { page: 1, pageSize: 50 }
   },
   taxPeriod: '',
   taxInputs: { ...DEFAULT_TAX_INPUTS }
@@ -114,7 +101,6 @@ function initCockpitModule(forceReload = false) {
 
   if (!cockpitState.isLoaded || forceReload) {
     renderCockpitBase(container);
-    loadWsUsersData();
     loadCockpitData();
   }
 }
@@ -125,9 +111,7 @@ function renderCockpitBase(container) {
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnCockpitGroup_strategy" onclick="switchCockpitGroup('strategy')">🎯 Strategy</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_financeGroup" onclick="switchCockpitGroup('financeGroup')">💰 Finance &amp; Tax</button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_crmGroup" onclick="switchCockpitGroup('crmGroup')">🤝 CRM &amp; Outreach</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_accounts" onclick="switchCockpitGroup('accounts')">🔑 Accounts</button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnCockpitGroup_wsUsers" onclick="switchCockpitGroup('wsUsers')">👥 WS Users</button>
       </div>
       <div class="flex-start gap-1" style="padding-right:4px;">
         <a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer" class="btn-action-soft btn-gnb-pw" style="text-decoration:none;" data-tooltip="Open Google Calendar">📅 Calendar ↗</a>
@@ -311,7 +295,7 @@ function renderCockpitBase(container) {
                   <span id="taxIncomeNetBadge" class="text-sm font-medium" style="padding:2px 8px; border-radius:4px;">-</span>
                 </div>
               </div>
-              <div class="table-wrapper mb-4" style="border:1px solid var(--border-gray); border-radius:4px; min-height:auto; max-height:none; overflow:visible;">
+              <div class="table-wrapper mb-4" style="border:1px solid var(--border-gray); border-radius:4px; min-height:auto; max-height:none; overflow-y:visible;">
                 <table class="data-table" id="taxStrategyTable">
                   <thead><tr></tr></thead>
                   <tbody id="taxStrategyTableBody"></tbody>
@@ -331,112 +315,7 @@ function renderCockpitBase(container) {
       </div>
     </div>
 
-    <!-- GROUP 3: CRM & Outreach -->
-    <div id="cockpitGroup_crmGroup" class="smelter-sub-pane" style="display:none;">
-      <div class="flex-start mb-3">
-        <div class="gadsl-sub-tabs">
-          <button type="button" class="gadsl-sub-tab-btn active" id="btnCrmSub_contacts" onclick="switchCrmSubView('contacts')">📇 Contacts</button>
-          <button type="button" class="gadsl-sub-tab-btn" id="btnCrmSub_job" onclick="switchCrmSubView('job')">💼 Job Postings</button>
-        </div>
-      </div>
-
-      <!-- 3-A. Contacts -->
-      <div id="cockpitSubPaneContacts" class="gadsl-tab-pane active">
-        <div class="viewer-box">
-          <div class="viewer-header">
-            <div class="viewer-title">Contacts Directory <span class="viewer-badge" id="conBadgeCount">0 entries</span></div>
-            <div class="viewer-actions">
-              <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('contacts')" data-tooltip="Clear all filters">🧹 Clear</button>
-            </div>
-          </div>
-          <div class="table-wrapper">
-            <table class="data-table" id="cockpitContactsTable">
-              <thead>
-                <tr>
-                  <th class="data-table-th col-con-no">No.</th>
-                  <th class="data-table-th col-con-name">Name (Email)</th>
-                  <th class="data-table-th col-con-company">Company</th>
-                  <th class="data-table-th col-con-title">Job Title</th>
-                  <th class="data-table-th col-con-imds">IMDS</th>
-                  <th class="data-table-th col-con-reg">Reg/RM</th>
-                  <th class="data-table-th col-con-inquiry">Inquiry</th>
-                  <th class="data-table-th col-con-sc">Supply Chain</th>
-                  <th class="data-table-th col-con-koreca">KORECA</th>
-                  <th class="data-table-th col-con-mdsk">MDSK</th>
-                  <th class="data-table-th col-con-remarks">Remarks</th>
-                </tr>
-                <tr id="conTableFilterRow">
-                  <th class="filter-th"></th>
-                  ${buildTextFilterTh('contacts', 'name', 'Search Name/Email...')}
-                  ${buildTextFilterTh('contacts', 'company', 'Company...')}
-                  ${buildTextFilterTh('contacts', 'jobTitle', 'Title...')}
-                  ${buildMsFilterTh('contacts', 'imds')}
-                  ${buildMsFilterTh('contacts', 'regRm')}
-                  ${buildMsFilterTh('contacts', 'inquiry')}
-                  ${buildMsFilterTh('contacts', 'supplyChain')}
-                  ${buildMsFilterTh('contacts', 'koreca')}
-                  ${buildMsFilterTh('contacts', 'mdsk')}
-                  ${buildTextFilterTh('contacts', 'remarks', 'Remarks...')}
-                </tr>
-              </thead>
-              <tbody id="cockpitContactsTableBody"></tbody>
-            </table>
-          </div>
-          ${buildCockpitPaginationBar('contacts')}
-        </div>
-      </div>
-
-      <!-- 3-B. Job Postings -->
-      <div id="cockpitSubPaneJob" class="gadsl-tab-pane" style="display:none;">
-        <div class="viewer-box">
-          <div class="viewer-header">
-            <div class="viewer-title">Job Postings <span class="viewer-badge" id="jobBadgeCount">0 entries</span></div>
-            <div class="viewer-actions">
-              <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('job')" data-tooltip="Clear all filters">🧹 Clear</button>
-            </div>
-          </div>
-          <div class="bg-slate" style="border-bottom:1px solid var(--border-gray);">
-            <div class="flex-start gap-2" style="padding:8px 14px;">
-              <span class="text-sm font-semibold text-main">💼 Screening Status Overview</span>
-              <span class="viewer-badge text-muted text-xs" id="jobOutreachTotalBadge" style="background:#e2e8f0; padding:1px 6px;">0 entries</span>
-            </div>
-            <div id="jobOutreachSummaryBody" class="flex-start gap-1 flex-wrap" style="padding:6px 14px 12px; background:#fff; border-top:1px solid #f1f5f9;"></div>
-          </div>
-          <div class="table-wrapper">
-            <table class="data-table" id="cockpitJobPostingsTable">
-              <thead>
-                <tr>
-                  <th class="data-table-th col-job-no">No.</th>
-                  <th class="data-table-th col-job-source">Source</th>
-                  <th class="data-table-th col-job-searched">Searched</th>
-                  <th class="data-table-th col-job-company">Company</th>
-                  <th class="data-table-th col-job-title">Job Title (Link)</th>
-                  <th class="data-table-th col-job-screen">Screening</th>
-                  <th class="data-table-th col-job-outreach">Outreach Status</th>
-                  <th class="data-table-th col-job-contact">Contact (E-mail)</th>
-                  <th class="data-table-th col-job-remarks">Remarks</th>
-                </tr>
-                <tr id="jobTableFilterRow">
-                  <th class="filter-th"></th>
-                  ${buildMsFilterTh('job', 'source')}
-                  ${buildTextFilterTh('job', 'dateSearched', 'Date...')}
-                  ${buildTextFilterTh('job', 'company', 'Company...')}
-                  ${buildTextFilterTh('job', 'title', 'Title...')}
-                  ${buildMsFilterTh('job', 'status')}
-                  ${buildMsFilterTh('job', 'outreachStatus')}
-                  ${buildTextFilterTh('job', 'contact', 'Contact/Email...')}
-                  ${buildTextFilterTh('job', 'remarks', 'Remarks...')}
-                </tr>
-              </thead>
-              <tbody id="cockpitJobPostingsTableBody"></tbody>
-            </table>
-          </div>
-          ${buildCockpitPaginationBar('job')}
-        </div>
-      </div>
-    </div>
-
-    <!-- GROUP 4: Accounts -->
+    <!-- GROUP 3: Accounts -->
     <div id="cockpitGroup_accounts" class="smelter-sub-pane" style="display:none;">
       <div class="viewer-box">
         <div class="viewer-header">
@@ -471,55 +350,6 @@ function renderCockpitBase(container) {
         ${buildCockpitPaginationBar('accounts')}
       </div>
     </div>
-
-    <!-- GROUP 5: WS Users -->
-    <div id="cockpitGroup_wsUsers" class="smelter-sub-pane" style="display:none;">
-      <div class="viewer-box">
-        <div class="viewer-header">
-          <div class="viewer-title">Workspace Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
-          <div class="viewer-actions flex-start gap-2">            
-            <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
-            <button type="button" class="btn-action-soft" onclick="resetCockpitFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>            
-          </div>
-        </div>
-        <div class="table-wrapper">
-          <table class="data-table" id="cockpitWsUsersTable">
-            <thead>
-              <tr>
-                <th class="data-table-th col-wsu-no">No.</th>
-                <th class="data-table-th col-wsu-email">Email (User ID)</th>
-                <th class="data-table-th col-wsu-name">Name</th>
-                <th class="data-table-th col-wsu-company">Company</th>
-                <th class="data-table-th col-wsu-compid">Company ID</th>
-                <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
-                <th class="data-table-th col-wsu-status">Status</th>
-                <th class="data-table-th col-wsu-role">Role</th>
-                <th class="data-table-th col-wsu-login">Last Logged In</th>
-                <th class="data-table-th col-wsu-expires">Expires At</th>
-                <th class="data-table-th col-wsu-remarks">Remarks</th>
-                <th class="data-table-th col-wsu-actions">Actions</th>
-              </tr>
-              <tr id="wsuTableFilterRow">
-                <th class="filter-th"></th>
-                ${buildTextFilterTh('wsUsers', 'email', 'Email...')}
-                ${buildTextFilterTh('wsUsers', 'name', 'Name...')}
-                ${buildTextFilterTh('wsUsers', 'companyName', 'Company...')}
-                ${buildMsFilterTh('wsUsers', 'companyId')}
-                ${buildTextFilterTh('wsUsers', 'allowedTabsText', 'Tabs...')}
-                ${buildMsFilterTh('wsUsers', 'status')}
-                ${buildMsFilterTh('wsUsers', 'role')}
-                <th class="filter-th"></th>
-                ${buildTextFilterTh('wsUsers', 'expiresAt', 'YYYY-MM-DD')}
-                ${buildTextFilterTh('wsUsers', 'remarks', 'Remarks...')}
-                <th class="filter-th"></th>
-              </tr>
-            </thead>
-            <tbody id="cockpitWsUsersTableBody"></tbody>
-          </table>
-        </div>
-        ${buildCockpitPaginationBar('wsUsers')}
-      </div>
-    </div>
   `;
 }
 
@@ -549,8 +379,6 @@ async function loadCockpitData() {
       cockpitState.strategy = json.data.strategy || [];
       cockpitState.finance = json.data.finance || [];
       cockpitState.accounts = json.data.accounts || [];
-      cockpitState.contacts = json.data.contacts || [];
-      cockpitState.jobPostings = json.data.jobPostings || [];
       cockpitState.fixedCosts = (json.data.fixedCosts || []).map((r, idx) => Array.isArray(r) ? ({
         no: idx + 1,
         item: trimVal(r[0]),
@@ -564,7 +392,6 @@ async function loadCockpitData() {
       }) : { ...r, no: idx + 1 });
 
       cockpitState.isLoaded = true;
-      setDefaultJobScreeningFilters();
       populateTaxPeriodDropdown();
       populateDashboardYearDropdown();
 
@@ -573,8 +400,6 @@ async function loadCockpitData() {
       renderFixedCostsTable();
       renderFinanceTable();
       renderTaxFilingView();
-      renderContactsTable();
-      renderJobPostingsTable();
       renderAccountsTable();
 
       switchCockpitGroup('strategy');
@@ -589,7 +414,7 @@ async function loadCockpitData() {
 // =========================================================================
 function switchCockpitGroup(group) {
   cockpitState.currentGroup = group;
-  ['strategy', 'financeGroup', 'crmGroup', 'accounts', 'wsUsers'].forEach(g => {
+  ['strategy', 'financeGroup', 'accounts'].forEach(g => {
     document.getElementById(`btnCockpitGroup_${g}`)?.classList.toggle('active', g === group);
     const pane = document.getElementById(`cockpitGroup_${g}`);
     if (pane) pane.style.display = (g === group) ? 'block' : 'none';
@@ -597,12 +422,7 @@ function switchCockpitGroup(group) {
 
   if (group === 'strategy') renderStrategyView();
   if (group === 'financeGroup') switchFinanceSubView(cockpitState.currentFinSub || 'dashboard');
-  if (group === 'crmGroup') switchCrmSubView(cockpitState.currentCrmSub || 'contacts');
   if (group === 'accounts') renderAccountsTable();
-  if (group === 'wsUsers') {
-    if (!cockpitState.wsUsers.length) loadWsUsersData();
-    else renderWsUsersTable();
-  }
 }
 
 function switchFinanceSubView(sub) {
@@ -619,23 +439,10 @@ function switchFinanceSubView(sub) {
   if (sub === 'tax') renderTaxFilingView();
 }
 
-function switchCrmSubView(sub) {
-  cockpitState.currentCrmSub = sub;
-  const map = { contacts: 'cockpitSubPaneContacts', job: 'cockpitSubPaneJob' };
-  Object.entries(map).forEach(([k, paneId]) => {
-    document.getElementById(`btnCrmSub_${k}`)?.classList.toggle('active', k === sub);
-    const pane = document.getElementById(paneId);
-    if (pane) pane.style.display = (k === sub) ? 'block' : 'none';
-  });
-
-  if (sub === 'contacts') renderContactsTable();
-  if (sub === 'job') renderJobPostingsTable();
-}
-
 // =========================================================================
 // 4. UNIFIED MULTISELECT DROPDOWN & PAGINATION / FILTER ENGINE
 // =========================================================================
-const getCockpitDataset = tab => (tab === 'job' ? cockpitState.jobPostings : cockpitState[tab]) || [];
+const getCockpitDataset = tab => cockpitState[tab] || [];
 
 function checkCockpitMultiMatch(cellVal, set) {
   if (!set || !set.size) return true;
@@ -656,8 +463,7 @@ function toggleCockpitDropdown(tab, key) {
     let hasBlank = false;
 
     getCockpitDataset(tab).forEach(item => {
-      const rawVal = (tab === 'job' && key === 'status') ? (item.status || item.screening) : item[key];
-      const v = cleanVal(rawVal);
+      const v = cleanVal(item[key]);
       if (!v) hasBlank = true;
       else uniqueSet.add(v);
     });
@@ -696,9 +502,6 @@ function triggerCockpitTableRender(tab) {
 function renderCockpitTab(tab) {
   if (tab === 'finance') renderFinanceTable();
   else if (tab === 'accounts') renderAccountsTable();
-  else if (tab === 'contacts') renderContactsTable();
-  else if (tab === 'job') renderJobPostingsTable();
-  else if (tab === 'wsUsers') renderWsUsersTable();
 }
 
 function onCockpitTextFilter(tab, col, val) {
@@ -714,7 +517,6 @@ function resetCockpitFilters(tab) {
   document.querySelectorAll(`#${filterRowId} input`).forEach(el => { el.value = ''; });
   document.querySelectorAll(`#${filterRowId} .multiselect-btn-text`).forEach(el => { el.textContent = 'All'; });
 
-  if (tab === 'job') setDefaultJobScreeningFilters();
   triggerCockpitTableRender(tab);
 }
 
@@ -743,7 +545,7 @@ function paginateAndSync(tab, filteredRows) {
   const pagedRows = filteredRows.slice(startIdx, startIdx + p.pageSize);
 
   const badge = document.getElementById(badgeId);
-  if (badge) badge.textContent = tab === 'wsUsers' ? `${totalItems} users` : `${totalItems} entries`;
+  if (badge) badge.textContent = `${totalItems} entries`;
 
   syncPaginationUI({
     infoId: `${pfx}PageInfoDisplay`,
@@ -965,7 +767,7 @@ function renderFixedCostsTable() {
 }
 
 // =========================================================================
-// 7. DATA TABLES (FINANCE, ACCOUNTS, CONTACTS, JOB POSTINGS)
+// 7. DATA TABLES (FINANCE, ACCOUNTS)
 // =========================================================================
 function renderFinanceTable() {
   const tbody = document.getElementById('cockpitFinanceTableBody');
@@ -1064,240 +866,8 @@ function renderAccountsTable() {
     </tr>`).join('');
 }
 
-const copyContactEmail = (email, el, ev) => copyTextToClipboard(email, el, ev);
-
-function renderContactsTable() {
-  const tbody = document.getElementById('cockpitContactsTableBody');
-  if (!tbody) return;
-
-  const f = cockpitState.textFilters.contacts;
-  const mf = cockpitState.multiFilters.contacts;
-
-  const filtered = cockpitState.contacts.filter(row => {
-    if (f.name) {
-      const q = f.name.toLowerCase();
-      if (!String(row.name || '').toLowerCase().includes(q) && !String(row.email || '').toLowerCase().includes(q)) return false;
-    }
-    if (f.company && !String(row.company || '').toLowerCase().includes(f.company.toLowerCase())) return false;
-    if (f.jobTitle && !String(row.jobTitle || '').toLowerCase().includes(f.jobTitle.toLowerCase())) return false;
-    if (['imds', 'regRm', 'inquiry', 'supplyChain', 'koreca', 'mdsk'].some(k => !checkCockpitMultiMatch(row[k], mf[k]))) return false;
-    if (f.remarks && !String(row.remarks || '').toLowerCase().includes(f.remarks.toLowerCase())) return false;
-    return true;
-  });
-
-  const { pagedRows, startIdx } = paginateAndSync('contacts', filtered);
-  if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">No records found.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = pagedRows.map((r, idx) => {
-    const name = cleanVal(r.name), email = cleanVal(r.email);
-    const nameHtml = email
-      ? `<span class="clickable-cid cell-ellipsis" style="max-width:100%; vertical-align:middle;" data-email="${escapeHtmlAttr(email)}" onclick="copyContactEmail(this.getAttribute('data-email'), this, event)" data-tooltip="Click to copy email">${escapeHtml(name || email)}</span>`
-      : `<span class="cell-ellipsis" style="display:inline-block; max-width:100%; vertical-align:middle;" title="${escapeHtmlAttr(name)}">${escapeHtml(name || '-')}</span>`;
-
-    return `
-      <tr>
-        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
-        <td class="data-cell">${nameHtml}</td>
-        <td class="data-cell text-body">${escapeHtml(r.company)}</td>
-        <td class="data-cell cell-center text-muted">${escapeHtml(r.jobTitle)}</td>
-        <td class="data-cell cell-center">${escapeHtml(r.imds)}</td>
-        <td class="data-cell cell-center">${escapeHtml(r.regRm)}</td>
-        <td class="data-cell cell-center">${escapeHtml(r.inquiry)}</td>
-        <td class="data-cell cell-center text-primary">${escapeHtml(r.supplyChain)}</td>
-        <td class="data-cell cell-center">${escapeHtml(r.koreca)}</td>
-        <td class="data-cell cell-center">${escapeHtml(r.mdsk)}</td>
-        <td class="data-cell col-multiline">${escapeHtml(r.remarks)}</td>
-      </tr>`;
-  }).join('');
-}
-
-function renderJobPostingsTable() {
-  const tbody = document.getElementById('cockpitJobPostingsTableBody');
-  if (!tbody) return;
-
-  const f = cockpitState.textFilters.job;
-  const mf = cockpitState.multiFilters.job;
-
-  const filtered = cockpitState.jobPostings.filter(row => {
-    if (!checkCockpitMultiMatch(row.source, mf.source)) return false;
-    if (f.dateSearched && !String(row.dateSearched || '').includes(f.dateSearched)) return false;
-    if (f.company && !String(row.company || '').toLowerCase().includes(f.company.toLowerCase())) return false;
-    if (f.title && !String(row.title || '').toLowerCase().includes(f.title.toLowerCase())) return false;
-    if (!checkCockpitMultiMatch(row.status || row.screening, mf.status)) return false;
-    if (!checkCockpitMultiMatch(row.outreachStatus, mf.outreachStatus)) return false;
-    if (f.contact) {
-      const q = f.contact.toLowerCase();
-      if (!String(row.contactName || '').toLowerCase().includes(q) && !String(row.contactEmail || '').toLowerCase().includes(q)) return false;
-    }
-    if (f.remarks && !String(row.remarks || '').toLowerCase().includes(f.remarks.toLowerCase())) return false;
-    return true;
-  }).sort((a, b) => String(b.dateSearched || '').localeCompare(String(a.dateSearched || '')));
-
-  const { pagedRows, startIdx } = paginateAndSync('job', filtered);
-  if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No records found.</td></tr>';
-    updateJobOutreachSummary();
-    return;
-  }
-
-  tbody.innerHTML = pagedRows.map((r, idx) => {
-    const link = cleanVal(r.link), title = cleanVal(r.title);
-    const status = cleanVal(r.status || r.screening), outreach = cleanVal(r.outreachStatus);
-    const cName = cleanVal(r.contactName), cEmail = cleanVal(r.contactEmail);
-
-    const titleHtml = link
-      ? `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" title="Open Job Link">${escapeHtml(title || 'Link')}</a>`
-      : escapeHtml(title);
-
-    const contactHtml = cEmail
-      ? `<span class="clickable-cid" data-email="${escapeHtmlAttr(cEmail)}" onclick="copyContactEmail(this.getAttribute('data-email'), this, event)" data-tooltip="Click to copy email">${escapeHtml(cName || cEmail)}</span>`
-      : (cName ? `<span class="text-body">${escapeHtml(cName)}</span>` : '');
-
-    const stClean = status.toLowerCase().replace(/[\s-_]+/g, '');
-    const statusColor = stClean === 'inprogress' ? '#16a34a' : (stClean === 'reachedout' ? '#7c3aed' : '#64748b');
-
-    return `
-      <tr>
-        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
-        <td class="data-cell text-main">${escapeHtml(cleanVal(r.source))}</td>
-        <td class="data-cell cell-center text-muted font-mono">${escapeHtml(cleanVal(r.dateSearched))}</td>
-        <td class="data-cell text-body">${escapeHtml(cleanVal(r.company))}</td>
-        <td class="data-cell col-multiline">${titleHtml}</td>
-        <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(status)}</td>
-        <td class="data-cell cell-center">${outreach ? `<span class="text-body">${escapeHtml(outreach)}</span>` : ''}</td>
-        <td class="data-cell">${contactHtml}</td>
-        <td class="data-cell col-multiline">${escapeHtml(cleanVal(r.remarks))}</td>
-      </tr>`;
-  }).join('');
-
-  updateJobOutreachSummary();
-}
-
 // =========================================================================
-// 8. JOB POSTINGS SCREENING OVERVIEW CHIPS
-// =========================================================================
-function setDefaultJobScreeningFilters() {
-  const statusSet = cockpitState.multiFilters.job.status;
-  statusSet.clear();
-  statusSet.add('(blank)');
-
-  cockpitState.jobPostings.forEach(r => {
-    const raw = cleanVal(r.status || r.screening);
-    if (raw.toLowerCase().replace(/[\s-_]+/g, '') === 'inprogress') statusSet.add(raw);
-  });
-
-  WsDropdown.syncLabel('jobMsText_status', statusSet);
-}
-
-function getSummaryChipStyle(theme, active) {
-  const styles = {
-    blank: active
-      ? { chip: 'background:#475569;color:#fff;border:1px solid #334155;', badge: 'background:rgba(255,255,255,0.25);color:#fff;' }
-      : { chip: 'background:#f8fafc;color:#64748b;border:1px solid #cbd5e1;', badge: 'background:#e2e8f0;color:#475569;' },
-    inprogress: active
-      ? { chip: 'background:#16a34a;color:#fff;border:1px solid #15803d;', badge: 'background:rgba(255,255,255,0.25);color:#fff;' }
-      : { chip: 'background:#f0fdf4;color:#16a34a;border:1px solid #86efac;', badge: 'background:#dcfce7;color:#15803d;' },
-    reachedout: active
-      ? { chip: 'background:#7c3aed;color:#fff;border:1px solid #6d28d9;', badge: 'background:rgba(255,255,255,0.25);color:#fff;' }
-      : { chip: 'background:#faf5ff;color:#7c3aed;border:1px solid #d8b4fe;', badge: 'background:#ede9fe;color:#6d28d9;' },
-    outreach_sub: active
-      ? { chip: 'background:#0d9488;color:#fff;border:1px solid #0f766e;', badge: 'background:rgba(255,255,255,0.25);color:#fff;' }
-      : { chip: 'background:#f0fdfa;color:#0f766e;border:1px solid #99f6e4;', badge: 'background:#ccfbf1;color:#0f766e;' }
-  };
-  return styles[theme] || styles.blank;
-}
-
-function updateJobOutreachSummary() {
-  const container = document.getElementById('jobOutreachSummaryBody');
-  const badge = document.getElementById('jobOutreachTotalBadge');
-  if (!container) return;
-
-  const allJobs = cockpitState.jobPostings || [];
-  if (badge) badge.textContent = `${allJobs.length} total`;
-
-  let blankCount = 0, reachedOutCount = 0, inProgressCount = 0;
-  const outreachCounts = {};
-
-  allJobs.forEach(r => {
-    const rawSt = cleanVal(r.status || r.screening);
-    const stClean = rawSt.toLowerCase().replace(/[\s-_]+/g, '');
-    if (!rawSt) blankCount++;
-    else if (stClean === 'inprogress') {
-      inProgressCount++;
-      const ov = cleanVal(r.outreachStatus);
-      if (ov) outreachCounts[ov] = (outreachCounts[ov] || 0) + 1;
-    } else if (stClean === 'reachedout') reachedOutCount++;
-  });
-
-  const statusSet = cockpitState.multiFilters.job.status;
-  const outreachSet = cockpitState.multiFilters.job.outreachStatus;
-  const normArr = Array.from(statusSet).map(s => s.toLowerCase().replace(/[\s-_]+/g, ''));
-
-  const isBlank = statusSet.size === 1 && statusSet.has('(blank)');
-  const isReached = statusSet.size === 1 && normArr.includes('reachedout');
-  const isInProg = statusSet.size > 0 && normArr.every(s => s === 'inprogress') && !outreachSet.size;
-
-  const chipHtml = (label, count, theme, active, action) => {
-    const st = getSummaryChipStyle(theme, active);
-    return `<span class="insight-chip tag" style="font-size:0.74rem;padding:3px 9px;${st.chip}" onclick="${action}">${label} <span class="insight-chip-badge font-semibold text-xs" style="border-radius:4px;padding:1px 5px;margin-left:4px;${st.badge}">${count}</span></span>`;
-  };
-
-  const subChips = Object.keys(outreachCounts).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true })).map(k => {
-    const active = normArr.includes('inprogress') && outreachSet.has(k);
-    return chipHtml(`↳ ${escapeHtml(k)}`, outreachCounts[k], 'outreach_sub', active, `filterJobSummaryGroup('OUTREACH', '${escapeHtmlAttr(k)}')`);
-  }).join('');
-
-  container.innerHTML = [
-    chipHtml('Blank (공란)', blankCount, 'blank', isBlank, "filterJobSummaryGroup('BLANK')"),
-    '<span style="color:#cbd5e1;margin:0 4px;align-self:center;">|</span>',
-    chipHtml('In Progress', inProgressCount, 'inprogress', isInProg, "filterJobSummaryGroup('IN_PROGRESS')"),
-    subChips,
-    '<span style="color:#cbd5e1;margin:0 4px;align-self:center;">|</span>',
-    chipHtml('Reached out', reachedOutCount, 'reachedout', isReached, "filterJobSummaryGroup('REACHED_OUT')")
-  ].join('');
-}
-
-function filterJobSummaryGroup(type, subVal = null) {
-  const statusSet = cockpitState.multiFilters.job.status;
-  const outreachSet = cockpitState.multiFilters.job.outreachStatus;
-  const normArr = Array.from(statusSet).map(s => s.toLowerCase().replace(/[\s-_]+/g, ''));
-
-  const addMatchingStatus = targetClean => {
-    statusSet.clear();
-    cockpitState.jobPostings.forEach(r => {
-      const raw = cleanVal(r.status || r.screening);
-      if (raw.toLowerCase().replace(/[\s-_]+/g, '') === targetClean) statusSet.add(raw);
-    });
-  };
-
-  if (type === 'BLANK') {
-    (statusSet.size === 1 && statusSet.has('(blank)')) ? statusSet.clear() : (statusSet.clear(), statusSet.add('(blank)'));
-    outreachSet.clear();
-  } else if (type === 'IN_PROGRESS') {
-    (statusSet.size > 0 && normArr.every(s => s === 'inprogress') && !outreachSet.size) ? statusSet.clear() : addMatchingStatus('inprogress');
-    outreachSet.clear();
-  } else if (type === 'OUTREACH' && subVal) {
-    if (normArr.includes('inprogress') && outreachSet.has(subVal)) {
-      statusSet.clear(); outreachSet.clear();
-    } else {
-      addMatchingStatus('inprogress');
-      outreachSet.clear(); outreachSet.add(subVal);
-    }
-  } else if (type === 'REACHED_OUT') {
-    (statusSet.size === 1 && normArr.includes('reachedout')) ? statusSet.clear() : addMatchingStatus('reachedout');
-    outreachSet.clear();
-  }
-
-  WsDropdown.syncLabel('jobMsText_status', statusSet);
-  WsDropdown.syncLabel('jobMsText_outreachStatus', outreachSet);
-  triggerCockpitTableRender('job');
-}
-
-// =========================================================================
-// 9. TAX FILING ENGINE (VAT & INCOME TAX SIMULATION)
+// 8. TAX FILING ENGINE (VAT & INCOME TAX SIMULATION)
 // =========================================================================
 function populateTaxPeriodDropdown() {
   const select = document.getElementById('taxFilingPeriodSelect');
@@ -1464,333 +1034,10 @@ function renderTaxFilingView() {
   }
 }
 
-// =========================================================================
-// 10. WS USERS MANAGEMENT (Supabase ws_profiles + admin-users Edge Function)
-// =========================================================================
-const WS_AVAILABLE_TABS = [
-  { key: 'all', label: 'All (전체 허용)' },
-  { key: 'chemhub', label: 'ChemHub' },
-  { key: 'imds', label: 'IMDS' },
-  { key: 'smelter', label: 'Smelter' },
-  { key: 'minerals', label: 'Minerals' }
-];
-
-let editingWsUserId = null;
-let resettingWsUserId = null;
-
-async function callAdminUsersFunction(payload) {
-  if (!window.supabaseClient) throw new Error('Supabase client not initialized.');
-  const { data: sessionData } = await window.supabaseClient.auth.getSession();
-  const token = sessionData?.session?.access_token;
-  if (!token) throw new Error('Active session token not found.');
-
-  const resp = await fetch(`${SUPABASE_URL}/functions/v1/admin-users`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-      'apikey': SUPABASE_ANON_KEY
-    },
-    body: JSON.stringify(payload)
-  });
-
-  const res = await resp.json();
-  if (!resp.ok || !res.success) throw new Error(res.error || `Edge Function error (${resp.status})`);
-  return res;
-}
-
-async function loadWsUsersData() {
-  if (!window.supabaseClient) return;
-  try {
-    const { data, error } = await window.supabaseClient
-      .from('ws_profiles')
-      .select('*')
-      .order('created_at', { ascending: true });
-    if (error) throw error;
-
-    cockpitState.wsUsers = (data || []).map(u => {
-      const tabsArr = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : [];
-      return {
-        userId: u.user_id,
-        email: u.email || '',
-        firstName: u.first_name || '',
-        lastName: u.last_name || '',
-        name: [u.first_name, u.last_name].filter(Boolean).join(' '),
-        companyName: u.company_name || '',
-        companyId: u.company_id || '',
-        allowedTabs: tabsArr,
-        allowedTabsText: tabsArr.join(', '),
-        status: u.status || 'Active',
-        failedAttempts: Number(u.failed_attempts) || 0,
-        role: u.role || 'User',
-        lastLoginAt: u.last_login_at ? formatKstTimestampDetailed(u.last_login_at) : '',
-        expiresAt: u.expires_at || '',
-        remarks: u.remarks || ''
-      };
-    });
-
-    renderWsUsersTable();
-  } catch (err) {
-    console.error('Failed to load WS Users:', err);
-  }
-}
-
-function renderWsUsersTable() {
-  const tbody = document.getElementById('cockpitWsUsersTableBody');
-  if (!tbody) return;
-
-  const f = cockpitState.textFilters.wsUsers;
-  const mf = cockpitState.multiFilters.wsUsers;
-
-  const filtered = cockpitState.wsUsers.filter(row => {
-    if (f.email && !row.email.toLowerCase().includes(f.email.toLowerCase())) return false;
-    if (f.name && !row.name.toLowerCase().includes(f.name.toLowerCase())) return false;
-    if (f.companyName && !row.companyName.toLowerCase().includes(f.companyName.toLowerCase())) return false;
-    if (!checkCockpitMultiMatch(row.companyId, mf.companyId)) return false;
-    if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText.toLowerCase())) return false;
-    if (!checkCockpitMultiMatch(row.status, mf.status)) return false;
-    if (!checkCockpitMultiMatch(row.role, mf.role)) return false;
-    if (f.expiresAt && !row.expiresAt.includes(f.expiresAt)) return false;
-    if (f.remarks && !row.remarks.toLowerCase().includes(f.remarks.toLowerCase())) return false;
-    return true;
-  });
-
-  const { pagedRows, startIdx } = paginateAndSync('wsUsers', filtered);
-  if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="empty-state-row text-sm">No workspace users found.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = pagedRows.map((r, idx) => {
-    const isLocked = r.status === 'Locked';
-    const statusColor = isLocked ? '#dc2626' : (r.status === 'Active' ? 'var(--primary-green)' : '#94a3b8');
-    const statusLabel = (isLocked || r.failedAttempts > 0) ? `${r.status} (${r.failedAttempts})` : r.status;
-    const roleColor = r.role === 'Admin' ? '#0284c7' : 'var(--text-body)';
-    return `
-      <tr>
-        <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
-        <td class="data-cell cell-left cell-ellipsis text-main" title="${escapeHtmlAttr(r.email)}">${escapeHtml(r.email)}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.companyName)}">${escapeHtml(r.companyName)}</td>
-        <td class="data-cell cell-center font-mono">${escapeHtml(r.companyId)}</td>
-        <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.allowedTabsText)}">${escapeHtml(r.allowedTabsText)}</td>
-        <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(statusLabel)}</td>
-        <td class="data-cell cell-center" style="color:${roleColor};">${escapeHtml(r.role)}</td>
-        <td class="data-cell cell-center font-mono text-muted text-xs">${escapeHtml(r.lastLoginAt)}</td>
-        <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
-        <td class="data-cell cell-center">
-          <div class="flex-center gap-1">
-            <button type="button" class="btn-row-action btn-edit" onclick="openWsUserFormModal('${r.userId}')" title="Edit User">📝</button>
-            <button type="button" class="btn-row-action text-info" onclick="openWsUserResetPwModal('${r.userId}')" title="Reset Password">🔑</button>
-            <button type="button" class="btn-row-action btn-del" onclick="deleteWsUser('${r.userId}')" title="Delete User">🗑️</button>
-          </div>
-        </td>
-      </tr>`;
-  }).join('');
-}
-
-function openWsUserFormModal(userId = null) {
-  editingWsUserId = userId;
-  const target = userId ? cockpitState.wsUsers.find(u => u.userId === userId) : null;
-
-  let modal = document.getElementById('modalCockpitWsUserForm');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modalCockpitWsUserForm';
-    modal.className = 'modal-overlay';
-    modal.innerHTML = `
-      <div class="modal-card modal-card-flex" style="max-width:540px; width:95%;">
-        <div class="modal-header-row">
-          <h3 class="modal-title-text" id="lblWsUserModalTitle">Create Workspace User</h3>
-          <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">&times;</button>
-        </div>
-        <div class="modal-scroll-body">
-          <div class="flex-start gap-2">
-            <div class="modal-field" style="flex:6;">
-              <label class="text-sm font-medium text-muted">Email (User ID) *</label>
-              <input type="email" id="inpWsuEmail" placeholder="user@company.com">
-            </div>
-            <div class="modal-field" id="wrapWsuPassword" style="flex:4;">
-              <label class="text-sm font-medium text-muted">Initial Password *</label>
-              <input type="text" id="inpWsuPassword" placeholder="Min 6 chars">
-            </div>
-          </div>
-          <div class="modal-grid-2">
-            <div class="modal-field"><label class="text-sm font-medium text-muted">First Name</label><input type="text" id="inpWsuFirstName"></div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Last Name</label><input type="text" id="inpWsuLastName"></div>
-          </div>
-          <div class="flex-start gap-2">
-            <div class="modal-field" style="flex:6;"><label class="text-sm font-medium text-muted">Company Name *</label><input type="text" id="inpWsuCompanyName" placeholder="e.g. Hanon Systems"></div>
-            <div class="modal-field" style="flex:4;"><label class="text-sm font-medium text-muted">Company ID *</label><input type="text" id="inpWsuCompanyId" list="dlWsuCompanyIds" placeholder="e.g. WS2603"><datalist id="dlWsuCompanyIds"></datalist></div>
-          </div>
-          <div class="flex-start gap-2">
-            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Role</label><select id="selWsuRole" class="page-select"><option value="User">User</option><option value="Admin">Admin</option></select></div>
-            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Status</label><select id="selWsuStatus" class="page-select"><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Locked">Locked</option></select></div>
-            <div class="modal-field" style="flex:1;"><label class="text-sm font-medium text-muted">Expires At</label><input type="date" id="inpWsuExpiresAt"></div>
-          </div>
-          <div class="modal-field">
-            <label class="text-sm font-medium text-muted">Allowed Tabs (Workspace Only)</label>
-            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;"></div>
-          </div>
-          <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks</label><input type="text" id="inpWsuRemarks"></div>
-          <p id="lblWsuFormError" class="modal-err-msg"></p>
-        </div>
-        <div class="modal-footer-row">
-          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalCockpitWsUserForm').style.display='none'">Cancel</button>
-          <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuForm" onclick="submitWsUserFormModal()">Save User</button>
-        </div>
-      </div>`;
-    document.body.appendChild(modal);
-  }
-
-  const dl = document.getElementById('dlWsuCompanyIds');
-  if (dl) {
-    const existingIds = Array.from(new Set(cockpitState.wsUsers.map(u => u.companyId).filter(Boolean))).sort();
-    dl.innerHTML = existingIds.map(id => `<option value="${escapeHtmlAttr(id)}">`).join('');
-  }
-
-  document.getElementById('lblWsUserModalTitle').textContent = target ? `Edit User: ${target.email}` : 'Create Workspace User';
-  document.getElementById('lblWsuFormError').style.display = 'none';
-
-  const inpEmail = document.getElementById('inpWsuEmail');
-  inpEmail.value = target ? target.email : '';
-  inpEmail.readOnly = Boolean(target);
-  inpEmail.style.background = target ? '#f1f5f9' : '#fff';
-  document.getElementById('wrapWsuPassword').style.display = target ? 'none' : 'flex';
-  document.getElementById('inpWsuPassword').value = '';
-  document.getElementById('inpWsuFirstName').value = target ? target.firstName : '';
-  document.getElementById('inpWsuLastName').value = target ? target.lastName : '';
-  document.getElementById('inpWsuCompanyName').value = target ? target.companyName : '';
-  document.getElementById('inpWsuCompanyId').value = target ? target.companyId : '';
-  document.getElementById('selWsuRole').value = target ? target.role : 'User';
-  document.getElementById('selWsuStatus').value = target ? target.status : 'Active';
-  document.getElementById('inpWsuExpiresAt').value = target ? target.expiresAt : '';
-  document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
-
-  const selectedTabs = new Set((target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals']).map(t => t.toLowerCase()));
-  document.getElementById('wrapWsuAllowedTabs').innerHTML = WS_AVAILABLE_TABS.map(t => `
-    <label class="flex-start gap-1 text-sm" style="cursor:pointer; margin-right:8px;">
-      <input type="checkbox" class="chk-wsu-tab" value="${t.key}" ${selectedTabs.has(t.key) ? 'checked' : ''}>
-      <span>${t.label}</span>
-    </label>`).join('');
-
-  modal.style.display = 'flex';
-}
-
-async function submitWsUserFormModal() {
-  const errEl = document.getElementById('lblWsuFormError');
-  const btn = document.getElementById('btnSubmitWsuForm');
-  const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
-
-  const email = document.getElementById('inpWsuEmail').value.trim().toLowerCase();
-  const password = document.getElementById('inpWsuPassword').value.trim();
-  const first_name = document.getElementById('inpWsuFirstName').value.trim();
-  const last_name = document.getElementById('inpWsuLastName').value.trim();
-  const company_name = document.getElementById('inpWsuCompanyName').value.trim();
-  const company_id = document.getElementById('inpWsuCompanyId').value.trim();
-  const role = document.getElementById('selWsuRole').value;
-  const status = document.getElementById('selWsuStatus').value;
-  const expires_at = document.getElementById('inpWsuExpiresAt').value || null;
-  const remarks = document.getElementById('inpWsuRemarks').value.trim();
-  const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
-
-  if (!email || !company_name || !company_id) return showErr('Email, Company Name, and Company ID are required.');
-  if (!editingWsUserId && password.length < 6) return showErr('Initial password must be at least 6 characters.');
-
-  btn.disabled = true; btn.textContent = 'Saving...';
-  if (errEl) errEl.style.display = 'none';
-
-  try {
-    await callAdminUsersFunction(editingWsUserId
-      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, role, expires_at, remarks }
-      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, role, expires_at, remarks }
-    );
-    document.getElementById('modalCockpitWsUserForm').style.display = 'none';
-    await loadWsUsersData();
-  } catch (err) {
-    showErr(err.message);
-  } finally {
-    btn.disabled = false; btn.textContent = 'Save User';
-  }
-}
-
-function openWsUserResetPwModal(userId) {
-  const target = cockpitState.wsUsers.find(u => u.userId === userId);
-  if (!target) return;
-  resettingWsUserId = userId;
-
-  let modal = document.getElementById('modalCockpitWsUserResetPw');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modalCockpitWsUserResetPw';
-    modal.className = 'modal-overlay';
-    modal.innerHTML = `
-      <div class="modal-card" style="max-width:400px;">
-        <div class="modal-header-row">
-          <h3 class="modal-title-text" id="lblWsuResetPwTitle">Reset Password</h3>
-          <button type="button" class="drawer-close" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">&times;</button>
-        </div>
-        <div class="modal-field">
-          <label class="text-sm font-medium text-muted">New Password (Min 6 chars)</label>
-          <input type="text" id="inpWsuNewPw" placeholder="Enter new password">
-        </div>
-        <p id="lblWsuResetPwErr" class="modal-err-msg"></p>
-        <div class="modal-footer-row">
-          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalCockpitWsUserResetPw').style.display='none'">Cancel</button>
-          <button type="button" class="btn-act btn-save-all" id="btnSubmitWsuResetPw" onclick="submitWsUserResetPw()">Update Password</button>
-        </div>
-      </div>`;
-    document.body.appendChild(modal);
-  }
-
-  document.getElementById('lblWsuResetPwTitle').textContent = `Reset PW: ${target.email}`;
-  document.getElementById('inpWsuNewPw').value = '';
-  document.getElementById('lblWsuResetPwErr').style.display = 'none';
-  modal.style.display = 'flex';
-}
-
-async function submitWsUserResetPw() {
-  if (!resettingWsUserId) return;
-  const newPw = document.getElementById('inpWsuNewPw').value.trim();
-  const errEl = document.getElementById('lblWsuResetPwErr');
-  const btn = document.getElementById('btnSubmitWsuResetPw');
-
-  if (newPw.length < 6) {
-    if (errEl) { errEl.textContent = 'Password must be at least 6 characters.'; errEl.style.display = 'block'; }
-    return;
-  }
-
-  btn.disabled = true; btn.textContent = 'Updating...';
-  try {
-    await callAdminUsersFunction({ action: 'reset_password', user_id: resettingWsUserId, new_password: newPw });
-    document.getElementById('modalCockpitWsUserResetPw').style.display = 'none';
-  } catch (err) {
-    if (errEl) { errEl.textContent = err.message; errEl.style.display = 'block'; }
-  } finally {
-    btn.disabled = false; btn.textContent = 'Update Password';
-  }
-}
-
-async function deleteWsUser(userId) {
-  const target = cockpitState.wsUsers.find(u => u.userId === userId);
-  if (!target || !confirm(`Delete workspace user [${target.email}] permanently?`)) return;
-
-  try {
-    await callAdminUsersFunction({ action: 'delete_user', user_id: userId });
-    await loadWsUsersData();
-  } catch (err) {
-    alert(`Delete failed: ${err.message}`);
-  }
-}
-
 Object.assign(window, {
   initCockpitModule, loadCockpitData,
-  switchCockpitGroup, switchFinanceSubView, switchCrmSubView,
+  switchCockpitGroup, switchFinanceSubView,
   onDashboardYearChange, navigateToFinanceWithFilter,
   onTaxPeriodChange, onTaxInputChange, onTaxRateChange, resetTaxInputsToDefault,
-  toggleCockpitDropdown, onCockpitTextFilter, resetCockpitFilters, goToCockpitPage, changeCockpitPageSize,
-  copyContactEmail, filterJobSummaryGroup,
-  loadWsUsersData, openWsUserFormModal, submitWsUserFormModal,
-  openWsUserResetPwModal, submitWsUserResetPw, deleteWsUser
+  toggleCockpitDropdown, onCockpitTextFilter, resetCockpitFilters, goToCockpitPage, changeCockpitPageSize
 });

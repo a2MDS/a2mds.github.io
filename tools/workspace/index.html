@@ -745,6 +745,7 @@
     <div class="gnb-tabs" id="gnbTabsContainer">
       <button type="button" class="gnb-tab-btn" id="btnTabAssets" data-tab="assets" onclick="switchView('assets')">Assets</button>
       <button type="button" class="gnb-tab-btn" id="btnTabCockpit" data-tab="cockpit" onclick="switchView('cockpit')">Cockpit</button>
+      <button type="button" class="gnb-tab-btn" id="btnTabAdmin" data-tab="admin" style="display:none;" onclick="switchView('admin')">Admin</button>
       <button type="button" class="gnb-tab-btn" id="btnTabChemhub" data-tab="chemhub" onclick="switchView('chemhub')">ChemHub</button>
       <button type="button" class="gnb-tab-btn" id="btnTabImds" data-tab="imds" onclick="switchView('imds')">IMDS</button>
       <button type="button" class="gnb-tab-btn" id="btnTabSmelter" data-tab="smelter" onclick="switchView('smelter')">Smelter</button>
@@ -2148,11 +2149,25 @@
     <div id="cockpit-module"></div>
   </section>
 
+  <!-- ==================== 6. ADMIN VIEW ==================== -->
+  <section id="viewAdmin" class="tab-view-panel">
+    <div class="header-container">
+      <div class="header-top-row">
+        <div class="header-text-group">
+          <h2><span class="highlight-green">Workspace Admin</span></h2>
+          <p class="header-desc">Where Workspace Users, Contacts &amp; Inquiries Are Managed.</p>
+        </div>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+      </div>
+    </div>
+    <div id="admin-module"></div>
+  </section>
+
 </div>
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=4.0"></script>
+<script src="js/core.js?v=4.1"></script>
 <script src="js/assets.js?v=2.0"></script>
 <script src="js/chemhub.js?v=3.0"></script>
 <script src="js/imds_application.js?v=4.0"></script>
@@ -2162,7 +2177,8 @@
 <script src="js/smelter.js?v=4.0"></script>
 <script src="js/minerals_parser.js?v=3.0"></script>
 <script src="js/minerals_suite.js?v=4.0"></script>
-<script src="js/cockpit.js?v=3.0"></script>
+<script src="js/cockpit.js?v=3.1"></script>
+<script src="js/admin.js?v=1.0"></script>
 
 </body>
 </html>
