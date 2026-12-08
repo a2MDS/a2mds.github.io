@@ -88,20 +88,22 @@ body {
   color: #fff; background: var(--primary-green); border-color: var(--primary-green);
   font-weight: 700; box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
 }
-.gnb-user-actions { display: flex; align-items: center; gap: 12px; }
-.gnb-user-badge {
-  display: none; align-items: center; padding: 0 12px; background: transparent;
-  border-left: 1px solid var(--border-darker); border-right: 1px solid var(--border-darker);
-  font-size: 0.78rem; font-weight: 500; color: var(--text-muted); letter-spacing: -0.01em;
-}
+.gnb-user-actions { display: flex; align-items: center; gap: 8px; }
 .gnb-role-pill {
-  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 12px;
-  font-size: 0.72rem; font-weight: 600; margin-left: 6px;
+  display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 10px;
+  font-size: 0.70rem; font-weight: 600; line-height: 1.3;
 }
 .gnb-role-pill.admin { background: var(--primary-green-light); color: var(--primary-green-hover); border: 1px solid #86efac; }
 .gnb-role-pill.user, .gnb-role-pill.viewer { background: #f1f5f9; color: #475569; border: 1px solid var(--border-darker); }
 .btn-gnb-pw { background: #fff; border: 1px solid var(--border-darker); font-size: 0.80rem; padding: 5px 9px; transition: all 0.2s ease; }
 .btn-gnb-pw:hover { background: #f1f5f9; border-color: var(--text-muted); color: var(--text-main); }
+.gnb-account-profile-box { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
+.gnb-account-name { font-size: 0.82rem; font-weight: 600; color: var(--text-main); line-height: 1.35; }
+.gnb-account-meta { font-size: 0.73rem; color: var(--text-muted); line-height: 1.35; word-break: break-all; }
+.gnb-account-action-btn {
+  width: 100%; background: transparent; border: none; cursor: pointer;
+  font-family: inherit; text-align: left;
+}
 
 .gnb-db-dropdown-wrap { position: relative; }
 .gnb-db-dropdown-menu {
@@ -1088,18 +1090,17 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 
 /* --- [ADMIN] 1. WS Users (#adminWsUsersTable) --- */
 #adminWsUsersTable { font-size: 0.77rem; }
-#adminWsUsersTable .col-wsu-no      { width: 3.5%; }  /* No. */
-#adminWsUsersTable .col-wsu-email   { width: 13.5%; } /* Email (User ID) */
-#adminWsUsersTable .col-wsu-name    { width: 8%; }    /* Name */
-#adminWsUsersTable .col-wsu-company { width: 9.5%; }  /* Company */
-#adminWsUsersTable .col-wsu-compid  { width: 6.5%; }  /* Company ID */
-#adminWsUsersTable .col-wsu-tabs    { width: 11%; }   /* Allowed Tabs */
-#adminWsUsersTable .col-wsu-status  { width: 5.5%; }  /* Status */
-#adminWsUsersTable .col-wsu-role    { width: 5%; }    /* Role */
-#adminWsUsersTable .col-wsu-login   { width: 11%; }   /* Last Logged In */
-#adminWsUsersTable .col-wsu-expires { width: 7.5%; }  /* Expires At */
+#adminWsUsersTable .col-wsu-no      { width: 3%; }  /* No. */
+#adminWsUsersTable .col-wsu-email   { width: 14%; } /* Email (User ID) */
+#adminWsUsersTable .col-wsu-name    { width: 9%; }    /* Name */
+#adminWsUsersTable .col-wsu-company { width: 10%; }   /* Company */
+#adminWsUsersTable .col-wsu-compid  { width: 7%; }    /* Company ID */
+#adminWsUsersTable .col-wsu-tabs    { width: 16%; }   /* Allowed Tabs */
+#adminWsUsersTable .col-wsu-status  { width: 6%; }    /* Status */
+#adminWsUsersTable .col-wsu-role    { width: 5.5%; }  /* Role */
+#adminWsUsersTable .col-wsu-expires { width: 8%; }  /* Expires At */
 #adminWsUsersTable .col-wsu-remarks { width: auto; }  /* Remarks */
-#adminWsUsersTable .col-wsu-actions { width: 6.5%; }  /* Actions */
+#adminWsUsersTable .col-wsu-actions { width: 7%; }    /* Actions */
 
 /* --- [ADMIN] 2. Contacts (#adminContactsTable) --- */
 #adminContactsTable { min-width: 1120px; font-size: 0.76rem; }
@@ -1117,13 +1118,19 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 
 /* --- [ADMIN] 3. Inquiry (#adminInquiryTable) --- */
 #adminInquiryTable { min-width: 1080px; font-size: 0.76rem; }
-#adminInquiryTable .col-inq-no      { width: 3.5%; } /* No. */
+#adminInquiryTable .col-inq-no      { width: 3%; } /* No. */
 #adminInquiryTable .col-inq-date    { width: 11%; }  /* Created (KST) */
-#adminInquiryTable .col-inq-status  { width: 7.5%; } /* Status */
-#adminInquiryTable .col-inq-company { width: 11%; }  /* Company */
-#adminInquiryTable .col-inq-name    { width: 11%; }  /* Name (Email) */
+#adminInquiryTable .col-inq-status  { width: 7%; } /* Status */
+#adminInquiryTable .col-inq-company { width: 9%; }  /* Company */
+#adminInquiryTable .col-inq-name    { width: 14%; }  /* Name (Email) */
 #adminInquiryTable .col-inq-msg     { width: auto; } /* Message */
-#adminInquiryTable .col-inq-source  { width: 8%; }   /* Source */
-#adminInquiryTable .col-inq-sync    { width: 5.5%; } /* Sync */
-#adminInquiryTable .col-inq-memo    { width: 15%; }  /* Admin Memo */
+#adminInquiryTable .col-inq-source  { width: 14%; }   /* Source */
+#adminInquiryTable .col-inq-sync    { width: 5%; } /* Sync */
+#adminInquiryTable .col-inq-memo    { width: 14%; }  /* Admin Memo */
 #adminInquiryTable .col-inq-actions { width: 5%; }   /* Actions */
+
+#adminWsUsersTable td.col-multiline,
+#adminContactsTable td.col-multiline,
+#adminInquiryTable td.col-multiline {
+  vertical-align: top !important;
+}

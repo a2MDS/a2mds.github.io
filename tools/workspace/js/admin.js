@@ -3,6 +3,8 @@
  * 3 Domains: WS Users (ws_profiles) | Contacts (ws_admin_contact) | Inquiry (ws_admin_inquiry)
  */
 
+const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
+
 const ADMIN_TAB_META = {
   wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount', unit: 'users' },
   contacts: { pfx: 'con', filterRowId: 'conTableFilterRow', badgeId: 'conBadgeCount', unit: 'contacts' },
@@ -10,7 +12,7 @@ const ADMIN_TAB_META = {
 };
 
 const WS_AVAILABLE_TABS = [
-  { key: 'all', label: 'All (전체 허용)' },
+  { key: 'all', label: 'All tabs' },
   { key: 'chemhub', label: 'ChemHub' },
   { key: 'imds', label: 'IMDS' },
   { key: 'smelter', label: 'Smelter' },
@@ -42,14 +44,218 @@ let editingWsUserId = null;
 let resettingWsUserId = null;
 let editingContactId = null;
 let editingInquiryId = null;
+let pendingAdminDeleteAction = null;
+let pendingAdminSyncAction = null;
 
 // =========================================================================
-// 0. SECURITY GUARD & COMMON HTML BUILDERS
+// 0. SECURITY GUARD, COMMON MODALS & HTML BUILDERS
 // =========================================================================
 function ensureAdminAccess() {
   if (typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) return true;
   console.warn('Unauthorized access attempt to Admin module blocked.');
   return false;
+}
+
+function isProtectedSuperAdmin(email) {
+  return trimVal(email).toLowerCase() === PROTECTED_SUPER_ADMIN_EMAIL;
+}
+
+function showAdminNoticeModal({ title = 'Notice', message = '', isError = false }) {
+  let modal = document.getElementById('modalAdminNotice');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalAdminNotice';
+    modal.className = 'modal-overlay';
+    modal.onclick = e => { if (e.target.id === 'modalAdminNotice') modal.style.display = 'none'; };
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:420px; width:92%;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text" id="lblAdminNoticeTitle">Notice</h3>
+          <button type="button" class="drawer-close" onclick="document.getElementById('modalAdminNotice').style.display='none'">&times;</button>
+        </div>
+        <div id="boxAdminNoticeBody" class="text-body text-base" style="line-height:1.55; white-space:pre-wrap; word-break:break-word;"></div>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-act btn-save-all" onclick="document.getElementById('modalAdminNotice').style.display='none'">OK</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  document.getElementById('lblAdminNoticeTitle').textContent = title;
+  const bodyEl = document.getElementById('boxAdminNoticeBody');
+  bodyEl.className = isError ? 'modal-warn-box' : 'text-body text-base';
+  bodyEl.style.marginBottom = '0';
+  bodyEl.textContent = message;
+  modal.style.display = 'flex';
+}
+
+function openAdminDeleteConfirmModal({ title, targetLabel, warningText, onConfirm }) {
+  let modal = document.getElementById('modalAdminDeleteConfirm');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalAdminDeleteConfirm';
+    modal.className = 'modal-overlay';
+    modal.onclick = e => {
+      if (e.target.id === 'modalAdminDeleteConfirm' && !document.getElementById('btnAdminDeleteConfirmSubmit')?.disabled) {
+        modal.style.display = 'none';
+      }
+    };
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:460px; width:92%;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <div class="modal-title-wrap">
+            <h3 class="modal-title-text" id="lblAdminDeleteTitle">🗑️ Confirm Delete</h3>
+            <span class="viewer-badge">Admin</span>
+          </div>
+          <button type="button" class="drawer-close" id="btnAdminDeleteCloseX" onclick="document.getElementById('modalAdminDeleteConfirm').style.display='none'">&times;</button>
+        </div>
+        <div class="flex-col gap-3">
+          <div class="bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 14px;">
+            <div class="text-xs font-semibold text-muted mb-1">Target Record</div>
+            <div id="lblAdminDeleteTarget" class="text-main font-semibold text-base" style="word-break:break-word;"></div>
+          </div>
+          <div id="boxAdminDeleteWarning" class="modal-warn-box" style="margin-bottom:0;"></div>
+          <p id="lblAdminDeleteError" class="modal-err-msg"></p>
+        </div>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" id="btnAdminDeleteCancel" onclick="document.getElementById('modalAdminDeleteConfirm').style.display='none'">Cancel</button>
+          <button type="button" class="btn-logout" id="btnAdminDeleteConfirmSubmit" onclick="executeAdminDeleteConfirm()">🗑️ Delete</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  pendingAdminDeleteAction = onConfirm;
+  document.getElementById('lblAdminDeleteTitle').textContent = title || '🗑️ Confirm Delete';
+  document.getElementById('lblAdminDeleteTarget').textContent = targetLabel || '-';
+  document.getElementById('boxAdminDeleteWarning').textContent = warningText || 'This action cannot be undone.';
+  const errEl = document.getElementById('lblAdminDeleteError');
+  errEl.textContent = '';
+  errEl.style.display = 'none';
+
+  const btnSubmit = document.getElementById('btnAdminDeleteConfirmSubmit');
+  btnSubmit.disabled = false;
+  btnSubmit.textContent = '🗑️ Delete';
+  document.getElementById('btnAdminDeleteCancel').disabled = false;
+  document.getElementById('btnAdminDeleteCloseX').disabled = false;
+
+  modal.style.display = 'flex';
+}
+
+async function executeAdminDeleteConfirm() {
+  if (typeof pendingAdminDeleteAction !== 'function') return;
+  const btnSubmit = document.getElementById('btnAdminDeleteConfirmSubmit');
+  const btnCancel = document.getElementById('btnAdminDeleteCancel');
+  const btnCloseX = document.getElementById('btnAdminDeleteCloseX');
+  const errEl = document.getElementById('lblAdminDeleteError');
+
+  btnSubmit.disabled = true;
+  btnSubmit.textContent = 'Deleting...';
+  btnCancel.disabled = true;
+  btnCloseX.disabled = true;
+  errEl.style.display = 'none';
+
+  try {
+    await pendingAdminDeleteAction();
+    pendingAdminDeleteAction = null;
+    document.getElementById('modalAdminDeleteConfirm').style.display = 'none';
+  } catch (err) {
+    errEl.textContent = err?.message || 'Delete failed.';
+    errEl.style.display = 'block';
+  } finally {
+    btnSubmit.disabled = false;
+    btnSubmit.textContent = '🗑️ Delete';
+    btnCancel.disabled = false;
+    btnCloseX.disabled = false;
+  }
+}
+
+function openAdminSyncConfirmModal({ isExisting, previewFields, descText, onConfirm }) {
+  let modal = document.getElementById('modalAdminSyncConfirm');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalAdminSyncConfirm';
+    modal.className = 'modal-overlay';
+    modal.onclick = e => {
+      if (e.target.id === 'modalAdminSyncConfirm' && !document.getElementById('btnAdminSyncSubmit')?.disabled) {
+        modal.style.display = 'none';
+      }
+    };
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:540px; width:94%;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <div class="modal-title-wrap">
+            <h3 class="modal-title-text">🔄 Sync to Contacts</h3>
+            <span class="viewer-badge" id="badgeAdminSyncMode">New Contact</span>
+          </div>
+          <button type="button" class="drawer-close" id="btnAdminSyncCloseX" onclick="document.getElementById('modalAdminSyncConfirm').style.display='none'">&times;</button>
+        </div>
+        <div class="flex-col gap-3">
+          <div id="lblAdminSyncDesc" class="text-body text-sm" style="line-height:1.5;"></div>
+          <div id="gridAdminSyncPreview" class="bg-slate" style="border:1px solid var(--border-gray); border-radius:8px; padding:12px 14px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 16px;"></div>
+          <p id="lblAdminSyncError" class="modal-err-msg"></p>
+        </div>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" id="btnAdminSyncCancel" onclick="document.getElementById('modalAdminSyncConfirm').style.display='none'">Cancel</button>
+          <button type="button" class="btn-act btn-save-all" id="btnAdminSyncSubmit" onclick="executeAdminSyncConfirm()">Confirm &amp; Sync</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  pendingAdminSyncAction = onConfirm;
+  const badge = document.getElementById('badgeAdminSyncMode');
+  badge.textContent = isExisting ? 'Existing Contact' : 'New Contact';
+  badge.style.background = isExisting ? '#e0f2fe' : 'var(--primary-green-light)';
+  badge.style.color = isExisting ? '#0369a1' : 'var(--primary-green-hover)';
+  badge.style.borderColor = isExisting ? '#bae6fd' : '#86efac';
+
+  document.getElementById('lblAdminSyncDesc').textContent = descText || '';
+  document.getElementById('gridAdminSyncPreview').innerHTML = (previewFields || []).map(item => `
+    <div style="display:flex; flex-direction:column; gap:2px; min-width:0;">
+      <span class="text-xs font-semibold text-muted">${escapeHtml(item.label)}</span>
+      <span class="text-sm font-medium ${item.highlight ? 'text-primary' : 'text-main'} cell-ellipsis" title="${escapeHtmlAttr(item.value || '-')}">${escapeHtml(item.value || '-')}</span>
+    </div>`).join('');
+
+  const errEl = document.getElementById('lblAdminSyncError');
+  errEl.textContent = '';
+  errEl.style.display = 'none';
+
+  const btnSubmit = document.getElementById('btnAdminSyncSubmit');
+  btnSubmit.disabled = false;
+  btnSubmit.textContent = 'Confirm & Sync';
+  document.getElementById('btnAdminSyncCancel').disabled = false;
+  document.getElementById('btnAdminSyncCloseX').disabled = false;
+
+  modal.style.display = 'flex';
+}
+
+async function executeAdminSyncConfirm() {
+  if (typeof pendingAdminSyncAction !== 'function') return;
+  const btnSubmit = document.getElementById('btnAdminSyncSubmit');
+  const btnCancel = document.getElementById('btnAdminSyncCancel');
+  const btnCloseX = document.getElementById('btnAdminSyncCloseX');
+  const errEl = document.getElementById('lblAdminSyncError');
+
+  btnSubmit.disabled = true;
+  btnSubmit.textContent = 'Syncing...';
+  btnCancel.disabled = true;
+  btnCloseX.disabled = true;
+  errEl.style.display = 'none';
+
+  try {
+    await pendingAdminSyncAction();
+    pendingAdminSyncAction = null;
+    document.getElementById('modalAdminSyncConfirm').style.display = 'none';
+  } catch (err) {
+    errEl.textContent = err?.message || 'Sync failed.';
+    errEl.style.display = 'block';
+  } finally {
+    btnSubmit.disabled = false;
+    btnSubmit.textContent = 'Confirm & Sync';
+    btnCancel.disabled = false;
+    btnCloseX.disabled = false;
+  }
 }
 
 function buildAdminMsFilterTh(tab, key) {
@@ -126,6 +332,7 @@ function renderAdminBase(container) {
           <div class="viewer-title">Workspace Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
           <div class="viewer-actions flex-start gap-2">
             <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
+            <button type="button" class="btn-export-excel" onclick="downloadWsUsersExcel()" data-tooltip="Export filtered users (all DB columns) to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="resetAdminFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
@@ -141,7 +348,6 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
                 <th class="data-table-th col-wsu-status">Status</th>
                 <th class="data-table-th col-wsu-role">Role</th>
-                <th class="data-table-th col-wsu-login">Last Logged In</th>
                 <th class="data-table-th col-wsu-expires">Expires At</th>
                 <th class="data-table-th col-wsu-remarks">Remarks</th>
                 <th class="data-table-th col-wsu-actions">Actions</th>
@@ -155,7 +361,6 @@ function renderAdminBase(container) {
                 ${buildAdminTextFilterTh('wsUsers', 'allowedTabsText', 'Tabs...')}
                 ${buildAdminMsFilterTh('wsUsers', 'status')}
                 ${buildAdminMsFilterTh('wsUsers', 'role')}
-                <th class="filter-th"></th>
                 ${buildAdminTextFilterTh('wsUsers', 'expiresAt', 'YYYY-MM-DD')}
                 ${buildAdminTextFilterTh('wsUsers', 'remarks', 'Remarks...')}
                 <th class="filter-th"></th>
@@ -175,7 +380,7 @@ function renderAdminBase(container) {
           <div class="viewer-title">Contacts Directory <span class="viewer-badge" id="conBadgeCount">0 contacts</span></div>
           <div class="viewer-actions flex-start gap-2">
             <button type="button" class="btn-act btn-save-all" onclick="openAdminContactModal()">+ New Contact</button>
-            <button type="button" class="btn-export-excel" onclick="downloadAdminContactsExcel()" data-tooltip="Export filtered contacts to Excel (.xlsx)">📥 Download</button>
+            <button type="button" class="btn-export-excel" onclick="downloadAdminContactsExcel()" data-tooltip="Export filtered contacts (all DB columns) to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="resetAdminFilters('contacts')" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
@@ -222,7 +427,7 @@ function renderAdminBase(container) {
         <div class="viewer-header">
           <div class="viewer-title">Website Inquiries <span class="viewer-badge" id="inqBadgeCount">0 inquiries</span></div>
           <div class="viewer-actions flex-start gap-2">
-            <button type="button" class="btn-export-excel" onclick="downloadAdminInquiriesExcel()" data-tooltip="Export filtered inquiries to Excel (.xlsx)">📥 Download</button>
+            <button type="button" class="btn-export-excel" onclick="downloadAdminInquiriesExcel()" data-tooltip="Export filtered inquiries (all DB columns) to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="resetAdminFilters('inquiry')" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
@@ -234,7 +439,7 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-inq-date">Created (KST)</th>
                 <th class="data-table-th col-inq-status">Status</th>
                 <th class="data-table-th col-inq-company">Company</th>
-                <th class="data-table-th col-inq-name">Name (Email)</th>
+                <th class="data-table-th col-inq-name">Email</th>
                 <th class="data-table-th col-inq-msg">Message</th>
                 <th class="data-table-th col-inq-source">Source</th>
                 <th class="data-table-th col-inq-sync">Sync</th>
@@ -246,7 +451,7 @@ function renderAdminBase(container) {
                 ${buildAdminTextFilterTh('inquiry', 'createdKst', 'YYYY-MM-DD')}
                 ${buildAdminMsFilterTh('inquiry', 'status')}
                 ${buildAdminTextFilterTh('inquiry', 'company', 'Company...')}
-                ${buildAdminTextFilterTh('inquiry', 'nameEmail', 'Name / Email...')}
+                ${buildAdminTextFilterTh('inquiry', 'nameEmail', 'Email...')}
                 ${buildAdminTextFilterTh('inquiry', 'message', 'Message...')}
                 ${buildAdminMsFilterTh('inquiry', 'sourcePage')}
                 ${buildAdminMsFilterTh('inquiry', 'syncStatus')}
@@ -432,6 +637,7 @@ async function loadWsUsersData() {
     adminState.wsUsers = (data || []).map(u => {
       const tabsArr = Array.isArray(u.allowed_tabs) ? u.allowed_tabs : [];
       return {
+        raw: u,
         userId: u.user_id,
         email: u.email || '',
         firstName: u.first_name || '',
@@ -456,14 +662,11 @@ async function loadWsUsersData() {
   }
 }
 
-function renderWsUsersTable() {
-  const tbody = document.getElementById('adminWsUsersTableBody');
-  if (!tbody) return;
-
+function getFilteredWsUsers() {
   const f = adminState.textFilters.wsUsers;
   const mf = adminState.multiFilters.wsUsers;
 
-  const filtered = adminState.wsUsers.filter(row => {
+  return adminState.wsUsers.filter(row => {
     if (f.email && !row.email.toLowerCase().includes(f.email.toLowerCase())) return false;
     if (f.name && !row.name.toLowerCase().includes(f.name.toLowerCase())) return false;
     if (f.companyName && !row.companyName.toLowerCase().includes(f.companyName.toLowerCase())) return false;
@@ -475,10 +678,16 @@ function renderWsUsersTable() {
     if (f.remarks && !row.remarks.toLowerCase().includes(f.remarks.toLowerCase())) return false;
     return true;
   });
+}
 
+function renderWsUsersTable() {
+  const tbody = document.getElementById('adminWsUsersTableBody');
+  if (!tbody) return;
+
+  const filtered = getFilteredWsUsers();
   const { pagedRows, startIdx } = paginateAndSyncAdmin('wsUsers', filtered);
   if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="empty-state-row text-sm">No workspace users found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">No workspace users found.</td></tr>';
     return;
   }
 
@@ -487,6 +696,11 @@ function renderWsUsersTable() {
     const statusColor = isLocked ? '#dc2626' : (r.status === 'Active' ? 'var(--primary-green)' : '#94a3b8');
     const statusLabel = (isLocked || r.failedAttempts > 0) ? `${r.status} (${r.failedAttempts})` : r.status;
     const roleColor = r.role === 'Admin' ? '#0284c7' : 'var(--text-body)';
+    const isProtected = isProtectedSuperAdmin(r.email);
+    const delBtnHtml = isProtected
+      ? `<button type="button" class="btn-row-action btn-del" disabled style="opacity:0.35; cursor:not-allowed;" title="Protected Admin Account">🗑️</button>`
+      : `<button type="button" class="btn-row-action btn-del" onclick="deleteWsUser('${r.userId}')" title="Delete User">🗑️</button>`;
+
     return `
       <tr>
         <td class="data-cell cell-center text-muted text-sm">${startIdx + idx + 1}</td>
@@ -497,18 +711,32 @@ function renderWsUsersTable() {
         <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.allowedTabsText)}">${escapeHtml(r.allowedTabsText)}</td>
         <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(statusLabel)}</td>
         <td class="data-cell cell-center" style="color:${roleColor};">${escapeHtml(r.role)}</td>
-        <td class="data-cell cell-center font-mono text-muted text-xs">${escapeHtml(r.lastLoginAt)}</td>
         <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
+        <td class="data-cell col-multiline">${escapeHtml(r.remarks)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
             <button type="button" class="btn-row-action btn-edit" onclick="openWsUserFormModal('${r.userId}')" title="Edit User">📝</button>
             <button type="button" class="btn-row-action text-info" onclick="openWsUserResetPwModal('${r.userId}')" title="Reset Password">🔑</button>
-            <button type="button" class="btn-row-action btn-del" onclick="deleteWsUser('${r.userId}')" title="Delete User">🗑️</button>
+            ${delBtnHtml}
           </div>
         </td>
       </tr>`;
   }).join('');
+}
+
+async function downloadWsUsersExcel() {
+  if (!ensureAdminAccess()) return;
+  const list = getFilteredWsUsers();
+  if (!list.length) {
+    showAdminNoticeModal({ title: 'Download', message: 'No workspace users available to download.' });
+    return;
+  }
+
+  await exportRawTableToXlsx({
+    sheetName: 'WS_Users',
+    filename: `a2MDS_WS_Users_${getKstDateOnly()}.xlsx`,
+    rawRows: list.map(r => r.raw)
+  });
 }
 
 function openWsUserFormModal(userId = null) {
@@ -536,6 +764,10 @@ function openWsUserFormModal(userId = null) {
             <div class="modal-field" id="wrapWsuPassword" style="flex:4;">
               <label class="text-sm font-medium text-muted">Initial Password *</label>
               <input type="text" id="inpWsuPassword" placeholder="Min 6 chars">
+            </div>
+            <div class="modal-field" id="wrapWsuLastLogin" style="flex:4; display:none;">
+              <label class="text-sm font-medium text-muted">Last Logged In</label>
+              <input type="text" id="inpWsuLastLogin" readonly style="background:#f1f5f9; color:var(--text-muted); font-family:var(--font-mono);">
             </div>
           </div>
           <div class="modal-grid-2">
@@ -572,6 +804,8 @@ function openWsUserFormModal(userId = null) {
     dl.innerHTML = existingIds.map(id => `<option value="${escapeHtmlAttr(id)}">`).join('');
   }
 
+  const isProtected = Boolean(target && isProtectedSuperAdmin(target.email));
+
   document.getElementById('lblWsUserModalTitle').textContent = target ? `Edit User: ${target.email}` : 'Create Workspace User';
   document.getElementById('lblWsuFormError').style.display = 'none';
 
@@ -579,20 +813,37 @@ function openWsUserFormModal(userId = null) {
   inpEmail.value = target ? target.email : '';
   inpEmail.readOnly = Boolean(target);
   inpEmail.style.background = target ? '#f1f5f9' : '#fff';
+
   document.getElementById('wrapWsuPassword').style.display = target ? 'none' : 'flex';
   document.getElementById('inpWsuPassword').value = '';
+
+  const wrapLastLogin = document.getElementById('wrapWsuLastLogin');
+  const inpLastLogin = document.getElementById('inpWsuLastLogin');
+  if (wrapLastLogin && inpLastLogin) {
+    wrapLastLogin.style.display = target ? 'flex' : 'none';
+    inpLastLogin.value = target ? (target.lastLoginAt || '-') : '';
+  }
+
   document.getElementById('inpWsuFirstName').value = target ? target.firstName : '';
   document.getElementById('inpWsuLastName').value = target ? target.lastName : '';
   document.getElementById('inpWsuCompanyName').value = target ? target.companyName : '';
   document.getElementById('inpWsuCompanyId').value = target ? target.companyId : '';
-  document.getElementById('selWsuRole').value = target ? target.role : 'User';
-  document.getElementById('selWsuStatus').value = target ? target.status : 'Active';
+
+  const selRole = document.getElementById('selWsuRole');
+  const selStatus = document.getElementById('selWsuStatus');
+  selRole.value = isProtected ? 'Admin' : (target ? target.role : 'User');
+  selStatus.value = isProtected ? 'Active' : (target ? target.status : 'Active');
+  selRole.disabled = isProtected;
+  selStatus.disabled = isProtected;
+  selRole.style.background = isProtected ? '#f1f5f9' : '#fff';
+  selStatus.style.background = isProtected ? '#f1f5f9' : '#fff';
+
   document.getElementById('inpWsuExpiresAt').value = target ? target.expiresAt : '';
   document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
 
   const selectedTabs = new Set((target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals']).map(t => t.toLowerCase()));
   document.getElementById('wrapWsuAllowedTabs').innerHTML = WS_AVAILABLE_TABS.map(t => `
-    <label class="flex-start gap-1 text-sm" style="cursor:pointer; margin-right:8px;">
+    <label class="flex-start gap-1 text-sm" style="cursor:pointer; margin-right:8px; white-space:nowrap;">
       <input type="checkbox" class="chk-wsu-tab" value="${t.key}" ${selectedTabs.has(t.key) ? 'checked' : ''}>
       <span>${t.label}</span>
     </label>`).join('');
@@ -607,13 +858,14 @@ async function submitWsUserFormModal() {
   const showErr = msg => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
 
   const email = document.getElementById('inpWsuEmail').value.trim().toLowerCase();
+  const isProtected = isProtectedSuperAdmin(email);
   const password = document.getElementById('inpWsuPassword').value.trim();
   const first_name = document.getElementById('inpWsuFirstName').value.trim();
   const last_name = document.getElementById('inpWsuLastName').value.trim();
   const company_name = document.getElementById('inpWsuCompanyName').value.trim();
   const company_id = document.getElementById('inpWsuCompanyId').value.trim();
-  const role = document.getElementById('selWsuRole').value;
-  const status = document.getElementById('selWsuStatus').value;
+  const role = isProtected ? 'Admin' : document.getElementById('selWsuRole').value;
+  const status = isProtected ? 'Active' : document.getElementById('selWsuStatus').value;
   const expires_at = document.getElementById('inpWsuExpiresAt').value || null;
   const remarks = document.getElementById('inpWsuRemarks').value.trim();
   const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
@@ -696,17 +948,32 @@ async function submitWsUserResetPw() {
   }
 }
 
-async function deleteWsUser(userId) {
+function deleteWsUser(userId) {
   if (!ensureAdminAccess()) return;
   const target = adminState.wsUsers.find(u => u.userId === userId);
-  if (!target || !confirm(`Delete workspace user [${target.email}] permanently?`)) return;
-
-  try {
-    await callAdminUsersFunction({ action: 'delete_user', user_id: userId });
-    await loadWsUsersData();
-  } catch (err) {
-    alert(`Delete failed: ${err.message}`);
+  if (!target) return;
+  if (isProtectedSuperAdmin(target.email)) {
+    showAdminNoticeModal({
+      title: 'Protected Account',
+      message: `Protected account [${target.email}] cannot be deleted.`,
+      isError: true
+    });
+    return;
   }
+
+  const label = [target.email, target.name ? `(${target.name})` : '', target.companyName ? `- ${target.companyName}` : '']
+    .filter(Boolean)
+    .join(' ');
+
+  openAdminDeleteConfirmModal({
+    title: '🗑️ Delete Workspace User',
+    targetLabel: label,
+    warningText: 'This workspace account and its authentication credentials will be permanently deleted.',
+    onConfirm: async () => {
+      await callAdminUsersFunction({ action: 'delete_user', user_id: userId });
+      await loadWsUsersData();
+    }
+  });
 }
 
 // =========================================================================
@@ -722,6 +989,7 @@ async function loadAdminContactsData() {
     if (error) throw error;
 
     adminState.contacts = (data || []).map(r => ({
+      raw: r,
       id: r.id,
       name: cleanVal(r.name),
       company: cleanVal(r.company),
@@ -793,7 +1061,7 @@ function renderAdminContactsTable() {
         <td class="data-cell cell-center">${escapeHtml(r.regRm)}</td>
         <td class="data-cell cell-center cell-ellipsis" title="${escapeHtmlAttr(r.supplyChain)}">${escapeHtml(r.supplyChain)}</td>
         <td class="data-cell cell-center">${escapeHtml(r.channel)}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
+        <td class="data-cell col-multiline">${escapeHtml(r.remarks)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
             <button type="button" class="btn-row-action btn-edit" onclick="openAdminContactModal('${r.id}')" title="Edit Contact">📝</button>
@@ -804,9 +1072,65 @@ function renderAdminContactsTable() {
   }).join('');
 }
 
+async function exportRawTableToXlsx({ sheetName, filename, rawRows }) {
+  if (typeof ExcelJS === 'undefined' || typeof saveAs === 'undefined') {
+    showAdminNoticeModal({ title: 'Export Error', message: 'Excel export library is not loaded.', isError: true });
+    return;
+  }
+
+  const colKeys = [];
+  const seen = new Set();
+  rawRows.forEach(r => {
+    if (!r || typeof r !== 'object') return;
+    Object.keys(r).forEach(k => {
+      if (!seen.has(k)) {
+        seen.add(k);
+        colKeys.push(k);
+      }
+    });
+  });
+
+  const formatCellVal = v => {
+    if (v === null || v === undefined) return '';
+    if (Array.isArray(v)) return v.join(', ');
+    if (typeof v === 'object') return JSON.stringify(v);
+    return v;
+  };
+
+  const normalizedRows = rawRows.map(r => {
+    const out = {};
+    colKeys.forEach(k => {
+      out[k] = formatCellVal(r?.[k]);
+    });
+    return out;
+  });
+
+  const columns = colKeys.map(k => {
+    let maxLen = k.length;
+    normalizedRows.forEach(r => {
+      const len = String(r[k] ?? '').length;
+      if (len > maxLen) maxLen = len;
+    });
+    return {
+      header: k,
+      key: k,
+      width: Math.min(48, Math.max(12, maxLen + 4)),
+      align: 'left',
+      wrap: maxLen > 45
+    };
+  });
+
+  await exportAdminSheetToXlsx({
+    sheetName,
+    filename,
+    columns,
+    rows: normalizedRows
+  });
+}
+
 async function exportAdminSheetToXlsx({ sheetName, filename, columns, rows }) {
   if (typeof ExcelJS === 'undefined' || typeof saveAs === 'undefined') {
-    alert('Excel export library is not loaded.');
+    showAdminNoticeModal({ title: 'Export Error', message: 'Excel export library is not loaded.', isError: true });
     return;
   }
 
@@ -865,45 +1189,14 @@ async function downloadAdminContactsExcel() {
   if (!ensureAdminAccess()) return;
   const list = getFilteredAdminContacts();
   if (!list.length) {
-    alert('No contacts available to download.');
+    showAdminNoticeModal({ title: 'Download', message: 'No contacts available to download.' });
     return;
   }
 
-  const columns = [
-    { header: 'No.', key: 'no', width: 7, align: 'center' },
-    { header: 'Name', key: 'name', width: 16, align: 'left' },
-    { header: 'Company', key: 'company', width: 22, align: 'left' },
-    { header: 'Job Title', key: 'jobTitle', width: 15, align: 'center' },
-    { header: 'Email', key: 'email', width: 28, align: 'left' },
-    { header: 'Phone', key: 'phone', width: 18, align: 'center' },
-    { header: 'IMDS', key: 'imds', width: 10, align: 'center' },
-    { header: 'Reg/RM', key: 'regRm', width: 11, align: 'center' },
-    { header: 'Supply Chain', key: 'supplyChain', width: 16, align: 'center' },
-    { header: 'Channel', key: 'channel', width: 13, align: 'center' },
-    { header: 'Remarks', key: 'remarks', width: 34, align: 'left', wrap: true },
-    { header: 'Updated (KST)', key: 'updatedKst', width: 21, align: 'center' }
-  ];
-
-  const rows = list.map((r, idx) => ({
-    no: idx + 1,
-    name: r.name,
-    company: r.company,
-    jobTitle: r.jobTitle,
-    email: r.email,
-    phone: r.phone,
-    imds: r.imds,
-    regRm: r.regRm,
-    supplyChain: r.supplyChain,
-    channel: r.channel,
-    remarks: r.remarks,
-    updatedKst: r.updatedKst
-  }));
-
-  await exportAdminSheetToXlsx({
+  await exportRawTableToXlsx({
     sheetName: 'Contacts',
     filename: `a2MDS_Contacts_${getKstDateOnly()}.xlsx`,
-    columns,
-    rows
+    rawRows: list.map(r => r.raw)
   });
 }
 
@@ -1045,21 +1338,37 @@ async function submitAdminContactModal() {
   }
 }
 
-async function deleteAdminContact(contactId) {
+function deleteAdminContact(contactId) {
   if (!ensureAdminAccess() || !window.supabaseClient) return;
   const target = adminState.contacts.find(c => c.id === contactId);
-  if (!target || !confirm(`Delete contact [${target.name || target.email}] permanently?`)) return;
+  if (!target) return;
 
-  try {
-    const { error } = await window.supabaseClient
-      .from('ws_admin_contact')
-      .delete()
-      .eq('id', contactId);
-    if (error) throw error;
-    await loadAdminContactsData();
-  } catch (err) {
-    alert(`Delete failed: ${err.message}`);
-  }
+  const label = [
+    target.name || target.email,
+    target.email && target.name ? `(${target.email})` : '',
+    target.company ? `- ${target.company}` : ''
+  ].filter(Boolean).join(' ');
+
+  openAdminDeleteConfirmModal({
+    title: '🗑️ Delete Contact',
+    targetLabel: label,
+    warningText: 'This contact will be permanently deleted, and any linked Inquiry records will be reset to un-synced status.',
+    onConfirm: async () => {
+      const { error: unlinkErr } = await window.supabaseClient
+        .from('ws_admin_inquiry')
+        .update({ contact_id: null, synced_at: null })
+        .eq('contact_id', contactId);
+      if (unlinkErr) throw unlinkErr;
+
+      const { error: delErr } = await window.supabaseClient
+        .from('ws_admin_contact')
+        .delete()
+        .eq('id', contactId);
+      if (delErr) throw delErr;
+
+      await Promise.all([loadAdminContactsData(), loadAdminInquiriesData()]);
+    }
+  });
 }
 
 // =========================================================================
@@ -1075,6 +1384,7 @@ async function loadAdminInquiriesData() {
     if (error) throw error;
 
     adminState.inquiries = (data || []).map(r => ({
+      raw: r,
       id: r.id,
       createdAt: r.created_at || '',
       createdKst: r.created_at ? formatKstDateTime(r.created_at) : '',
@@ -1143,7 +1453,7 @@ function renderAdminInquiriesTable() {
       : (r.status === 'Responded' ? 'var(--primary-green)' : 'var(--text-muted)');
 
     const nameHtml = r.email
-      ? `<span class="clickable-cid cell-ellipsis" style="max-width:100%; vertical-align:middle;" data-copy="${escapeHtmlAttr(r.email)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" title="${escapeHtmlAttr(r.email)} (Click to copy)">${escapeHtml(r.name || r.email)}</span>`
+      ? `<span class="cell-ellipsis" style="display:inline-block; max-width:100%; vertical-align:middle; cursor:pointer;" data-copy="${escapeHtmlAttr(r.email)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" title="${escapeHtmlAttr(r.email)} (Click to copy)">${escapeHtml(r.name || r.email)}</span>`
       : `<span class="cell-ellipsis" style="display:inline-block; max-width:100%;" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</span>`;
 
     const syncHtml = r.contactId
@@ -1157,10 +1467,10 @@ function renderAdminInquiriesTable() {
         <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(r.status)}</td>
         <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.company)}">${escapeHtml(r.company)}</td>
         <td class="data-cell cell-left">${nameHtml}</td>
-        <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(r.message)}">${escapeHtml(r.message)}</td>
+        <td class="data-cell col-multiline">${escapeHtml(r.message)}</td>
         <td class="data-cell cell-center cell-ellipsis text-muted text-xs" title="${escapeHtmlAttr(r.sourcePage)}">${escapeHtml(r.sourcePage)}</td>
         <td class="data-cell cell-center">${syncHtml}</td>
-        <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.adminMemo)}">${escapeHtml(r.adminMemo)}</td>
+        <td class="data-cell col-multiline text-muted">${escapeHtml(r.adminMemo)}</td>
         <td class="data-cell cell-center">
           <button type="button" class="btn-row-action btn-edit" onclick="openAdminInquiryModal('${r.id}')" title="Edit Inquiry">📝</button>
         </td>
@@ -1172,47 +1482,14 @@ async function downloadAdminInquiriesExcel() {
   if (!ensureAdminAccess()) return;
   const list = getFilteredAdminInquiries();
   if (!list.length) {
-    alert('No inquiries available to download.');
+    showAdminNoticeModal({ title: 'Download', message: 'No inquiries available to download.' });
     return;
   }
 
-  const columns = [
-    { header: 'No.', key: 'no', width: 7, align: 'center' },
-    { header: 'Created (KST)', key: 'createdKst', width: 21, align: 'center' },
-    { header: 'Status', key: 'status', width: 13, align: 'center' },
-    { header: 'Company', key: 'company', width: 22, align: 'left' },
-    { header: 'Name', key: 'name', width: 16, align: 'left' },
-    { header: 'Job Title', key: 'jobTitle', width: 15, align: 'center' },
-    { header: 'Phone', key: 'phone', width: 18, align: 'center' },
-    { header: 'Email', key: 'email', width: 28, align: 'left' },
-    { header: 'Message', key: 'message', width: 44, align: 'left', wrap: true },
-    { header: 'Source', key: 'sourcePage', width: 18, align: 'center' },
-    { header: 'Sync', key: 'syncStatus', width: 12, align: 'center' },
-    { header: 'Synced (KST)', key: 'syncedKst', width: 21, align: 'center' },
-    { header: 'Admin Memo', key: 'adminMemo', width: 32, align: 'left', wrap: true }
-  ];
-
-  const rows = list.map((r, idx) => ({
-    no: idx + 1,
-    createdKst: r.createdKst,
-    status: r.status,
-    company: r.company,
-    name: r.name,
-    jobTitle: r.jobTitle,
-    phone: r.phone,
-    email: r.email,
-    message: r.message,
-    sourcePage: r.sourcePage,
-    syncStatus: r.syncStatus || 'Not Synced',
-    syncedKst: r.syncedKst,
-    adminMemo: r.adminMemo
-  }));
-
-  await exportAdminSheetToXlsx({
+  await exportRawTableToXlsx({
     sheetName: 'Inquiries',
     filename: `a2MDS_Inquiries_${getKstDateOnly()}.xlsx`,
-    columns,
-    rows
+    rawRows: list.map(r => r.raw)
   });
 }
 
@@ -1264,10 +1541,7 @@ function openAdminInquiryModal(inquiryId) {
           </div>
           <p id="lblInqFormError" class="modal-err-msg"></p>
         </div>
-        <div class="modal-footer-row flex-between">
-          <div>
-            <button type="button" class="btn-action-soft" id="btnInqModalSync" onclick="syncInquiryToContact(editingInquiryId, true)">🔄 Sync to Contacts</button>
-          </div>
+        <div class="modal-footer-row">
           <div class="flex-start gap-2">
             <button type="button" class="btn-action-soft" onclick="document.getElementById('modalAdminInquiryForm').style.display='none'">Cancel</button>
             <button type="button" class="btn-act btn-save-all" id="btnSubmitInqForm" onclick="submitAdminInquiryModal()">Save Changes</button>
@@ -1287,11 +1561,6 @@ function openAdminInquiryModal(inquiryId) {
   document.getElementById('inpInqPhone').value = target.phone;
   document.getElementById('inpInqMessage').value = target.message;
   document.getElementById('inpInqAdminMemo').value = target.adminMemo;
-
-  const syncBtn = document.getElementById('btnInqModalSync');
-  if (syncBtn) {
-    syncBtn.textContent = target.contactId ? '✅ Already Synced (Re-link)' : '🔄 Sync to Contacts';
-  }
 
   modal.style.display = 'flex';
 }
@@ -1341,7 +1610,11 @@ async function syncInquiryToContact(inquiryId, fromModal = false) {
   const adminMemo = (fromModal ? document.getElementById('inpInqAdminMemo')?.value : target.adminMemo || '').trim();
 
   if (!email && !name) {
-    alert('Cannot sync: Both Email and Name are empty.');
+    showAdminNoticeModal({
+      title: 'Sync Unavailable',
+      message: 'Both Email and Name are empty. Please enter at least one before syncing.',
+      isError: true
+    });
     return;
   }
 
@@ -1351,69 +1624,79 @@ async function syncInquiryToContact(inquiryId, fromModal = false) {
     ? adminState.contacts.find(c => c.email && c.email.toLowerCase() === email.toLowerCase())
     : null;
 
-  const confirmMsg = existing
-    ? `Existing contact found for [${email}] (${existing.name || existing.company}).\nLink this inquiry to the existing contact?`
-    : `Create a new contact in [Contacts] for [${name || email}] (${company || '-'}) and link this inquiry?`;
+  const channelLabel = target.sourcePage.toLowerCase().includes('apa') ? 'APA' : 'a2MDS';
 
-  if (!confirm(confirmMsg)) return;
+  const previewFields = [
+    { label: 'Name', value: existing ? (existing.name || name || email) : (name || email) },
+    { label: 'Email', value: email || '-' },
+    { label: 'Company', value: existing ? (existing.company || company) : company, highlight: Boolean(existing && !existing.company && company) },
+    { label: 'Job Title', value: existing ? (existing.jobTitle || jobTitle) : jobTitle, highlight: Boolean(existing && !existing.jobTitle && jobTitle) },
+    { label: 'Phone', value: existing ? (existing.phone || phone) : phone, highlight: Boolean(existing && !existing.phone && phone) },
+    { label: 'Channel', value: existing ? (existing.channel || channelLabel) : channelLabel, highlight: Boolean(existing && !existing.channel && channelLabel) }
+  ];
 
-  try {
-    let linkedContactId = existing ? existing.id : null;
-    const nowIso = new Date().toISOString();
-    const channelLabel = target.sourcePage.toLowerCase().includes('apa') ? 'APA' : 'a2MDS';
+  const descText = existing
+    ? `An existing contact matching [${email}] was found in Contacts. Blank fields will be filled and linked to this inquiry.`
+    : 'A new contact record will be created in Contacts with the details below and linked to this inquiry.';
 
-    if (existing) {
-      const patch = { updated_at: nowIso };
-      if (!existing.channel) patch.channel = channelLabel;
-      if (!existing.phone && phone) patch.phone = phone;
-      if (!existing.jobTitle && jobTitle) patch.job_title = jobTitle;
-      if (!existing.company && company) patch.company = company;
-      const { error: updConErr } = await window.supabaseClient
-        .from('ws_admin_contact')
-        .update(patch)
-        .eq('id', existing.id);
-      if (updConErr) throw updConErr;
-    } else {
-      const { data: inserted, error: insErr } = await window.supabaseClient
-        .from('ws_admin_contact')
-        .insert([{
-          name: name || email,
+  openAdminSyncConfirmModal({
+    isExisting: Boolean(existing),
+    previewFields,
+    descText,
+    onConfirm: async () => {
+      let linkedContactId = existing ? existing.id : null;
+      const nowIso = new Date().toISOString();
+
+      if (existing) {
+        const patch = { updated_at: nowIso };
+        if (!existing.channel) patch.channel = channelLabel;
+        if (!existing.phone && phone) patch.phone = phone;
+        if (!existing.jobTitle && jobTitle) patch.job_title = jobTitle;
+        if (!existing.company && company) patch.company = company;
+        const { error: updConErr } = await window.supabaseClient
+          .from('ws_admin_contact')
+          .update(patch)
+          .eq('id', existing.id);
+        if (updConErr) throw updConErr;
+      } else {
+        const { data: inserted, error: insErr } = await window.supabaseClient
+          .from('ws_admin_contact')
+          .insert([{
+            name: name || email,
+            company: company || null,
+            job_title: jobTitle || null,
+            email: email || null,
+            phone: phone || null,
+            channel: channelLabel,
+            remarks: adminMemo || null,
+            updated_at: nowIso
+          }])
+          .select('id')
+          .single();
+        if (insErr) throw insErr;
+        linkedContactId = inserted.id;
+      }
+
+      const { error: inqErr } = await window.supabaseClient
+        .from('ws_admin_inquiry')
+        .update({
           company: company || null,
+          name: name || null,
           job_title: jobTitle || null,
-          email: email || null,
           phone: phone || null,
-          channel: channelLabel,
-          remarks: adminMemo || null,
-          updated_at: nowIso
-        }])
-        .select('id')
-        .single();
-      if (insErr) throw insErr;
-      linkedContactId = inserted.id;
-    }
+          admin_memo: adminMemo || null,
+          contact_id: linkedContactId,
+          synced_at: nowIso
+        })
+        .eq('id', inquiryId);
+      if (inqErr) throw inqErr;
 
-    const { error: inqErr } = await window.supabaseClient
-      .from('ws_admin_inquiry')
-      .update({
-        company: company || null,
-        name: name || null,
-        job_title: jobTitle || null,
-        phone: phone || null,
-        admin_memo: adminMemo || null,
-        contact_id: linkedContactId,
-        synced_at: nowIso
-      })
-      .eq('id', inquiryId);
-    if (inqErr) throw inqErr;
-
-    if (fromModal) {
-      document.getElementById('modalAdminInquiryForm').style.display = 'none';
+      if (fromModal) {
+        document.getElementById('modalAdminInquiryForm').style.display = 'none';
+      }
+      await Promise.all([loadAdminContactsData(), loadAdminInquiriesData()]);
     }
-    await Promise.all([loadAdminContactsData(), loadAdminInquiriesData()]);
-    alert('Synced with Contacts successfully.');
-  } catch (err) {
-    alert(`Sync failed: ${err.message}`);
-  }
+  });
 }
 
 Object.assign(window, {
@@ -1425,11 +1708,13 @@ Object.assign(window, {
   goToAdminPage,
   changeAdminPageSize,
   loadWsUsersData,
+  downloadWsUsersExcel,
   openWsUserFormModal,
   submitWsUserFormModal,
   openWsUserResetPwModal,
   submitWsUserResetPw,
   deleteWsUser,
+  executeAdminDeleteConfirm,
   loadAdminContactsData,
   downloadAdminContactsExcel,
   openAdminContactModal,
@@ -1439,5 +1724,6 @@ Object.assign(window, {
   downloadAdminInquiriesExcel,
   openAdminInquiryModal,
   submitAdminInquiryModal,
-  syncInquiryToContact
+  syncInquiryToContact,
+  executeAdminSyncConfirm
 });

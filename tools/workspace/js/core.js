@@ -514,27 +514,26 @@ async function executeLogout() {
     authOverlayGuardObserver = null;
   }
 
+  const lockEl = document.getElementById('authLockOverlay');
+  if (lockEl) lockEl.style.display = 'flex';
+
   const user = getStoredUserProfile();
   const sessionId = getStoredSessionId();
+  clearStoredAuthKey();
 
   if (user?.userId && sessionId) {
-    try {
-      await fetch(URL_CENTRAL_AUTH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'logout', userId: user.userId, sessionId }),
-        keepalive: true
-      });
-    } catch (e) {
-      console.warn('Legacy logout warning:', e);
-    }
+    fetch(URL_CENTRAL_AUTH, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'logout', userId: user.userId, sessionId }),
+      keepalive: true
+    }).catch(() => {});
   }
 
   if (supabaseClient) {
-    try { await supabaseClient.auth.signOut(); } catch (e) { console.warn('Supabase signOut warning:', e); }
+    try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { console.warn('Supabase signOut warning:', e); }
   }
 
-  clearStoredAuthKey();
   const dbs = ['clearSubstIndexedDB', 'clearAppIndexedDB', 'clearSmelterIndexedDB'];
   await Promise.allSettled(dbs.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
   window.location.reload();
@@ -592,6 +591,7 @@ async function executeAuth() {
     }
 
     const profile = check.profile;
+    await enrichProfileFromWsProfiles(profile);
     setStoredUserProfile(profile);
     enableAuthOverlayGuard();
     recordSupabaseLastLogin(data.user.id);
@@ -678,13 +678,37 @@ async function executePasswordChange() {
       fetch(URL_CENTRAL_AUTH, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'change_password', userId: user.email, currentPassword, newPassword, sessionId })
+        body: JSON.stringify({ action: 'change_password', userId: user.email, currentPassword, newPassword, sessionId }),
+        keepalive: true
       }).catch(() => {});
     }
 
-    alert('Password successfully updated. Please log in again.');
     closePasswordModal();
-    executeLogout();
+
+    let doneModal = document.getElementById('passwordUpdatedModal');
+    if (!doneModal) {
+      doneModal = document.createElement('div');
+      doneModal.id = 'passwordUpdatedModal';
+      doneModal.className = 'modal-overlay';
+      doneModal.innerHTML = `
+        <div class="modal-card" style="max-width:400px; width:92%;">
+          <div class="modal-header-row">
+            <h3 class="modal-title-text">🔑 Password Updated</h3>
+          </div>
+          <p class="text-body text-base" style="margin:0; line-height:1.55;">
+            Password successfully updated. Please log in again with your new password.
+          </p>
+          <div class="modal-footer-row">
+            <button type="button" class="btn-act btn-save-all" id="btnConfirmPwUpdated">OK</button>
+          </div>
+        </div>`;
+      document.body.appendChild(doneModal);
+    }
+
+    const confirmBtn = document.getElementById('btnConfirmPwUpdated');
+    if (confirmBtn) confirmBtn.onclick = () => executeLogout();
+    doneModal.style.display = 'flex';
+    setTimeout(() => confirmBtn?.focus(), 50);
   } catch (e) {
     showError('Connection error while updating password. Please try again.');
   } finally {
@@ -695,6 +719,54 @@ async function executePasswordChange() {
 // =========================================================================
 // 6. PERMISSION & VIEW CONTROLLER
 // =========================================================================
+async function enrichProfileFromWsProfiles(profile) {
+  if (!supabaseClient || !profile?.supabaseUid) return profile;
+  try {
+    const { data } = await supabaseClient
+      .from('ws_profiles')
+      .select('first_name, last_name, company_name, company_id')
+      .eq('user_id', profile.supabaseUid)
+      .maybeSingle();
+
+    if (data) {
+      const fullName = [trimVal(data.first_name), trimVal(data.last_name)].filter(Boolean).join(' ');
+      if (fullName) profile.name = fullName;
+      if (trimVal(data.company_name)) profile.company = trimVal(data.company_name);
+      if (trimVal(data.company_id)) profile.companyId = trimVal(data.company_id);
+    }
+  } catch (e) {
+    console.warn('Profile enrichment warning:', e);
+  }
+  return profile;
+}
+
+function renderGnbAccountDropdown(user) {
+  const wrap = document.getElementById('gnbAccountMenuWrap');
+  const toggleBtn = document.getElementById('btnGnbAccountToggle');
+  const menu = document.getElementById('gnbAccountDropdownMenu');
+  if (!wrap || !toggleBtn || !menu) return;
+
+  const isAdmin = isWorkspaceAdmin(user);
+  const roleLabel = isAdmin ? 'Admin' : 'User';
+  const displayName = escapeHtml(user?.name || user?.userId || 'User');
+  const companyName = escapeHtml(user?.company || 'a2MDS Consulting');
+  const emailText = escapeHtml(user?.email || user?.userId || '');
+
+  toggleBtn.innerHTML = `👤 Account <span class="gnb-role-pill ${isAdmin ? 'admin' : 'user'}">${roleLabel}</span> ▾`;
+  menu.innerHTML = `
+    <div class="gnb-account-profile-box">
+      <div class="gnb-account-name">${displayName}</div>
+      <div class="gnb-account-meta">${companyName}</div>
+      ${emailText ? `<div class="gnb-account-meta">${emailText}</div>` : ''}
+    </div>
+    <div class="gnb-db-divider"></div>
+    <button type="button" class="gnb-db-item gnb-account-action-btn" onclick="document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show'); openPasswordModal();">
+      <span>🔑 Change PW</span>
+    </button>
+  `;
+  wrap.style.display = 'inline-block';
+}
+
 function applyUserTabPermissions(user) {
   let firstVisibleTab = '';
 
@@ -705,17 +777,7 @@ function applyUserTabPermissions(user) {
     if (canView && !firstVisibleTab) firstVisibleTab = tabKey;
   });
 
-  const userBadge = document.getElementById('gnbUserInfoBadge');
-  if (userBadge) {
-    const displayName = escapeHtml(user?.name || user?.userId || 'User');
-    const companyName = escapeHtml(user?.company || 'a2MDS');
-    const isAdmin = isWorkspaceAdmin(user);
-    const rolePill = user?.role
-      ? `<span class="gnb-role-pill ${isAdmin ? 'admin' : 'user'}">${isAdmin ? 'Admin' : 'User'}</span>`
-      : '';
-    userBadge.innerHTML = `${displayName} (${companyName})${rolePill}`;
-    userBadge.style.display = 'inline-flex';
-  }
+  renderGnbAccountDropdown(user);
 
   if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI(user);
   renderGnbDbDropdown(firstVisibleTab);
@@ -775,6 +837,16 @@ function toggleGnbDbDropdown(e) {
   const menu = document.getElementById('gnbDbDropdownMenu');
   if (!menu) return;
   document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show');
+  menu.classList.toggle('show');
+}
+
+function toggleGnbAccountDropdown(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('gnbAccountDropdownMenu');
+  if (!menu) return;
+  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  document.getElementById('gnbDbDropdownMenu')?.classList.remove('show');
   menu.classList.toggle('show');
 }
 
@@ -915,6 +987,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!e.target.closest('#gnbDbMenuWrap')) {
       document.getElementById('gnbDbDropdownMenu')?.classList.remove('show');
     }
+    if (!e.target.closest('#gnbAccountMenuWrap')) {
+      document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show');
+    }
   });
 
   window.addEventListener('scroll', e => {
@@ -932,6 +1007,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const check = buildWorkspaceProfileFromSupabaseUser(session.user);
       if (check.valid) {
         const profile = check.profile;
+        await enrichProfileFromWsProfiles(profile);
         setStoredUserProfile(profile);
         enableAuthOverlayGuard();
         applyUserTabPermissions(profile);
@@ -991,5 +1067,6 @@ Object.assign(window, {
   applyUserTabPermissions,
   synchronizeAuthorizedData,
   switchView,
-  toggleGnbDbDropdown
+  toggleGnbDbDropdown,
+  toggleGnbAccountDropdown
 });
