@@ -83,6 +83,25 @@ let socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' 
 let socsSettingsMultiFilters = { scope: new Set(), ddStatus: new Set(), metal: new Set() };
 let parsedCahraUploadPayload = null;
 
+// Intelligence - Smelter History State
+const SMELTER_HISTORY_METRICS = [
+  { key: 'cmrt', category: 'Source', label: 'CMRT' },
+  { key: 'emrt', category: 'Source', label: 'EMRT' },
+  { key: 'amrt', category: 'Source', label: 'AMRT' },
+  { key: 'revision', category: 'Source', label: 'Revision' },
+  { key: 'eligible', category: 'Source', label: 'Eligible' },
+  { key: 'public', category: 'Source', label: 'Public' },
+  { key: 'total', category: 'Summary', label: 'Total' },
+  { key: 'unique_id', category: 'Summary', label: 'Unique ID' },
+  { key: 'conformant', category: 'DD Status', label: 'Conformant' },
+  { key: 'active', category: 'DD Status', label: 'Active' },
+  { key: 'identified', category: 'DD Status', label: 'Identified' },
+  { key: 'removed', category: 'DD Status', label: 'Removed' },
+  { key: 'others', category: 'DD Status', label: 'Others' }
+];
+let smelterHistoryRows = [];
+let smelterHistoryMultiFilters = { date: new Set(), category: new Set(), metric: new Set() };
+
 window.consolidatedDataStore = consolidatedDataStore;
 
 // =========================================================================
@@ -1018,7 +1037,10 @@ function switchSmelterSubTab(tab, btnElem) {
   (btnElem || document.getElementById(`btnSmelterTab${cap}`))?.classList.add('active');
   document.getElementById(`smelterSubPane${cap}`)?.classList.add('active');
 
-  if (tab === 'analysis') document.getElementById('smelterAnalysisInput')?.focus();
+  if (tab === 'intelligence') {
+    updateSmelterDashboardCounts();
+    renderSmelterHistoryTable();
+  } else if (tab === 'analysis') document.getElementById('smelterAnalysisInput')?.focus();
   else if (tab === 'settings') renderCurrentSettingsTable();
   else if (tab === 'links') renderSmelterUsefulLinks();
 }
@@ -1058,14 +1080,53 @@ function openSmelterDB() {
   });
 }
 
-async function saveSmelterToDB(headers, rows, lastUpdated, socHeaders = [], socRows = [], cahraCommon = []) {
+function buildRecentSmelterHistoryDiffs(rawSnapshots = []) {
+  if (!Array.isArray(rawSnapshots) || rawSnapshots.length < 2) return [];
+  const asc = [...rawSnapshots].sort((a, b) => Number(a.id) - Number(b.id));
+  const result = [];
+  const recentChangeDates = new Set();
+
+  for (let i = asc.length - 1; i >= 1; i--) {
+    const curr = asc[i];
+    const prev = asc[i - 1];
+    const rowDiffs = [];
+
+    for (const m of SMELTER_HISTORY_METRICS) {
+      const vp = prev[m.key];
+      const vc = curr[m.key];
+      if (vp === null || vp === undefined || vp === '' || vc === null || vc === undefined || vc === '') continue;
+      const numPrev = Number(vp);
+      const numCurr = Number(vc);
+      if (!Number.isNaN(numPrev) && !Number.isNaN(numCurr) && numPrev !== numCurr) {
+        rowDiffs.push({
+          category: m.category,
+          metric: m.label,
+          before: numPrev,
+          after: numCurr,
+          diff: numCurr - numPrev
+        });
+      }
+    }
+
+    if (rowDiffs.length) {
+      const harvestDate = formatKstDateTime(curr.logged_at);
+      const dateOnly = harvestDate.slice(0, 10);
+      if (!recentChangeDates.has(dateOnly) && recentChangeDates.size >= 5) break;
+      recentChangeDates.add(dateOnly);
+      rowDiffs.forEach(d => result.push({ harvestDate, ...d }));
+    }
+  }
+  return result;
+}
+
+async function saveSmelterToDB(headers, rows, lastUpdated, socHeaders = [], socRows = [], cahraCommon = [], historyDiffs = []) {
   try {
     const db = await openSmelterDB();
     if (!db) return;
     const tx = db.transaction(['smelters', 'socs', 'cahra'], 'readwrite');
     const st = tx.objectStore('smelters');
     st.clear();
-    st.put({ id: 'metadata', headers, lastUpdated });
+    st.put({ id: 'metadata', headers, lastUpdated, historyDiffs });
     rows.forEach((r, i) => {
       const { _norm, _cahra, _rmap, ...cleanRow } = r;
       st.put({ id: i + 1, rowData: cleanRow });
@@ -1093,6 +1154,7 @@ async function loadSmelterFromDB() {
         res({
           headers: meta?.headers || [],
           lastUpdated: meta?.lastUpdated || '',
+          historyDiffs: Array.isArray(meta?.historyDiffs) ? meta.historyDiffs : [],
           rows: smelterRes.filter(i => i.id !== 'metadata').map(i => i.rowData),
           socHeaders: socRes?.headers || [], socRows: socRes?.rows || [], socRecords: socRes?.records || null,
           cahraCommonRows: cahraRes?.rows || []
@@ -1178,6 +1240,7 @@ async function initSmelterModule() {
     consolidatedDataStore = memoizeAndDeduplicateSmelterRows(cached.rows);
     window.consolidatedDataStore = consolidatedDataStore;
     smelterCurrentLastUpdated = cached.lastUpdated || '';
+    smelterHistoryRows = cached.historyDiffs || [];
 
     if (cached.socRecords?.length || cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows, cached.socRecords);
     else updateMergedSocsSet();
@@ -1185,6 +1248,7 @@ async function initSmelterModule() {
     updateCahraModalUI();
     renderSmelterViewerTable();
     filterSmelterTableRows();
+    renderSmelterHistoryTable();
     fetchSmelterData('', false);
   } else {
     updateCahraModalUI();
@@ -1219,7 +1283,10 @@ async function fetchSmelterData() {
       fetchSmelterRowsFromSupabase(),
       sb.from('ws_smelter_cahra').select('id, scope, type, company_id, user_id, country_name, remarks, updated_at'),
       sb.from('ws_smelter_socs').select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
-      sb.from('ws_smelter_summary_history').select('logged_at').order('logged_at', { ascending: false }).limit(1)
+      sb.from('ws_smelter_summary_history')
+        .select('id, logged_at, cmrt, emrt, amrt, revision, eligible, public, total, unique_id, conformant, active, identified, removed, others')
+        .order('id', { ascending: false })
+        .limit(200)
     ]);
 
     const cahraRows = Array.isArray(cahraRes.data) ? cahraRes.data : [];
@@ -1247,8 +1314,11 @@ async function fetchSmelterData() {
     processSoCsData(['CID', 'Metal', 'Name', 'Country', 'Remarks'], socCommonRows, socCommonRecords);
     processUserSoCsData(userSocItems);
 
-    const latestLoggedAt = histRes?.data?.[0]?.logged_at;
+    const rawHistoryRows = Array.isArray(histRes?.data) ? histRes.data : [];
+    const latestLoggedAt = rawHistoryRows[0]?.logged_at;
     smelterCurrentLastUpdated = latestLoggedAt ? formatKstDateTime(latestLoggedAt) : formatKstDateTime(new Date());
+    smelterHistoryRows = buildRecentSmelterHistoryDiffs(rawHistoryRows);
+    renderSmelterHistoryTable();
 
     if (supaData.rows.length) {
       consolidatedHeaderStore = supaData.headers;
@@ -1256,7 +1326,7 @@ async function fetchSmelterData() {
       consolidatedDataStore = memoizeAndDeduplicateSmelterRows(supaData.rows);
       window.consolidatedDataStore = consolidatedDataStore;
 
-      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, cahraCommonRows);
+      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, cahraCommonRows, smelterHistoryRows);
       renderSmelterViewerTable();
       filterSmelterTableRows();
     }
@@ -1357,10 +1427,107 @@ function updateSmelterDashboardCounts() {
 function toggleSmelterDashboardFilter(col, val) {
   const key = String(col);
   if (!smelterMultiSelectFilters[key]) smelterMultiSelectFilters[key] = new Set();
-  smelterMultiSelectFilters[key].has(val) ? smelterMultiSelectFilters[key].delete(val) : smelterMultiSelectFilters[key].add(val);
+  if (val === 'Unassigned') {
+    const has = smelterMultiSelectFilters[key].has('Unassigned') || smelterMultiSelectFilters[key].has('(blank)');
+    if (has) {
+      smelterMultiSelectFilters[key].delete('Unassigned');
+      smelterMultiSelectFilters[key].delete('(blank)');
+    } else {
+      smelterMultiSelectFilters[key].add('Unassigned');
+      smelterMultiSelectFilters[key].add('(blank)');
+    }
+  } else {
+    smelterMultiSelectFilters[key].has(val) ? smelterMultiSelectFilters[key].delete(val) : smelterMultiSelectFilters[key].add(val);
+  }
   WsDropdown.syncLabel(`smelterMsText_${key}`, smelterMultiSelectFilters[key], `smelterChkAll_${key}`);
   smelterCurrentPage = 1;
   filterSmelterTableRows();
+  switchSmelterSubTab('master');
+}
+
+function toggleSmelterHistoryDropdown(key) {
+  WsDropdown.toggle(`shMsDropdown_${key}`, `shMsBtn_${key}`, dd => {
+    if (!smelterHistoryMultiFilters[key]) smelterHistoryMultiFilters[key] = new Set();
+    const currentSet = smelterHistoryMultiFilters[key];
+    const propMap = { date: 'harvestDate', category: 'category', metric: 'metric' };
+    const prop = propMap[key];
+
+    const uniqueSet = new Set();
+    smelterHistoryRows.forEach(r => {
+      const v = cleanVal(r[prop]);
+      if (v) uniqueSet.add(v);
+    });
+    const values = key === 'date'
+      ? Array.from(uniqueSet).sort((a, b) => b.localeCompare(a))
+      : Array.from(uniqueSet).sort();
+
+    const validSet = new Set(values);
+    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+    WsDropdown.syncLabel(`shMsText_${key}`, currentSet);
+
+    WsDropdown.render(dd, {
+      values,
+      selectedSet: currentSet,
+      chkAllId: `shChkAll_${key}`,
+      onSelectAll: chk => {
+        currentSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        WsDropdown.syncLabel(`shMsText_${key}`, currentSet, `shChkAll_${key}`);
+        renderSmelterHistoryTable();
+      },
+      onToggle: (val, checked) => {
+        checked ? currentSet.add(val) : currentSet.delete(val);
+        WsDropdown.syncLabel(`shMsText_${key}`, currentSet, `shChkAll_${key}`);
+        renderSmelterHistoryTable();
+      }
+    });
+  });
+}
+
+function resetSmelterHistoryFilters() {
+  ['date', 'category', 'metric'].forEach(k => {
+    smelterHistoryMultiFilters[k].clear();
+    WsDropdown.syncLabel(`shMsText_${k}`, smelterHistoryMultiFilters[k], `shChkAll_${k}`);
+  });
+  renderSmelterHistoryTable();
+}
+
+function renderSmelterHistoryTable() {
+  const tbody = document.getElementById('smelterHistoryTableBody');
+  if (!tbody) return;
+
+  const filtered = smelterHistoryRows.filter(r => {
+    if (smelterHistoryMultiFilters.date.size && !smelterHistoryMultiFilters.date.has(r.harvestDate)) return false;
+    if (smelterHistoryMultiFilters.category.size && !smelterHistoryMultiFilters.category.has(r.category)) return false;
+    if (smelterHistoryMultiFilters.metric.size && !smelterHistoryMultiFilters.metric.has(r.metric)) return false;
+    return true;
+  });
+
+  const badge = document.getElementById('smelterHistoryBadgeCount');
+  if (badge) {
+    badge.textContent = filtered.length === smelterHistoryRows.length
+      ? `${smelterHistoryRows.length} changes`
+      : `Showing ${filtered.length} of ${smelterHistoryRows.length} changes`;
+  }
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-state-row text-sm">No summary history changes found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, i) => {
+    const diffText = r.diff > 0 ? `+${r.diff.toLocaleString()}` : r.diff.toLocaleString();
+    return `
+      <tr>
+        <td class="data-cell text-center text-muted text-sm">${i + 1}</td>
+        <td class="data-cell text-center font-mono text-sm cell-ellipsis" title="${escapeHtmlAttr(r.harvestDate)}">${escapeHtml(r.harvestDate)}</td>
+        <td class="data-cell text-center text-sm cell-ellipsis" title="${escapeHtmlAttr(r.category)}">${escapeHtml(r.category)}</td>
+        <td class="data-cell text-center text-sm cell-ellipsis" title="${escapeHtmlAttr(r.metric)}">${escapeHtml(r.metric)}</td>
+        <td class="data-cell text-right font-mono text-sm">${r.before.toLocaleString()}</td>
+        <td class="data-cell text-right font-mono text-sm">${r.after.toLocaleString()}</td>
+        <td class="data-cell text-right font-mono text-sm">${escapeHtml(diffText)}</td>
+      </tr>`;
+  }).join('');
 }
 
 function buildDisplayColumnMap() {
@@ -1905,5 +2072,7 @@ Object.assign(window, {
   toggleAnalysisDropdown,
   copySmelterAnalysisTable,
   goToSmelterPage,
-  changeSmelterPageSize
+  changeSmelterPageSize,
+  toggleSmelterHistoryDropdown,
+  resetSmelterHistoryFilters
 });

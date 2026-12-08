@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=5.0">
+  <link rel="stylesheet" href="style.css?v=5.1">
 </head>
 <body>
 
@@ -1310,6 +1310,7 @@
     <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2">
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnSmelterTabMaster" onclick="switchSmelterSubTab('master', this)">🏭 Smelter Master</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabIntelligence" onclick="switchSmelterSubTab('intelligence', this)">📊 Intelligence</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabAnalysis" onclick="switchSmelterSubTab('analysis', this)">🔍 CID Checker <span class="viewer-badge" id="analysisSubTabBadge" style="display:none;">0</span></button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabSettings" onclick="switchSmelterSubTab('settings', this)">⚙️ CAHRAs &amp; SoCs</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabLinks" onclick="switchSmelterSubTab('links', this)">🔗 Useful Links</button>
@@ -1318,45 +1319,6 @@
 
     <!-- SUB-TAB 1: Smelter Master Index -->
     <div id="smelterSubPaneMaster" class="smelter-sub-pane active">
-      <div class="summary-section" style="margin-bottom:14px;">
-        <div class="summary-header accordion-header" onclick="toggleSmelterAuditSection()">
-          <h3 class="summary-title">
-            <span>🏷️ Smelter Intelligence - Audit Breakdown</span>
-            <span id="smelterAuditToggleIcon" class="accordion-icon">▼</span>
-          </h3>
-        </div>
-        <div class="dashboard-container" id="smelterAuditSummaryBody" style="display:none; margin-top:14px;">
-          <div class="smelter-audit-container" id="smelterAuditContainer"></div>
-        </div>
-      </div>
-
-      <div class="summary-section">
-        <div class="summary-header accordion-header" onclick="toggleSmelterLevelMetalSection()">
-          <h3 class="summary-title">
-            <span>🏷️ Smelter Intelligence - Level Breakdown &amp; Metal Type Distribution</span>
-            <span id="smelterLevelMetalToggleIcon" class="accordion-icon">▼</span>
-          </h3>
-        </div>
-        <div class="dashboard-container" id="smelterLevelMetalSummaryBody" style="display:none; margin-top:14px;">
-          <div class="chart-box">
-            <div class="chart-header">
-              <span class="chart-title">Level Breakdown</span>
-              <span class="text-xs font-semibold text-muted" id="levelTotalLabel">0 facilities</span>
-            </div>
-            <div class="progress-bar-wrap" id="levelProgressBarWrap"></div>
-            <div class="chart-legend-grid-4col" id="levelLegendGrid"></div>
-          </div>
-          <div class="chart-box">
-            <div class="chart-header">
-              <span class="chart-title">Metal Type Distribution</span>
-              <span class="text-xs font-semibold text-muted" id="metalTotalLabel">0 facilities</span>
-            </div>
-            <div class="progress-bar-wrap" id="metalProgressBarWrap"></div>
-            <div class="chart-legend-grid-4col" id="metalLegendGrid"></div>
-          </div>
-        </div>
-      </div>
-
       <div class="viewer-box">
         <div class="viewer-header">
           <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="smelterViewerBadgeCount">0 facilities</span></div>
@@ -1388,6 +1350,119 @@
             <span id="smelterPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnSmelterNextPage" onclick="goToSmelterPage(smelterCurrentPage + 1)">Next ▶</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-TAB 1-2: Intelligence -->
+    <div id="smelterSubPaneIntelligence" class="smelter-sub-pane">
+      <div class="summary-section" style="margin-bottom:14px;">
+        <div class="summary-header accordion-header" onclick="toggleSmelterAuditSection()">
+          <h3 class="summary-title">
+            <span>🏷️ Audit Breakdown</span>
+            <span id="smelterAuditToggleIcon" class="accordion-icon">▲</span>
+          </h3>
+        </div>
+        <div class="dashboard-container" id="smelterAuditSummaryBody" style="display:block; margin-top:14px;">
+          <div class="smelter-audit-container" id="smelterAuditContainer"></div>
+        </div>
+      </div>
+
+      <div class="summary-section">
+        <div class="summary-header accordion-header" onclick="toggleSmelterLevelMetalSection()">
+          <h3 class="summary-title">
+            <span>🏷️ Level Breakdown &amp; Metal Type Distribution</span>
+            <span id="smelterLevelMetalToggleIcon" class="accordion-icon">▲</span>
+          </h3>
+        </div>
+        <div class="dashboard-container" id="smelterLevelMetalSummaryBody" style="display:flex; margin-top:14px;">
+          <div class="chart-box">
+            <div class="chart-header">
+              <span class="chart-title">Level Breakdown</span>
+              <span class="text-xs font-semibold text-muted" id="levelTotalLabel">0 facilities</span>
+            </div>
+            <div class="progress-bar-wrap" id="levelProgressBarWrap"></div>
+            <div class="chart-legend-grid-4col" id="levelLegendGrid"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-header">
+              <span class="chart-title">Metal Type Distribution</span>
+              <span class="text-xs font-semibold text-muted" id="metalTotalLabel">0 facilities</span>
+            </div>
+            <div class="progress-bar-wrap" id="metalProgressBarWrap"></div>
+            <div class="chart-legend-grid-4col" id="metalLegendGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewer-box" style="margin-bottom:0;">
+        <div class="viewer-header">
+          <div class="viewer-title">
+            <span>🕒 Smelter History</span>
+            <span class="viewer-badge" id="smelterHistoryBadgeCount">0 changes</span>
+          </div>
+          <div class="viewer-actions flex-start gap-2">
+            <span id="smelterHistoryRangeBadge" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Recent 5 Change Dates</span>
+            <button type="button" class="btn-action-soft" onclick="resetSmelterHistoryFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
+          </div>
+        </div>
+        <div class="table-wrapper" style="min-height:auto; max-height:520px;">
+          <table class="data-table" id="smelterHistoryTable">
+            <colgroup>
+              <col class="col-sh-no">
+              <col class="col-sh-date">
+              <col class="col-sh-cat">
+              <col class="col-sh-metric">
+              <col class="col-sh-before">
+              <col class="col-sh-after">
+              <col class="col-sh-diff">
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="data-table-th">No.</th>
+                <th class="data-table-th">Harvest Date (KST)</th>
+                <th class="data-table-th">Category</th>
+                <th class="data-table-th">Metric</th>
+                <th class="data-table-th">Before</th>
+                <th class="data-table-th">After</th>
+                <th class="data-table-th">Diff</th>
+              </tr>
+              <tr id="smelterHistoryFilterRow">
+                <th class="filter-th"></th>
+                <th class="filter-th">
+                  <div class="multiselect-container">
+                    <button type="button" class="multiselect-btn" id="shMsBtn_date" onclick="toggleSmelterHistoryDropdown('date')">
+                      <span class="multiselect-btn-text" id="shMsText_date">All</span>
+                      <span class="text-xs text-muted">▼</span>
+                    </button>
+                    <div class="multiselect-dropdown" id="shMsDropdown_date"></div>
+                  </div>
+                </th>
+                <th class="filter-th">
+                  <div class="multiselect-container">
+                    <button type="button" class="multiselect-btn" id="shMsBtn_category" onclick="toggleSmelterHistoryDropdown('category')">
+                      <span class="multiselect-btn-text" id="shMsText_category">All</span>
+                      <span class="text-xs text-muted">▼</span>
+                    </button>
+                    <div class="multiselect-dropdown" id="shMsDropdown_category"></div>
+                  </div>
+                </th>
+                <th class="filter-th">
+                  <div class="multiselect-container">
+                    <button type="button" class="multiselect-btn" id="shMsBtn_metric" onclick="toggleSmelterHistoryDropdown('metric')">
+                      <span class="multiselect-btn-text" id="shMsText_metric">All</span>
+                      <span class="text-xs text-muted">▼</span>
+                    </button>
+                    <div class="multiselect-dropdown" id="shMsDropdown_metric"></div>
+                  </div>
+                </th>
+                <th class="filter-th"></th>
+                <th class="filter-th"></th>
+                <th class="filter-th"></th>
+              </tr>
+            </thead>
+            <tbody id="smelterHistoryTableBody"></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -2174,7 +2249,7 @@
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
 <script src="js/imds_ew.js?v=2.0"></script>
-<script src="js/smelter.js?v=4.0"></script>
+<script src="js/smelter.js?v=4.1"></script>
 <script src="js/minerals_parser.js?v=3.0"></script>
 <script src="js/minerals_suite.js?v=4.0"></script>
 <script src="js/cockpit.js?v=3.1"></script>

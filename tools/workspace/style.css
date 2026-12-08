@@ -930,6 +930,15 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #smelterDataTable .col-sm-name    { width: auto; } /* Standard Facility Name */
 #smelterDataTable .col-sm-audit   { width: 14%; }  /* Auditted/Cycle/Reaudit */
 
+/* --- [SMELTER] 1-2. Intelligence - Smelter History (#smelterHistoryTable) --- */
+#smelterHistoryTable .col-sh-no     { width: 5%; }   /* No. */
+#smelterHistoryTable .col-sh-date   { width: 18%; }  /* Harvest Date (KST) */
+#smelterHistoryTable .col-sh-cat    { width: 18%; }  /* Category */
+#smelterHistoryTable .col-sh-metric { width: auto; } /* Metric */
+#smelterHistoryTable .col-sh-before { width: 13%; }  /* Before */
+#smelterHistoryTable .col-sh-after  { width: 13%; }  /* After */
+#smelterHistoryTable .col-sh-diff   { width: 13%; }  /* Diff */
+
 /* --- [SMELTER] 2. CID Checker (#smelterAnalysisTable) --- */
 #smelterAnalysisTable .col-sa-no      { width: 3.5%; }  /* No. */
 #smelterAnalysisTable .col-sa-metal   { width: 5.5%; }  /* Metal */
