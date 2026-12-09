@@ -970,19 +970,19 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #minVerifModalTable .col-mvm-name    { width: auto; } /* Standard Facility Name */
 #minVerifModalTable .col-mvm-country { width: 14%; }  /* Country */
 
-/* --- [ADMIN] 1. WS Users (#adminWsUsersTable) --- */
+/* --- [ADMIN] 1. Users (#adminWsUsersTable) --- */
 #adminWsUsersTable { font-size: 0.77rem; }
-#adminWsUsersTable .col-wsu-no      { width: 3%; }  /* No. */
-#adminWsUsersTable .col-wsu-email   { width: 14%; } /* Email (User ID) */
-#adminWsUsersTable .col-wsu-name    { width: 9%; }    /* Name */
-#adminWsUsersTable .col-wsu-company { width: 10%; }   /* Company */
-#adminWsUsersTable .col-wsu-compid  { width: 7%; }    /* Company ID */
-#adminWsUsersTable .col-wsu-tabs    { width: 16%; }   /* Allowed Tabs */
-#adminWsUsersTable .col-wsu-status  { width: 6%; }    /* Status */
-#adminWsUsersTable .col-wsu-role    { width: 5.5%; }  /* Role */
-#adminWsUsersTable .col-wsu-expires { width: 8%; }  /* Expires At */
-#adminWsUsersTable .col-wsu-remarks { width: auto; }  /* Remarks */
-#adminWsUsersTable .col-wsu-actions { width: 7%; }    /* Actions */
+#adminWsUsersTable .col-wsu-no      { width: 3.5%; } /* No. */
+#adminWsUsersTable .col-wsu-email   { width: 18%; }  /* Email (User ID) */
+#adminWsUsersTable .col-wsu-name    { width: 11%; }  /* Name */
+#adminWsUsersTable .col-wsu-company { width: 12%; }  /* Company */
+#adminWsUsersTable .col-wsu-compid  { width: 7%; }   /* Company ID */
+#adminWsUsersTable .col-wsu-tabs    { width: auto; } /* Allowed Tabs */
+#adminWsUsersTable .col-wsu-status  { width: 6.5%; } /* Status */
+#adminWsUsersTable .col-wsu-role    { width: 6%; }   /* WS Role */
+#adminWsUsersTable .col-wsu-aparole { width: 6%; }   /* APA Role */
+#adminWsUsersTable .col-wsu-expires { width: 8%; }   /* Expires At */
+#adminWsUsersTable .col-wsu-actions { width: 7%; }   /* Actions */
 
 /* --- [ADMIN] 2. Contacts (#adminContactsTable) --- */
 #adminContactsTable { min-width: 1120px; font-size: 0.76rem; }
