@@ -14,7 +14,8 @@ const STORAGE_KEYS = {
   accessToken: 'apa_sb_access_token',
   refreshToken: 'apa_sb_refresh_token',
   role: 'apa_portal_role',
-  user: 'apa_portal_user'
+  user: 'apa_portal_user',
+  userName: 'apa_portal_user_name'
 };
 
 function getOrCreateApaDeviceId() {
@@ -80,6 +81,7 @@ let apaState = {
   refreshToken: '',
   role: 'viewer',
   userId: '',
+  userName: '',
   logs: [],
   minutes: [],
   greencheck: [],
@@ -123,6 +125,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       apaState.refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
       apaState.role = sessionStorage.getItem(STORAGE_KEYS.role) || 'viewer';
       apaState.userId = sessionStorage.getItem(STORAGE_KEYS.user) || '';
+      apaState.userName = sessionStorage.getItem(STORAGE_KEYS.userName) || '';
       applyRoleUiState();
       $('apaAuthOverlay').style.display = 'none';
       syncApaData(false);
@@ -335,16 +338,24 @@ function resetApaAuthToCredentials() {
   setTimeout(() => $('apaLoginId')?.focus(), 50);
 }
 
-async function completeApaLogin(accessToken, refreshToken, apaRole, email) {
+function extractApaUserName(userObj, fallbackEmail = '') {
+  const meta = userObj?.user_metadata || {};
+  return String(meta.full_name || meta.name || meta.display_name || fallbackEmail || '').trim();
+}
+
+async function completeApaLogin(accessToken, refreshToken, apaRole, email, userName = '') {
+  const resolvedName = String(userName || email || '').trim();
   apaState.token = accessToken;
   apaState.refreshToken = refreshToken || '';
   apaState.role = apaRole;
   apaState.userId = email;
+  apaState.userName = resolvedName;
 
   sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
   sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
   sessionStorage.setItem(STORAGE_KEYS.role, apaState.role);
   sessionStorage.setItem(STORAGE_KEYS.user, apaState.userId);
+  sessionStorage.setItem(STORAGE_KEYS.userName, apaState.userName);
 
   if ($('apaLoginPw')) $('apaLoginPw').value = '';
   if ($('apaOtpInput')) $('apaOtpInput').value = '';
@@ -389,10 +400,12 @@ async function executeApaLogin() {
         return;
       }
 
+      const userName = extractApaUserName(res.user, email);
+
       btn.textContent = 'Checking Device...';
       const isDeviceValid = await checkApaDevice2faStatus(res.access_token);
       if (isDeviceValid) {
-        await completeApaLogin(res.access_token, res.refresh_token, apaRole, email);
+        await completeApaLogin(res.access_token, res.refresh_token, apaRole, email, userName);
         return;
       }
 
@@ -402,7 +415,8 @@ async function executeApaLogin() {
         token: res.access_token,
         refreshToken: res.refresh_token || '',
         role: apaRole,
-        email
+        email,
+        userName
       };
       showApaAuthStepOtp(email);
     } else {
@@ -454,9 +468,9 @@ async function executeApaOtpVerify() {
       return;
     }
 
-    const { token, refreshToken, role, email } = pendingApa2faContext;
+    const { token, refreshToken, role, email, userName } = pendingApa2faContext;
     pendingApa2faContext = null;
-    await completeApaLogin(token, refreshToken, role, email);
+    await completeApaLogin(token, refreshToken, role, email, userName);
   } catch {
     showLoginError('Verification connection error. Please retry.');
   } finally {
@@ -504,7 +518,7 @@ function clearSensitiveApaData() {
   if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'block';
   Object.values(STORAGE_KEYS).forEach(k => sessionStorage.removeItem(k));
   Object.assign(apaState, {
-    token: '', refreshToken: '', role: 'viewer', userId: '',
+    token: '', refreshToken: '', role: 'viewer', userId: '', userName: '',
     logs: [], minutes: [], greencheck: [],
     lastUpdated: '', selectedMonth: '', invoiceConfigCache: null
   });
@@ -561,9 +575,10 @@ function applyRoleUiState() {
 
   const badge = $('apaUserBadge');
   if (!badge) return;
-  if (apaState.userId) {
+  const displayName = apaState.userName || apaState.userId;
+  if (displayName) {
     badge.style.display = 'inline-flex';
-    badge.innerHTML = `${escapeHtml(apaState.userId)} <span class="apa-role-pill ${isAdmin ? 'admin' : 'viewer'}">${isAdmin ? 'Admin' : 'Viewer'}</span>`;
+    badge.innerHTML = `${escapeHtml(displayName)} <span class="apa-role-pill ${isAdmin ? 'admin' : 'viewer'}">${isAdmin ? 'Admin' : 'Viewer'}</span>`;
   } else {
     badge.style.display = 'none';
   }
