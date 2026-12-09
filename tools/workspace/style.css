@@ -595,62 +595,7 @@ td.drawer-matrix-val { color: var(--text-body); white-space: pre-wrap; word-brea
 .gadsl-upload-subtitle { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
 
 /* =========================================================================
-   12. KPI CARDS, CATEGORY BREAKDOWN & STRATEGY CARDS
-   ========================================================================= */
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.kpi-card {
-  background: #fff; border: 1px solid var(--border-gray); border-radius: 6px;
-  padding: 10px 14px; display: flex; flex-direction: column; justify-content: space-between;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.kpi-card.clickable { cursor: pointer; background: var(--bg-slate); }
-.kpi-card.clickable:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.06); }
-.kpi-card-header { display: flex; justify-content: space-between; align-items: center; }
-.kpi-card-title { font-size: 0.74rem; color: var(--text-muted); font-weight: 600; }
-.kpi-card-badge { font-size: 0.70rem; font-weight: 600; }
-.kpi-card-value { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
-.kpi-card-sub { font-size: 0.72rem; color: #94a3b8; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-val-green { color: var(--primary-green); }
-.kpi-val-red { color: var(--danger-red); }
-.kpi-val-blue { color: var(--accent-blue); }
-.kpi-val-amber { color: #d97706; }
-.kpi-val-main { color: var(--text-main); }
-
-.cat-breakdown-box { background: #fff; border: 1px solid var(--border-gray); border-radius: 8px; padding: 14px 16px; }
-.cat-breakdown-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-.cat-breakdown-title { margin: 0; font-size: 0.88rem; font-weight: 700; }
-.cat-list { display: flex; flex-direction: column; gap: 10px; font-size: 0.78rem; }
-.cat-item { cursor: pointer; padding: 4px 6px; border-radius: 4px; transition: background 0.15s ease; }
-.cat-item:hover { background: #f1f5f9; }
-.cat-item-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
-.cat-item-name { font-weight: 600; color: var(--text-main); }
-.cat-item-val { color: var(--text-muted); font-weight: 500; }
-.cat-bar-bg { height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
-.cat-bar-fill { height: 100%; border-radius: 3px; transition: width 0.3s ease; }
-
-.strategy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 10px 14px; }
-.strategy-card {
-  background: #fff; border: 1px solid var(--border-gray); border-top: 3px solid var(--border-darker);
-  border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02); transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-.strategy-card:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.04); }
-.strategy-card.theme-objective { border-top-color: var(--primary-green); }
-.strategy-card.theme-activities { border-top-color: var(--accent-blue); }
-.strategy-card.theme-shortterm { border-top-color: #d97706; }
-.strategy-card.theme-longterm { border-top-color: #7c3aed; }
-.strategy-card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-gray); padding-bottom: 6px; }
-.strategy-card-title { margin: 0; font-size: 0.90rem; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 6px; }
-.strategy-card-badge { font-size: 0.68rem; font-weight: 600; padding: 1px 6px; border-radius: 10px; background: #f1f5f9; color: #475569; border: 1px solid var(--border-gray); }
-.strategy-items-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.strategy-item-box { background: var(--bg-slate); border: 1px solid #f1f5f9; border-radius: 4px; padding: 5px 8px; display: flex; flex-direction: column; gap: 1px; transition: background 0.15s ease; }
-.strategy-item-box:hover { background: #f1f5f9; }
-.strategy-item-kor { font-size: 0.86rem; font-weight: 600; color: var(--text-main); display: flex; align-items: baseline; gap: 6px; line-height: 1.38; }
-.strategy-item-eng { font-size: 0.75rem; font-weight: 500; color: var(--text-muted); padding-left: 14px; line-height: 1.25; letter-spacing: -0.01em; }
-.strategy-bullet-icon { font-size: 0.74rem; color: var(--primary-green); flex-shrink: 0; }
-
-/* =========================================================================
-   13. IMDS FULL-TEXT TABLES, LOGS, UPLOADERS & CLASSIFICATION
+   12. IMDS FULL-TEXT TABLES, LOGS, UPLOADERS & CLASSIFICATION
    ========================================================================= */
 table.ew-fulltext-table th { height: 44px; white-space: normal; line-height: 1.25; padding: 4px 5px; }
 table.ew-fulltext-table .filter-th,
@@ -715,7 +660,7 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 .cls-pt-guide-ko { margin-top: 3px; font-size: 0.76rem; color: var(--text-muted); }
 
 /* =========================================================================
-   14. TOOLTIP, UTILITIES & RESPONSIVE
+   13. TOOLTIP, UTILITIES & RESPONSIVE
    ========================================================================= */
 #globalLogTooltip {
   position: fixed; background: var(--text-main); color: #fff; padding: 7px 12px; border-radius: 6px;
@@ -766,63 +711,15 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
   .drawer-card-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .insights-grid, .insights-grid-3col { grid-template-columns: 1fr; }
   .chart-legend-grid-4col { grid-template-columns: 1fr 1fr; }
-  #dashTypeCardsWrap { grid-template-columns: repeat(2, 1fr) !important; }
 }
 @media (max-width: 900px) {
   .smelter-audit-row { grid-template-columns: 1fr; gap: 10px; }
   .smelter-audit-source-col { border-right: none; border-top: 1px solid var(--border-gray); padding: 8px 0 0; flex-direction: row; justify-content: space-between; width: 100%; }
 }
-@media (max-width: 860px) {
-  .strategy-grid { grid-template-columns: 1fr; padding: 8px; }
-}
 
 /* =========================================================================
-   20. CENTRALIZED TABLE COLUMN WIDTHS (Ctrl+F로 열 타이틀 검색 가능)
+   14. CENTRALIZED TABLE COLUMN WIDTHS (Ctrl+F로 열 타이틀 검색 가능)
    ========================================================================= */
-
-/* --- [ASSETS] 1. Fixed Costs (#assetsFixedTable) --- */
-#assetsFixedTable { min-width: 900px; font-size: 0.78rem; }
-#assetsFixedTable .col-af-no       { width: 45px; }   /* No. */
-#assetsFixedTable .col-af-type     { width: 65px; }   /* 구분 */
-#assetsFixedTable .col-af-payer    { width: 75px; }   /* 지불자 */
-#assetsFixedTable .col-af-target   { width: 75px; }   /* 대상 */
-#assetsFixedTable .col-af-merchant { width: 180px; }  /* 사용처 */
-#assetsFixedTable .col-af-cat      { width: 80px; }   /* 분류 */
-#assetsFixedTable .col-af-amount   { width: 100px; }  /* 금액 */
-#assetsFixedTable .col-af-method   { width: 80px; }   /* 결제방식 */
-#assetsFixedTable .col-af-memo     { width: auto; }   /* 메모 */
-
-/* --- [ASSETS] 2. Monthly Balance (#assetsMonthlyTable) --- */
-#assetsMonthlyTable { min-width: 1050px; font-size: 0.78rem; }
-#assetsMonthlyTable .col-am-no        { width: 45px; }  /* No. */
-#assetsMonthlyTable .col-am-ym        { width: 88px; }  /* 년-월 */
-#assetsMonthlyTable .col-am-add       { width: 72px; }  /* 현금추가 */
-#assetsMonthlyTable .col-am-withdraw  { width: 72px; }  /* 현금인출 */
-#assetsMonthlyTable .col-am-principal { width: 76px; }  /* 투자원금 */
-#assetsMonthlyTable .col-am-balance   { width: 80px; }  /* 잔고(계좌) */
-#assetsMonthlyTable .col-am-eval      { width: 76px; }  /* 평가손익 */
-#assetsMonthlyTable .col-am-realized  { width: 76px; }  /* 실현손익 */
-#assetsMonthlyTable .col-am-cum       { width: 76px; }  /* 누적손익 */
-#assetsMonthlyTable .col-am-note      { width: auto; }  /* 투자 노트 */
-
-/* --- [ASSETS] 3. Rent / Officetel (#assetsOfficetelTable) --- */
-#assetsOfficetelTable { min-width: 900px; font-size: 0.78rem; }
-#assetsOfficetelTable .col-ao-no     { width: 45px; }   /* No. */
-#assetsOfficetelTable .col-ao-date   { width: 95px; }   /* 날짜 */
-#assetsOfficetelTable .col-ao-room   { width: 80px; }   /* 호실 */
-#assetsOfficetelTable .col-ao-tenant { width: 90px; }   /* 임차인 */
-#assetsOfficetelTable .col-ao-item1  { width: 80px; }   /* 항목(1) */
-#assetsOfficetelTable .col-ao-item2  { width: 160px; }  /* 항목(2) */
-#assetsOfficetelTable .col-ao-cost   { width: 105px; }  /* 비용 */
-#assetsOfficetelTable .col-ao-detail { width: auto; }   /* 상세 */
-
-/* --- [ASSETS] 4. Car (#assetsCarTable) --- */
-#assetsCarTable { min-width: 800px; font-size: 0.78rem; }
-#assetsCarTable .col-ac-no      { width: 45px; }   /* No. */
-#assetsCarTable .col-ac-date    { width: 105px; }  /* 날짜 */
-#assetsCarTable .col-ac-car     { width: 150px; }  /* 차량 */
-#assetsCarTable .col-ac-mileage { width: 120px; }  /* 마일리지(km) */
-#assetsCarTable .col-ac-history { width: auto; }   /* 이력 */
 
 /* --- [CHEMHUB] 1. Substance Master (#substDataTable) --- */
 #substDataTable .col-cas          { width: 12%; }  /* CAS */
@@ -1041,52 +938,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #minVerifModalTable .col-mvm-level   { width: 9%; }   /* Level */
 #minVerifModalTable .col-mvm-name    { width: auto; } /* Standard Facility Name */
 #minVerifModalTable .col-mvm-country { width: 14%; }  /* Country */
-
-/* --- [COCKPIT] 1. Fixed Costs (#cockpitFixedTable) --- */
-#cockpitFixedTable { min-width: 940px; font-size: 0.78rem; }
-#cockpitFixedTable .col-cf-no       { width: 45px; }  /* No */
-#cockpitFixedTable .col-cf-item     { width: 220px; } /* Item */
-#cockpitFixedTable .col-cf-vendor   { width: 150px; } /* Vendor */
-#cockpitFixedTable .col-cf-cost     { width: 110px; } /* Cost */
-#cockpitFixedTable .col-cf-vat      { width: 100px; } /* VAT */
-#cockpitFixedTable .col-cf-first    { width: 120px; } /* First Purchase */
-#cockpitFixedTable .col-cf-interval { width: 100px; } /* Interval */
-#cockpitFixedTable .col-cf-remarks  { width: auto; }  /* Remarks */
-
-/* --- [COCKPIT] 2. Financial Records (#cockpitFinanceTable) --- */
-#cockpitFinanceTable { min-width: 1030px; font-size: 0.76rem; }
-#cockpitFinanceTable .col-fin-no       { width: 45px; }  /* No. */
-#cockpitFinanceTable .col-fin-date     { width: 90px; }  /* Date */
-#cockpitFinanceTable .col-fin-type     { width: 52px; }  /* Type */
-#cockpitFinanceTable .col-fin-cat      { width: 82px; }  /* Category */
-#cockpitFinanceTable .col-fin-client   { width: 130px; } /* Client */
-#cockpitFinanceTable .col-fin-tx       { width: 105px; } /* Transaction */
-#cockpitFinanceTable .col-fin-desc     { width: auto; }  /* Description */
-#cockpitFinanceTable .col-fin-tax-type { width: 78px; }  /* Tax_Type */
-#cockpitFinanceTable .col-fin-usd      { width: 65px; }  /* Total($) */
-#cockpitFinanceTable .col-fin-krw      { width: 92px; }  /* Total(₩) */
-#cockpitFinanceTable .col-fin-supply   { width: 88px; }  /* Supply */
-#cockpitFinanceTable .col-fin-tax      { width: 78px; }  /* Tax */
-
-/* --- [COCKPIT] 3. Tax Filing - VAT (#taxVatTable) & Income (#taxStrategyTable) --- */
-#taxVatTable .col-vat-entry  { width: 220px; } /* 구분 (Hometax Entry) */
-#taxVatTable .col-vat-detail { width: auto; }  /* 세부 내역 및 증빙 */
-#taxVatTable .col-vat-supply { width: 185px; } /* 공급가액 (Supply Value) */
-#taxVatTable .col-vat-tax    { width: 145px; } /* 세액 (Tax Amount) */
-#taxStrategyTable { font-size: 0.78rem; }
-#taxStrategyTable .col-tax-item   { width: 175px; } /* 구분 항목 */
-#taxStrategyTable .col-tax-simple { width: 145px; } /* 간편장부 */
-#taxStrategyTable .col-tax-base   { width: 155px; } /* 기준경비 */
-#taxStrategyTable .col-tax-note   { width: auto; }  /* 비고 및 계산 근거 */
-
-/* --- [COCKPIT] 4. Accounts (#cockpitAccountsTable) --- */
-#cockpitAccountsTable { min-width: 950px; font-size: 0.78rem; }
-#cockpitAccountsTable .col-acc-no      { width: 45px; }  /* No. */
-#cockpitAccountsTable .col-acc-site    { width: 140px; } /* Site */
-#cockpitAccountsTable .col-acc-compid  { width: 130px; } /* Company ID */
-#cockpitAccountsTable .col-acc-orgunit { width: 140px; } /* Root / Org Unit */
-#cockpitAccountsTable .col-acc-id      { width: 240px; } /* ID / Email */
-#cockpitAccountsTable .col-acc-remarks { width: auto; }  /* Remarks */
 
 /* --- [ADMIN] 1. WS Users (#adminWsUsersTable) --- */
 #adminWsUsersTable { font-size: 0.77rem; }

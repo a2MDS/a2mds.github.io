@@ -4,11 +4,7 @@
 window.SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
 window.SUPABASE_ANON_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
 
-const URL_CENTRAL_AUTH = 'https://script.google.com/macros/s/AKfycbyYrUpZ7XyjsNiLzctU-f2jzEKaDPcfbaR4GBScNmHKQdZU7C_p1dD5c88B-ATdpep_/exec';
-const AUTH_TOKEN_KEY = 'a2mds_unified_auth_key';
 const USER_PROFILE_KEY = 'a2mds_user_profile';
-const SESSION_ID_KEY = 'a2mds_session_id';
-const DATA_SOURCES_KEY = 'a2mds_data_sources';
 const DEVICE_ID_KEY = 'a2mds_device_id';
 const PALETTE = ['#16a34a', '#0284c7', '#ea580c', '#dc2626', '#7c3aed', '#059669', '#d97706', '#2563eb', '#db2777', '#4b5563', '#0d9488', '#e11d48'];
 
@@ -378,7 +374,7 @@ const AuthStore = {
   set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} },
   getJSON: k => { try { const r = sessionStorage.getItem(k); return r ? JSON.parse(r) : null; } catch (e) { return null; } },
   clear: () => {
-    [AUTH_TOKEN_KEY, USER_PROFILE_KEY, SESSION_ID_KEY, DATA_SOURCES_KEY, 'a2mds_auth_key', 'a2mds_auth_token'].forEach(k => {
+    [USER_PROFILE_KEY, 'a2mds_unified_auth_key', 'a2mds_session_id', 'a2mds_data_sources', 'a2mds_auth_key', 'a2mds_auth_token'].forEach(k => {
       try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch (e) {}
     });
     try {
@@ -389,14 +385,8 @@ const AuthStore = {
   }
 };
 
-const getStoredAuthKey = () => AuthStore.get(AUTH_TOKEN_KEY);
-const setStoredAuthKey = k => AuthStore.set(AUTH_TOKEN_KEY, k);
-const getStoredSessionId = () => AuthStore.get(SESSION_ID_KEY);
-const setStoredSessionId = sid => AuthStore.set(SESSION_ID_KEY, sid);
 const getStoredUserProfile = () => AuthStore.getJSON(USER_PROFILE_KEY);
 const setStoredUserProfile = p => AuthStore.set(USER_PROFILE_KEY, JSON.stringify(p));
-const getStoredDataSources = () => AuthStore.getJSON(DATA_SOURCES_KEY) || [];
-const setStoredDataSources = list => AuthStore.set(DATA_SOURCES_KEY, JSON.stringify(Array.isArray(list) ? list : []));
 const clearStoredAuthKey = () => AuthStore.clear();
 
 function buildWorkspaceProfileFromSupabaseUser(sbUser) {
@@ -451,7 +441,7 @@ function getNormalizedAllowedTabs(user) {
     .filter(Boolean);
 }
 
-const ADMIN_ONLY_TABS = ['assets', 'cockpit', 'admin'];
+const ADMIN_ONLY_TABS = ['admin'];
 
 function isWorkspaceAdmin(userObj = null) {
   const user = userObj || getStoredUserProfile();
@@ -473,7 +463,7 @@ function canAccessTab(tabKey, userObj = null) {
 }
 
 // =========================================================================
-// 4. LEGACY GAS BRIDGE & AUTH ACTIONS
+// 4. SUPABASE AUTHENTICATION & 2FA ACTIONS
 // =========================================================================
 window.__wsAuthenticated = false;
 let authOverlayGuardObserver = null;
@@ -491,32 +481,6 @@ function enableAuthOverlayGuard() {
     }
   });
   authOverlayGuardObserver.observe(lockEl, { attributes: true, attributeFilter: ['style'] });
-}
-
-async function bridgeLegacyGasAuth(email, password, retryCount = 1) {
-  if (!email || !password) return false;
-  for (let attempt = 0; attempt <= retryCount; attempt++) {
-    try {
-      const resp = await fetch(URL_CENTRAL_AUTH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'authenticate', userId: email, password, forceLogin: true })
-      });
-      const res = await resp.json();
-      if (res?.status === 'success' && res.token) {
-        setStoredAuthKey(res.token);
-        if (res.sessionId) setStoredSessionId(res.sessionId);
-        setStoredDataSources(Array.isArray(res.dataSources) ? res.dataSources : []);
-        const activeTab = document.querySelector('.gnb-tab-btn.active')?.getAttribute('data-tab') || '';
-        renderGnbDbDropdown(activeTab);
-        return true;
-      }
-    } catch (e) {
-      console.warn(`Legacy GAS bridge attempt ${attempt + 1} warning:`, e);
-    }
-    if (attempt < retryCount) await new Promise(r => setTimeout(r, 800));
-  }
-  return false;
 }
 
 async function recordSupabaseLastLogin(userId) {
@@ -541,18 +505,7 @@ async function executeLogout() {
   const lockEl = document.getElementById('authLockOverlay');
   if (lockEl) lockEl.style.display = 'flex';
 
-  const user = getStoredUserProfile();
-  const sessionId = getStoredSessionId();
   clearStoredAuthKey();
-
-  if (user?.userId && sessionId) {
-    fetch(URL_CENTRAL_AUTH, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'logout', userId: user.userId, sessionId }),
-      keepalive: true
-    }).catch(() => {});
-  }
 
   if (supabaseClient) {
     try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { console.warn('Supabase signOut warning:', e); }
@@ -612,7 +565,7 @@ async function resetAuthToCredentials() {
   setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
 }
 
-async function completeWorkspaceUnlock(sbUser, rawPassword = '') {
+async function completeWorkspaceUnlock(sbUser) {
   const check = buildWorkspaceProfileFromSupabaseUser(sbUser);
   if (!check.valid) {
     await supabaseClient.auth.signOut({ scope: 'local' });
@@ -625,12 +578,9 @@ async function completeWorkspaceUnlock(sbUser, rawPassword = '') {
   enableAuthOverlayGuard();
   recordSupabaseLastLogin(sbUser.id);
 
-  if (isWorkspaceAdmin(profile) && rawPassword) {
-    await bridgeLegacyGasAuth(profile.email, rawPassword, 1);
-  }
   applyUserTabPermissions(profile);
   await initializeAuthorizedModules(profile);
-  synchronizeAuthorizedData(getStoredAuthKey(), profile, true);
+  synchronizeAuthorizedData(profile, true);
   return { ok: true };
 }
 
@@ -689,7 +639,7 @@ async function executeAuth() {
     btn.textContent = 'Checking Device...';
     const isDeviceValid = await checkDevice2faStatus();
     if (isDeviceValid) {
-      await completeWorkspaceUnlock(data.user, password);
+      await completeWorkspaceUnlock(data.user);
       return;
     }
 
@@ -706,7 +656,7 @@ async function executeAuth() {
       return;
     }
 
-    pending2faContext = { user: data.user, email, password };
+    pending2faContext = { user: data.user, email };
     showAuthStepOtp(email);
   } catch (e) {
     console.error('Auth error:', e);
@@ -748,9 +698,9 @@ async function executeOtpVerify() {
       return;
     }
 
-    const { user, password } = pending2faContext;
+    const { user } = pending2faContext;
     pending2faContext = null;
-    await completeWorkspaceUnlock(user, password);
+    await completeWorkspaceUnlock(user);
   } catch (e) {
     console.error('OTP verify error:', e);
     if (errBox) { errBox.textContent = 'Verification connection error. Please retry.'; errBox.style.display = 'block'; }
@@ -852,16 +802,6 @@ async function executePasswordChange() {
     const { error: updErr } = await supabaseClient.auth.updateUser({ password: newPassword });
     if (updErr) return showError(updErr.message || 'Failed to update password.');
 
-    const sessionId = getStoredSessionId();
-    if (sessionId) {
-      fetch(URL_CENTRAL_AUTH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'change_password', userId: user.email, currentPassword, newPassword, sessionId }),
-        keepalive: true
-      }).catch(() => {});
-    }
-
     closePasswordModal();
 
     let doneModal = document.getElementById('passwordUpdatedModal');
@@ -959,65 +899,7 @@ function applyUserTabPermissions(user) {
   renderGnbAccountDropdown(user);
 
   if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI(user);
-  renderGnbDbDropdown(firstVisibleTab);
   if (firstVisibleTab) switchView(firstVisibleTab);
-}
-
-function renderGnbDbDropdown(activeTabKey = '') {
-  const wrap = document.getElementById('gnbDbMenuWrap');
-  const menu = document.getElementById('gnbDbDropdownMenu');
-  if (!wrap || !menu) return;
-
-  if (!isWorkspaceAdmin()) {
-    wrap.style.display = 'none';
-    menu.innerHTML = '';
-    return;
-  }
-
-  const sources = getStoredDataSources();
-  if (!sources.length) {
-    wrap.style.display = 'none';
-    return;
-  }
-
-  wrap.style.display = 'inline-block';
-  const curTab = trimVal(activeTabKey).toLowerCase();
-
-  const folderItems = sources.filter(s => s.type === 'folder');
-  const currentItems = sources.filter(s => s.type !== 'folder' && s.tab === curTab);
-  const otherItems = sources.filter(s => s.type !== 'folder' && s.tab !== curTab);
-
-  let html = '';
-  folderItems.forEach(item => {
-    html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-folder"><span>📁 ${escapeHtml(item.label)}</span><span>↗</span></a>`;
-  });
-
-  if (currentItems.length) {
-    html += '<div class="gnb-db-divider"></div><div class="gnb-db-section-label">★ Current Tab</div>';
-    currentItems.forEach(item => {
-      const icon = item.type === 'file' ? '📄' : '📊';
-      html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item is-current"><span>${icon} ${escapeHtml(item.label)}</span><span>↗</span></a>`;
-    });
-  }
-
-  if (otherItems.length) {
-    html += '<div class="gnb-db-divider"></div>';
-    otherItems.forEach(item => {
-      const icon = item.type === 'file' ? '📄' : '📊';
-      html += `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gnb-db-item"><span>${icon} ${escapeHtml(item.label)}</span><span>↗</span></a>`;
-    });
-  }
-
-  menu.innerHTML = html;
-}
-
-function toggleGnbDbDropdown(e) {
-  if (e) e.stopPropagation();
-  const menu = document.getElementById('gnbDbDropdownMenu');
-  if (!menu) return;
-  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
-  document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show');
-  menu.classList.toggle('show');
 }
 
 function toggleGnbAccountDropdown(e) {
@@ -1025,35 +907,31 @@ function toggleGnbAccountDropdown(e) {
   const menu = document.getElementById('gnbAccountDropdownMenu');
   if (!menu) return;
   document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
-  document.getElementById('gnbDbDropdownMenu')?.classList.remove('show');
   menu.classList.toggle('show');
 }
 
 async function initializeAuthorizedModules(profile) {
   const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
   if (isWorkspaceAdmin(profile)) {
-    modules.push('initAssetsModule', 'initCockpitModule', 'initAdminModule');
+    modules.push('initAdminModule');
   }
   await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
 }
 
-function synchronizeAuthorizedData(apiToken, userOrTabs, forceAll = false) {
-  const token = apiToken || getStoredAuthKey();
+function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
   const user = typeof userOrTabs === 'object' && !Array.isArray(userOrTabs) ? userOrTabs : { allowedTabs: userOrTabs };
 
   const syncMap = [
-    { key: 'assets', fn: 'initAssetsModule', noToken: true, checkLoaded: () => Boolean(window.assetsDataset?.length) },
-    { key: 'chemhub', fn: 'syncSubstanceData', noToken: true, checkLoaded: () => Boolean(window.substanceDataset?.length) },
-    { key: 'imds', fn: 'fetchApplicationData', noToken: true, checkLoaded: () => Boolean(window.applicationDataset?.length) },
-    { key: 'smelter', fn: 'fetchSmelterData', noToken: true, checkLoaded: () => Boolean(window.consolidatedDataStore?.length) }
+    { key: 'chemhub', fn: 'syncSubstanceData', checkLoaded: () => Boolean(window.substanceDataset?.length) },
+    { key: 'imds', fn: 'fetchApplicationData', checkLoaded: () => Boolean(window.applicationDataset?.length) },
+    { key: 'smelter', fn: 'fetchSmelterData', checkLoaded: () => Boolean(window.consolidatedDataStore?.length) }
   ];
 
   syncMap.forEach(m => {
     if (canAccessTab(m.key, user) && typeof window[m.fn] === 'function') {
-      if (!m.noToken && !token) return;
       try {
         if (forceAll || !m.checkLoaded || !m.checkLoaded()) {
-          m.noToken ? window[m.fn]() : window[m.fn](token);
+          window[m.fn]();
         }
       } catch (e) {
         console.warn(`Sync error on ${m.key}:`, e);
@@ -1072,12 +950,9 @@ function switchView(tabKey) {
   const capKey = normalizedKey.charAt(0).toUpperCase() + normalizedKey.slice(1);
   document.getElementById(`btnTab${capKey}`)?.classList.add('active');
   document.getElementById(`view${capKey}`)?.classList.add('active');
-  renderGnbDbDropdown(normalizedKey);
 
   try {
-    if (normalizedKey === 'assets') {
-      if (typeof initAssetsModule === 'function') initAssetsModule();
-    } else if (normalizedKey === 'chemhub') {
+    if (normalizedKey === 'chemhub') {
       if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI();
       if (!document.querySelector('#viewChemhub .smelter-sub-pane.active')) {
         const firstBtn = document.getElementById('btnSubstTabMaster');
@@ -1109,8 +984,6 @@ function switchView(tabKey) {
         window.mineralsInitialized = true;
         window.initMineralsModule();
       }
-    } else if (normalizedKey === 'cockpit') {
-      if (typeof initCockpitModule === 'function') initCockpitModule();
     } else if (normalizedKey === 'admin') {
       if (isWorkspaceAdmin() && typeof initAdminModule === 'function') initAdminModule();
     }
@@ -1163,9 +1036,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!e.target.closest('.multiselect-container')) {
       document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
     }
-    if (!e.target.closest('#gnbDbMenuWrap')) {
-      document.getElementById('gnbDbDropdownMenu')?.classList.remove('show');
-    }
     if (!e.target.closest('#gnbAccountMenuWrap')) {
       document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show');
     }
@@ -1193,7 +1063,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         enableAuthOverlayGuard();
         applyUserTabPermissions(profile);
         await initializeAuthorizedModules(profile);
-        synchronizeAuthorizedData(getStoredAuthKey(), profile, false);
+        synchronizeAuthorizedData(profile, false);
         return;
       } else {
         await supabaseClient.auth.signOut({ scope: 'local' });
@@ -1208,11 +1078,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   let lastVisibilitySyncAt = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      const token = getStoredAuthKey();
       const profile = getStoredUserProfile();
       if (profile && (Date.now() - lastVisibilitySyncAt > 300000)) {
         lastVisibilitySyncAt = Date.now();
-        synchronizeAuthorizedData(token, profile, false);
+        synchronizeAuthorizedData(profile, false);
       }
     }
   });
@@ -1251,6 +1120,5 @@ Object.assign(window, {
   applyUserTabPermissions,
   synchronizeAuthorizedData,
   switchView,
-  toggleGnbDbDropdown,
   toggleGnbAccountDropdown
 });
