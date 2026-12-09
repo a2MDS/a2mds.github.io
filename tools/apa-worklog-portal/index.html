@@ -491,17 +491,43 @@
     </div>
     <div class="auth-slogan">a2MDS x APA | Collaboration Portal</div>
 
-    <div class="text-left mb-3">
-      <label class="text-sm font-semibold text-muted mb-1" style="display:block;">User ID</label>
-      <input type="text" id="apaLoginId" class="auth-input-field" placeholder="Enter email address (e.g. a2mds@a2mds.com)" autofocus onkeydown="if(event.key==='Enter') document.getElementById('apaLoginPw').focus()">
+    <!-- Step 1: User ID & Password -->
+    <div id="apaAuthStepCredentials">
+      <div class="text-left mb-3">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">User ID</label>
+        <input type="text" id="apaLoginId" class="auth-input-field" placeholder="Enter email address (e.g. a2mds@a2mds.com)" autofocus onkeydown="if(event.key==='Enter') document.getElementById('apaLoginPw').focus()">
+      </div>
+
+      <div class="text-left mb-4">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
+        <input type="password" id="apaLoginPw" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeApaLogin()">
+      </div>
+
+      <button type="button" class="auth-btn" id="btnApaLoginSubmit" onclick="executeApaLogin()">Sign In &amp; Sync</button>
     </div>
 
-    <div class="text-left mb-4">
-      <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
-      <input type="password" id="apaLoginPw" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeApaLogin()">
+    <!-- Step 2: 6-Digit Email OTP Verification -->
+    <div id="apaAuthStepOtp" style="display:none;">
+      <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
+        <div class="text-sm font-semibold text-main mb-1">Two-Step Verification</div>
+        <div class="text-xs text-muted" style="line-height:1.45;">
+          A 6-digit verification code has been sent to <strong id="apaOtpTargetEmail" class="text-main"></strong>. Once verified, this device remains trusted for 24 hours.
+        </div>
+      </div>
+
+      <div class="text-left mb-4">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Verification Code (6 Digits)</label>
+        <input type="text" id="apaOtpInput" class="auth-input-field font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="text-align:center; font-size:1.15rem; letter-spacing:6px;" onkeydown="if(event.key==='Enter') executeApaOtpVerify()">
+      </div>
+
+      <button type="button" class="auth-btn mb-2" id="btnApaVerifyOtp" onclick="executeApaOtpVerify()">Verify &amp; Sign In</button>
+
+      <div class="flex-between gap-2" style="margin-top:8px;">
+        <button type="button" class="auth-support-btn" id="btnApaResendOtp" onclick="resendApaAuthOtp()">Resend Code</button>
+        <button type="button" class="auth-support-btn" onclick="resetApaAuthToCredentials()">Back to Login</button>
+      </div>
     </div>
 
-    <button type="button" class="auth-btn" id="btnApaLoginSubmit" onclick="executeApaLogin()">Sign In &amp; Sync</button>
     <p id="apaLoginError" class="auth-error">Invalid credentials.</p>
   </div>
 </div>

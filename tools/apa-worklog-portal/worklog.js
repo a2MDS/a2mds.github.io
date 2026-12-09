@@ -6,14 +6,33 @@
 const APA_SUPABASE_URL = 'https://vdsgczytxokselfcqwmu.supabase.co';
 const APA_SUPABASE_KEY = 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
 const APA_AI_FUNCTION_URL = `${APA_SUPABASE_URL}/functions/v1/apa-ai-summarize`;
+const APA_2FA_FUNCTION_URL = `${APA_SUPABASE_URL}/functions/v1/verify-device-2fa`;
 
 const CONTRACT_TARGET_HOURS = 50.0;
+const DEVICE_ID_KEY = 'a2mds_device_id';
 const STORAGE_KEYS = {
   accessToken: 'apa_sb_access_token',
   refreshToken: 'apa_sb_refresh_token',
   role: 'apa_portal_role',
   user: 'apa_portal_user'
 };
+
+function getOrCreateApaDeviceId() {
+  try {
+    let deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    if (!deviceId) {
+      deviceId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+        ? window.crypto.randomUUID()
+        : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      localStorage.setItem(DEVICE_ID_KEY, deviceId);
+    }
+    return deviceId;
+  } catch {
+    return 'fallback_device_id';
+  }
+}
+
+const APA_DEVICE_ID = getOrCreateApaDeviceId();
 
 // =========================================================================
 // DROPDOWN OPTIONS (Edit here to add, remove, or reorder options)
@@ -92,19 +111,25 @@ const $ = (id) => document.getElementById(id);
 // =========================================================================
 // 1. INITIALIZATION, EVENT DELEGATION & SUPABASE AUTHENTICATION
 // =========================================================================
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   bindDelegatedEvents();
   if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
 
   const savedToken = sessionStorage.getItem(STORAGE_KEYS.accessToken) || '';
   if (savedToken) {
-    apaState.token = savedToken;
-    apaState.refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
-    apaState.role = sessionStorage.getItem(STORAGE_KEYS.role) || 'viewer';
-    apaState.userId = sessionStorage.getItem(STORAGE_KEYS.user) || '';
-    applyRoleUiState();
-    $('apaAuthOverlay').style.display = 'none';
-    syncApaData(false);
+    const isDeviceValid = await checkApaDevice2faStatus(savedToken);
+    if (isDeviceValid) {
+      apaState.token = savedToken;
+      apaState.refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
+      apaState.role = sessionStorage.getItem(STORAGE_KEYS.role) || 'viewer';
+      apaState.userId = sessionStorage.getItem(STORAGE_KEYS.user) || '';
+      applyRoleUiState();
+      $('apaAuthOverlay').style.display = 'none';
+      syncApaData(false);
+    } else {
+      clearSensitiveApaData();
+      $('apaAuthOverlay').style.display = 'flex';
+    }
   }
 });
 
@@ -247,6 +272,90 @@ function bindDelegatedEvents() {
   }
 }
 
+let pendingApa2faContext = null;
+
+async function checkApaDevice2faStatus(accessToken) {
+  if (!accessToken) return false;
+  try {
+    const resp = await fetch(APA_2FA_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'x-device-id': APA_DEVICE_ID
+      },
+      body: JSON.stringify({ action: 'check' })
+    });
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    return Boolean(data?.valid);
+  } catch {
+    return false;
+  }
+}
+
+async function sendApaEmailOtp(email) {
+  const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/otp`, {
+    method: 'POST',
+    headers: {
+      'apikey': APA_SUPABASE_KEY,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ email, create_user: false })
+  });
+  if (!resp.ok) {
+    const errBody = await resp.json().catch(() => ({}));
+    throw new Error(errBody?.error_description || errBody?.msg || 'Failed to send verification code.');
+  }
+}
+
+function showApaAuthStepOtp(email) {
+  if ($('apaOtpTargetEmail')) $('apaOtpTargetEmail').textContent = email;
+  if ($('apaOtpInput')) $('apaOtpInput').value = '';
+  if ($('apaLoginError')) {
+    $('apaLoginError').style.display = 'none';
+    $('apaLoginError').textContent = '';
+  }
+  if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'none';
+  if ($('apaAuthStepOtp')) $('apaAuthStepOtp').style.display = 'block';
+  setTimeout(() => $('apaOtpInput')?.focus(), 50);
+}
+
+function resetApaAuthToCredentials() {
+  pendingApa2faContext = null;
+  if ($('apaOtpInput')) $('apaOtpInput').value = '';
+  if ($('apaLoginPw')) $('apaLoginPw').value = '';
+  if ($('apaLoginError')) {
+    $('apaLoginError').style.display = 'none';
+    $('apaLoginError').textContent = '';
+  }
+  if ($('apaAuthStepOtp')) $('apaAuthStepOtp').style.display = 'none';
+  if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'block';
+  setTimeout(() => $('apaLoginId')?.focus(), 50);
+}
+
+async function completeApaLogin(accessToken, refreshToken, apaRole, email) {
+  apaState.token = accessToken;
+  apaState.refreshToken = refreshToken || '';
+  apaState.role = apaRole;
+  apaState.userId = email;
+
+  sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
+  sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
+  sessionStorage.setItem(STORAGE_KEYS.role, apaState.role);
+  sessionStorage.setItem(STORAGE_KEYS.user, apaState.userId);
+
+  if ($('apaLoginPw')) $('apaLoginPw').value = '';
+  if ($('apaOtpInput')) $('apaOtpInput').value = '';
+  if ($('apaAuthStepOtp')) $('apaAuthStepOtp').style.display = 'none';
+  if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'block';
+
+  applyRoleUiState();
+  $('apaAuthOverlay').style.display = 'none';
+  await syncApaData(true);
+}
+
 async function executeApaLogin() {
   const email = ($('apaLoginId')?.value || '').trim().toLowerCase();
   const pwInput = $('apaLoginPw');
@@ -280,37 +389,119 @@ async function executeApaLogin() {
         return;
       }
 
-      apaState.token = res.access_token;
-      apaState.refreshToken = res.refresh_token || '';
-      apaState.role = apaRole;
-      apaState.userId = email;
+      btn.textContent = 'Checking Device...';
+      const isDeviceValid = await checkApaDevice2faStatus(res.access_token);
+      if (isDeviceValid) {
+        await completeApaLogin(res.access_token, res.refresh_token, apaRole, email);
+        return;
+      }
 
-      sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
-      sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
-      sessionStorage.setItem(STORAGE_KEYS.role, apaState.role);
-      sessionStorage.setItem(STORAGE_KEYS.user, apaState.userId);
-
-      pwInput.value = '';
-      applyRoleUiState();
-      $('apaAuthOverlay').style.display = 'none';
-      await syncApaData(true);
+      btn.textContent = 'Sending Verification Code...';
+      await sendApaEmailOtp(email);
+      pendingApa2faContext = {
+        token: res.access_token,
+        refreshToken: res.refresh_token || '',
+        role: apaRole,
+        email
+      };
+      showApaAuthStepOtp(email);
     } else {
       showLoginError(res?.error_description || res?.msg || 'Invalid credentials.');
     }
-  } catch {
-    showLoginError('Connection error. Please check network status.');
+  } catch (err) {
+    showLoginError(err?.message || 'Connection error. Please check network status.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Sign In & Sync';
   }
 }
 
+async function executeApaOtpVerify() {
+  const otpInput = $('apaOtpInput');
+  const btn = $('btnApaVerifyOtp');
+  const code = (otpInput?.value || '').trim();
+
+  if (!pendingApa2faContext?.token) {
+    resetApaAuthToCredentials();
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    showLoginError('Please enter the 6-digit numeric verification code.');
+    otpInput?.focus();
+    return;
+  }
+
+  $('apaLoginError').style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Verifying...';
+
+  try {
+    const resp = await fetch(APA_2FA_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Authorization': `Bearer ${pendingApa2faContext.token}`,
+        'Content-Type': 'application/json',
+        'x-device-id': APA_DEVICE_ID
+      },
+      body: JSON.stringify({ action: 'verify', otp_token: code })
+    });
+    const data = await resp.json();
+
+    if (!resp.ok || !data?.valid) {
+      showLoginError(data?.error || 'Invalid or expired verification code.');
+      if (otpInput) { otpInput.value = ''; otpInput.focus(); }
+      return;
+    }
+
+    const { token, refreshToken, role, email } = pendingApa2faContext;
+    pendingApa2faContext = null;
+    await completeApaLogin(token, refreshToken, role, email);
+  } catch {
+    showLoginError('Verification connection error. Please retry.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Verify & Sign In';
+  }
+}
+
+async function resendApaAuthOtp() {
+  const btn = $('btnApaResendOtp');
+  const errEl = $('apaLoginError');
+  if (!pendingApa2faContext?.email) {
+    resetApaAuthToCredentials();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+  if (errEl) errEl.style.display = 'none';
+
+  try {
+    await sendApaEmailOtp(pendingApa2faContext.email);
+    if (errEl) {
+      errEl.style.color = 'var(--primary-green)';
+      errEl.textContent = 'A new verification code has been sent to your email.';
+      errEl.style.display = 'block';
+      setTimeout(() => { errEl.style.color = ''; }, 4000);
+    }
+  } catch (err) {
+    showLoginError(err?.message || 'Failed to resend code.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Resend Code';
+  }
+}
+
 function showLoginError(msg) {
   const errEl = $('apaLoginError');
-  if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  if (errEl) { errEl.style.color = ''; errEl.textContent = msg; errEl.style.display = 'block'; }
 }
 
 function clearSensitiveApaData() {
+  pendingApa2faContext = null;
+  if ($('apaAuthStepOtp')) $('apaAuthStepOtp').style.display = 'none';
+  if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'block';
   Object.values(STORAGE_KEYS).forEach(k => sessionStorage.removeItem(k));
   Object.assign(apaState, {
     token: '', refreshToken: '', role: 'viewer', userId: '',
@@ -414,6 +605,7 @@ async function sbRestFetch(path, options = {}, retried = false) {
     'apikey': APA_SUPABASE_KEY,
     'Authorization': `Bearer ${apaState.token}`,
     'Content-Type': 'application/json',
+    'x-device-id': APA_DEVICE_ID,
     ...(options.headers || {})
   };
 
