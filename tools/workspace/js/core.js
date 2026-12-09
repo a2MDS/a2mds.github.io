@@ -9,10 +9,34 @@ const AUTH_TOKEN_KEY = 'a2mds_unified_auth_key';
 const USER_PROFILE_KEY = 'a2mds_user_profile';
 const SESSION_ID_KEY = 'a2mds_session_id';
 const DATA_SOURCES_KEY = 'a2mds_data_sources';
+const DEVICE_ID_KEY = 'a2mds_device_id';
 const PALETTE = ['#16a34a', '#0284c7', '#ea580c', '#dc2626', '#7c3aed', '#059669', '#d97706', '#2563eb', '#db2777', '#4b5563', '#0d9488', '#e11d48'];
 
+function getOrCreateWorkspaceDeviceId() {
+  try {
+    let deviceId = localStorage.getItem(DEVICE_ID_KEY);
+    if (!deviceId) {
+      deviceId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+        ? window.crypto.randomUUID()
+        : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      localStorage.setItem(DEVICE_ID_KEY, deviceId);
+    }
+    return deviceId;
+  } catch (e) {
+    return 'fallback_device_id';
+  }
+}
+
+const WORKSPACE_DEVICE_ID = getOrCreateWorkspaceDeviceId();
+
 const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: {
+        headers: {
+          'x-device-id': WORKSPACE_DEVICE_ID
+        }
+      }
+    })
   : null;
 window.supabaseClient = supabaseClient;
 
@@ -539,6 +563,77 @@ async function executeLogout() {
   window.location.reload();
 }
 
+let pending2faContext = null;
+
+async function checkDevice2faStatus() {
+  if (!supabaseClient) return false;
+  try {
+    const { data, error } = await supabaseClient.functions.invoke('verify-device-2fa', {
+      body: { action: 'check' }
+    });
+    return !error && Boolean(data?.valid);
+  } catch (e) {
+    console.warn('Device 2FA check warning:', e);
+    return false;
+  }
+}
+
+function showAuthStepOtp(email) {
+  const stepCred = document.getElementById('authStepCredentials');
+  const stepOtp = document.getElementById('authStepOtp');
+  const targetEl = document.getElementById('authOtpTargetEmail');
+  const otpInput = document.getElementById('authOtpInput');
+  const errBox = document.getElementById('authErrorMsg');
+
+  if (targetEl) targetEl.textContent = email;
+  if (otpInput) otpInput.value = '';
+  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+  if (stepCred) stepCred.style.display = 'none';
+  if (stepOtp) stepOtp.style.display = 'block';
+  setTimeout(() => otpInput?.focus(), 50);
+}
+
+async function resetAuthToCredentials() {
+  pending2faContext = null;
+  if (supabaseClient) {
+    try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) {}
+  }
+  const stepCred = document.getElementById('authStepCredentials');
+  const stepOtp = document.getElementById('authStepOtp');
+  const pwInput = document.getElementById('authPasswordInput');
+  const otpInput = document.getElementById('authOtpInput');
+  const errBox = document.getElementById('authErrorMsg');
+
+  if (otpInput) otpInput.value = '';
+  if (pwInput) pwInput.value = '';
+  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+  if (stepOtp) stepOtp.style.display = 'none';
+  if (stepCred) stepCred.style.display = 'block';
+  setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
+}
+
+async function completeWorkspaceUnlock(sbUser, rawPassword = '') {
+  const check = buildWorkspaceProfileFromSupabaseUser(sbUser);
+  if (!check.valid) {
+    await supabaseClient.auth.signOut({ scope: 'local' });
+    return { ok: false, message: check.message };
+  }
+
+  const profile = check.profile;
+  await enrichProfileFromWsProfiles(profile);
+  setStoredUserProfile(profile);
+  enableAuthOverlayGuard();
+  recordSupabaseLastLogin(sbUser.id);
+
+  if (isWorkspaceAdmin(profile) && rawPassword) {
+    await bridgeLegacyGasAuth(profile.email, rawPassword, 1);
+  }
+  applyUserTabPermissions(profile);
+  await initializeAuthorizedModules(profile);
+  synchronizeAuthorizedData(getStoredAuthKey(), profile, true);
+  return { ok: true };
+}
+
 async function executeAuth() {
   const idInput = document.getElementById('authUserIdInput');
   const pwInput = document.getElementById('authPasswordInput');
@@ -584,30 +679,114 @@ async function executeAuth() {
 
     const check = buildWorkspaceProfileFromSupabaseUser(data.user);
     if (!check.valid) {
-      await supabaseClient.auth.signOut();
+      await supabaseClient.auth.signOut({ scope: 'local' });
       if (errBox) { errBox.textContent = check.message; errBox.style.display = 'block'; }
       if (pwInput) pwInput.value = '';
       return;
     }
 
-    const profile = check.profile;
-    await enrichProfileFromWsProfiles(profile);
-    setStoredUserProfile(profile);
-    enableAuthOverlayGuard();
-    recordSupabaseLastLogin(data.user.id);
-
-    if (isWorkspaceAdmin(profile)) {
-      await bridgeLegacyGasAuth(email, password, 1);
+    // 24시간 이내 인증된 기기인지 서버 검증
+    btn.textContent = 'Checking Device...';
+    const isDeviceValid = await checkDevice2faStatus();
+    if (isDeviceValid) {
+      await completeWorkspaceUnlock(data.user, password);
+      return;
     }
-    applyUserTabPermissions(profile);
-    await initializeAuthorizedModules(profile);
-    synchronizeAuthorizedData(getStoredAuthKey(), profile, true);
+
+    // 미인증 또는 만료 기기 -> 6자리 이메일 OTP 발송
+    btn.textContent = 'Sending Verification Code...';
+    const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false }
+    });
+
+    if (otpErr) {
+      await supabaseClient.auth.signOut({ scope: 'local' });
+      if (errBox) { errBox.textContent = `Failed to send verification code: ${otpErr.message}`; errBox.style.display = 'block'; }
+      return;
+    }
+
+    pending2faContext = { user: data.user, email, password };
+    showAuthStepOtp(email);
   } catch (e) {
     console.error('Auth error:', e);
     if (errBox) { errBox.textContent = 'Authentication connection error. Please retry.'; errBox.style.display = 'block'; }
   } finally {
     btn.textContent = 'Unlock & Synchronize';
     btn.disabled = false;
+  }
+}
+
+async function executeOtpVerify() {
+  const otpInput = document.getElementById('authOtpInput');
+  const errBox = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authBtnVerifyOtp');
+  const code = otpInput ? otpInput.value.trim() : '';
+
+  if (!pending2faContext?.user || !supabaseClient) {
+    await resetAuthToCredentials();
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    if (errBox) { errBox.textContent = 'Please enter the 6-digit numeric verification code.'; errBox.style.display = 'block'; }
+    otpInput?.focus();
+    return;
+  }
+
+  if (btn) { btn.textContent = 'Verifying...'; btn.disabled = true; }
+  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+
+  try {
+    const { data, error } = await supabaseClient.functions.invoke('verify-device-2fa', {
+      body: { action: 'verify', otp_token: code }
+    });
+
+    if (error || !data?.valid) {
+      const msg = data?.error || 'Invalid or expired verification code.';
+      if (errBox) { errBox.textContent = msg; errBox.style.display = 'block'; }
+      if (otpInput) { otpInput.value = ''; otpInput.focus(); }
+      return;
+    }
+
+    const { user, password } = pending2faContext;
+    pending2faContext = null;
+    await completeWorkspaceUnlock(user, password);
+  } catch (e) {
+    console.error('OTP verify error:', e);
+    if (errBox) { errBox.textContent = 'Verification connection error. Please retry.'; errBox.style.display = 'block'; }
+  } finally {
+    if (btn) { btn.textContent = 'Verify & Unlock'; btn.disabled = false; }
+  }
+}
+
+async function resendAuthOtp() {
+  const errBox = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authBtnResendOtp');
+  if (!pending2faContext?.email || !supabaseClient) {
+    await resetAuthToCredentials();
+    return;
+  }
+
+  if (btn) { btn.textContent = 'Sending...'; btn.disabled = true; }
+  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+
+  try {
+    const { error } = await supabaseClient.auth.signInWithOtp({
+      email: pending2faContext.email,
+      options: { shouldCreateUser: false }
+    });
+    if (error) {
+      if (errBox) { errBox.textContent = error.message || 'Failed to resend code.'; errBox.style.display = 'block'; }
+    } else if (errBox) {
+      errBox.style.color = 'var(--primary-green)';
+      errBox.textContent = 'A new verification code has been sent to your email.';
+      errBox.style.display = 'block';
+      setTimeout(() => { errBox.style.color = ''; }, 4000);
+    }
+  } catch (e) {
+    if (errBox) { errBox.textContent = 'Connection error while resending code.'; errBox.style.display = 'block'; }
+  } finally {
+    if (btn) { btn.textContent = 'Resend Code'; btn.disabled = false; }
   }
 }
 
@@ -1005,7 +1184,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (session?.user) {
       const check = buildWorkspaceProfileFromSupabaseUser(session.user);
-      if (check.valid) {
+      const isDeviceValid = check.valid ? await checkDevice2faStatus() : false;
+
+      if (check.valid && isDeviceValid) {
         const profile = check.profile;
         await enrichProfileFromWsProfiles(profile);
         setStoredUserProfile(profile);
@@ -1015,7 +1196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         synchronizeAuthorizedData(getStoredAuthKey(), profile, false);
         return;
       } else {
-        await supabaseClient.auth.signOut();
+        await supabaseClient.auth.signOut({ scope: 'local' });
         clearStoredAuthKey();
       }
     }
@@ -1060,6 +1241,9 @@ Object.assign(window, {
   isWorkspaceAdmin,
   canAccessTab,
   executeAuth,
+  executeOtpVerify,
+  resendAuthOtp,
+  resetAuthToCredentials,
   executeLogout,
   openPasswordModal,
   closePasswordModal,

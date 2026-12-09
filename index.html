@@ -203,8 +203,8 @@
         .grid-desc { font-size: 1.05rem; color: #4b5563; margin: 0 0 1.2rem 0; line-height: 1.75; }
         .grid-desc strong { color: #111827; font-weight: 700; }
         
-        .btn { display: inline-block; width: 100%; background-color: #16a34a; color: #ffffff; text-align: center; text-decoration: none; padding: 0.75rem 0; font-size: 1.05rem; font-weight: 600; border-radius: 4px; transition: background-color 0.2s; border: none; cursor: pointer; margin-top: auto; }
-        .btn:hover { background-color: #15803d; }
+        .btn { display: inline-block; align-self: flex-start; background-color: #ffffff; color: #374151; text-align: center; text-decoration: none; padding: 0.55rem 1.35rem; font-size: 0.98rem; font-weight: 600; border-radius: 4px; border: 1px solid #d1d5db; transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; cursor: pointer; margin-top: auto; }
+        .btn:hover { background-color: #16a34a; border-color: #16a34a; color: #ffffff; }
 
         footer { background-color: #ffffff; border-top: 1px solid #e5e7eb; margin-top: 4rem; }
 
@@ -232,6 +232,7 @@
             .why-item { padding: 0.8rem 1rem; }
             .grid-item { flex-direction: column; gap: 1.5rem; }
             .grid-img-box { flex: 0 0 auto; width: 100%; height: 220px; }
+            .btn { align-self: stretch; width: 100%; padding: 0.75rem 0; }
         }
     </style>
 </head>

@@ -23,7 +23,7 @@
 </head>
 <body>
 
-<!-- Unified Auth Overlay (ID/PW Login) -->
+<!-- Unified Auth Overlay (ID/PW + Device 2FA OTP Login) -->
 <div id="authLockOverlay">
   <div class="auth-card">
     <div class="flex-center mb-1">
@@ -33,17 +33,43 @@
     </div>
     <div class="auth-slogan"><strong>Simplify</strong> operations. <strong>Optimize</strong> costs. <strong>Build</strong> supply chain trust.</div>
 
-    <div class="text-left mb-3">
-      <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
-      <input type="email" id="authUserIdInput" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter') document.getElementById('authPasswordInput').focus()">
+    <!-- Step 1: Email & Password -->
+    <div id="authStepCredentials">
+      <div class="text-left mb-3">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
+        <input type="email" id="authUserIdInput" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter') document.getElementById('authPasswordInput').focus()">
+      </div>
+
+      <div class="text-left mb-4">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
+        <input type="password" id="authPasswordInput" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeAuth()">
+      </div>
+
+      <button type="button" class="auth-btn" id="authBtnSubmit" onclick="executeAuth()">Unlock &amp; Synchronize</button>
     </div>
 
-    <div class="text-left mb-4">
-      <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
-      <input type="password" id="authPasswordInput" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeAuth()">
+    <!-- Step 2: 6-Digit Email OTP Verification -->
+    <div id="authStepOtp" style="display:none;">
+      <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
+        <div class="text-sm font-semibold text-main mb-1">Two-Step Verification</div>
+        <div class="text-xs text-muted" style="line-height:1.45;">
+          A 6-digit verification code has been sent to <strong id="authOtpTargetEmail" class="text-main"></strong>. Once verified, this device remains trusted for 24 hours.
+        </div>
+      </div>
+
+      <div class="text-left mb-4">
+        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Verification Code (6 Digits)</label>
+        <input type="text" id="authOtpInput" class="auth-input-field font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="text-align:center; font-size:1.15rem; letter-spacing:6px;" onkeydown="if(event.key==='Enter') executeOtpVerify()">
+      </div>
+
+      <button type="button" class="auth-btn mb-2" id="authBtnVerifyOtp" onclick="executeOtpVerify()">Verify &amp; Unlock</button>
+
+      <div class="flex-between gap-2" style="margin-top:8px;">
+        <button type="button" class="auth-support-btn" id="authBtnResendOtp" onclick="resendAuthOtp()">Resend Code</button>
+        <button type="button" class="auth-support-btn" onclick="resetAuthToCredentials()">Back to Login</button>
+      </div>
     </div>
 
-    <button type="button" class="auth-btn" id="authBtnSubmit" onclick="executeAuth()">Unlock &amp; Synchronize</button>
     <p id="authErrorMsg" class="auth-error">Incorrect credentials or inactive account.</p>
 
     <div class="auth-support-row">
