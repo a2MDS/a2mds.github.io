@@ -34,19 +34,19 @@
     <div class="auth-slogan"><strong>Simplify</strong> operations. <strong>Optimize</strong> costs. <strong>Build</strong> supply chain trust.</div>
 
     <!-- Step 1: Email & Password -->
-    <div id="authStepCredentials">
+    <form id="authStepCredentials" onsubmit="event.preventDefault(); executeAuth();">
       <div class="text-left mb-3">
-        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
-        <input type="email" id="authUserIdInput" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter') document.getElementById('authPasswordInput').focus()">
+        <label for="authUserIdInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
+        <input type="email" id="authUserIdInput" name="email" autocomplete="username" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter'){ event.preventDefault(); document.getElementById('authPasswordInput').focus(); }">
       </div>
 
       <div class="text-left mb-4">
-        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
-        <input type="password" id="authPasswordInput" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeAuth()">
+        <label for="authPasswordInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
+        <input type="password" id="authPasswordInput" name="password" autocomplete="current-password" class="auth-input-field" placeholder="Enter Password">
       </div>
 
-      <button type="button" class="auth-btn" id="authBtnSubmit" onclick="executeAuth()">Unlock &amp; Synchronize</button>
-    </div>
+      <button type="submit" class="auth-btn" id="authBtnSubmit">Unlock &amp; Synchronize</button>
+    </form>
 
     <!-- Step 2: 6-Digit Email OTP Verification -->
     <div id="authStepOtp" style="display:none;">
