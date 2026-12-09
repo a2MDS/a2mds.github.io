@@ -128,6 +128,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       apaState.userName = sessionStorage.getItem(STORAGE_KEYS.userName) || '';
       applyRoleUiState();
       $('apaAuthOverlay').style.display = 'none';
+      refreshApaUserNameFromServer();
       syncApaData(false);
     } else {
       clearSensitiveApaData();
@@ -339,8 +340,37 @@ function resetApaAuthToCredentials() {
 }
 
 function extractApaUserName(userObj, fallbackEmail = '') {
-  const meta = userObj?.user_metadata || {};
-  return String(meta.full_name || meta.name || meta.display_name || fallbackEmail || '').trim();
+  const uMeta = userObj?.user_metadata || {};
+  const aMeta = userObj?.app_metadata || {};
+  return String(
+    uMeta.full_name ||
+    uMeta.name ||
+    uMeta.display_name ||
+    aMeta.full_name ||
+    aMeta.name ||
+    fallbackEmail ||
+    ''
+  ).trim();
+}
+
+async function refreshApaUserNameFromServer() {
+  if (!apaState.token) return;
+  try {
+    const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        'apikey': APA_SUPABASE_KEY,
+        'Authorization': `Bearer ${apaState.token}`
+      }
+    });
+    if (!resp.ok) return;
+    const userObj = await resp.json();
+    const freshName = extractApaUserName(userObj, apaState.userId);
+    if (freshName && freshName !== apaState.userName) {
+      apaState.userName = freshName;
+      sessionStorage.setItem(STORAGE_KEYS.userName, freshName);
+      applyRoleUiState();
+    }
+  } catch {}
 }
 
 async function completeApaLogin(accessToken, refreshToken, apaRole, email, userName = '') {
