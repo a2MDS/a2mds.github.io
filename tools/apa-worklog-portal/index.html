@@ -993,24 +993,8 @@
                   <div class="multiselect-dropdown" id="apaGcMainMenuMsDropdown"></div>
                 </div>
               </th>
-              <th class="filter-th" style="padding: 4px 3px;">
-                <div class="multiselect-container">
-                  <button type="button" class="multiselect-btn" id="apaGcSubMenuMsBtn" onclick="toggleApaDropdown('gcSubMenu')">
-                    <span class="multiselect-btn-text" id="apaGcSubMenuMsText">All</span>
-                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
-                  </button>
-                  <div class="multiselect-dropdown" id="apaGcSubMenuMsDropdown"></div>
-                </div>
-              </th>
-              <th class="filter-th" style="padding: 4px 3px;">
-                <div class="multiselect-container">
-                  <button type="button" class="multiselect-btn" id="apaGcSectionMsBtn" onclick="toggleApaDropdown('gcSection')">
-                    <span class="multiselect-btn-text" id="apaGcSectionMsText">All</span>
-                    <span style="font-size:0.6rem; color:#64748b;">▼</span>
-                  </button>
-                  <div class="multiselect-dropdown" id="apaGcSectionMsDropdown"></div>
-                </div>
-              </th>
+              <th class="filter-th"><input type="text" id="filterGcSubMenu" class="filter-input" placeholder="Search..." oninput="onApaGreenCheckFilterChange()"></th>
+              <th class="filter-th"><input type="text" id="filterGcSection" class="filter-input" placeholder="Search..." oninput="onApaGreenCheckFilterChange()"></th>
               <th class="filter-th" style="padding: 4px 3px;">
                 <div class="multiselect-container">
                   <button type="button" class="multiselect-btn" id="apaGcRegulationMsBtn" onclick="toggleApaDropdown('gcRegulation')">
@@ -1043,6 +1027,6 @@
   </section>
 </div>
 
-<script src="worklog.js?v=3.2"></script>
+<script src="worklog.js?v=3.3"></script>
 </body>
 </html>

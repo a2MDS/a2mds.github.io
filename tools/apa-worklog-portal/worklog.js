@@ -91,8 +91,6 @@ let apaState = {
   logSelectedCategories: new Set(),
   minSelectedStatuses: new Set(),
   gcSelectedMainMenus: new Set(),
-  gcSelectedSubMenus: new Set(),
-  gcSelectedSections: new Set(),
   gcSelectedRegulations: new Set(),
   gcSelectedStatuses: new Set(),
   pagination: {
@@ -554,8 +552,7 @@ function clearSensitiveApaData() {
   });
   [
     apaState.logSelectedCategories, apaState.minSelectedStatuses,
-    apaState.gcSelectedMainMenus, apaState.gcSelectedSubMenus,
-    apaState.gcSelectedSections, apaState.gcSelectedRegulations, apaState.gcSelectedStatuses
+    apaState.gcSelectedMainMenus, apaState.gcSelectedRegulations, apaState.gcSelectedStatuses
   ].forEach(s => s.clear());
   ['log', 'minutes', 'greencheck'].forEach(k => { apaState.pagination[k] = { page: 1, pageSize: 50 }; });
   pendingApaDeleteCallback = null;
@@ -1797,14 +1794,16 @@ function toggleApaGcStatusCard(statusVal) {
 }
 
 function getFilteredSortedGreenCheck(indexMap = null) {
+  const fSubMenu = ($('filterGcSubMenu')?.value || '').trim().toLowerCase();
+  const fSection = ($('filterGcSection')?.value || '').trim().toLowerCase();
   const fFindings = ($('filterGcFindings')?.value || '').trim().toLowerCase();
   const fDelivered = ($('filterGcDelivered')?.value || '').trim().toLowerCase();
   const fFeedbackDate = ($('filterGcFeedbackDate')?.value || '').trim().toLowerCase();
 
   return apaState.greencheck.filter(g =>
     matchesMultiSelectFilter(apaState.gcSelectedMainMenus, g.mainMenu) &&
-    matchesMultiSelectFilter(apaState.gcSelectedSubMenus, g.subMenu) &&
-    matchesMultiSelectFilter(apaState.gcSelectedSections, g.section) &&
+    (!fSubMenu || (g.subMenu || '').toLowerCase().includes(fSubMenu)) &&
+    (!fSection || (g.section || '').toLowerCase().includes(fSection)) &&
     matchesMultiSelectFilter(apaState.gcSelectedRegulations, g.regulation) &&
     matchesMultiSelectFilter(apaState.gcSelectedStatuses, g.status) &&
     (!fFindings || (g.findings || '').toLowerCase().includes(fFindings)) &&
@@ -2057,10 +2056,10 @@ function onApaGreenCheckFilterChange() { debounceTabFilter('greencheck', renderA
 
 function resetApaGreenCheckFilters() {
   clearTimeout(filterTimers.greencheck);
-  ['filterGcFindings', 'filterGcDelivered', 'filterGcFeedbackDate'].forEach(id => { if ($(id)) $(id).value = ''; });
-  [apaState.gcSelectedMainMenus, apaState.gcSelectedSubMenus, apaState.gcSelectedSections, apaState.gcSelectedRegulations, apaState.gcSelectedStatuses].forEach(s => s.clear());
+  ['filterGcSubMenu', 'filterGcSection', 'filterGcFindings', 'filterGcDelivered', 'filterGcFeedbackDate'].forEach(id => { if ($(id)) $(id).value = ''; });
+  [apaState.gcSelectedMainMenus, apaState.gcSelectedRegulations, apaState.gcSelectedStatuses].forEach(s => s.clear());
   apaState.pagination.greencheck.page = 1;
-  ['apaGcMainMenuMsText', 'apaGcSubMenuMsText', 'apaGcSectionMsText', 'apaGcRegulationMsText', 'apaGcStatusMsText'].forEach(id => { if ($(id)) $(id).textContent = 'All'; });
+  ['apaGcMainMenuMsText', 'apaGcRegulationMsText', 'apaGcStatusMsText'].forEach(id => { if ($(id)) $(id).textContent = 'All'; });
   renderApaGreenCheckTable();
 }
 
@@ -2188,8 +2187,6 @@ const DROPDOWN_DEFS = {
   logCat:       ['apaLogCat',       'logSelectedCategories', 'logs',       'category',   'log',        renderApaLogTable],
   minStatus:    ['apaMinStatus',    'minSelectedStatuses',   'minutes',    'status',     'minutes',    renderApaMinutesTable],
   gcMainMenu:   ['apaGcMainMenu',   'gcSelectedMainMenus',   'greencheck', 'mainMenu',   'greencheck', renderApaGreenCheckTable],
-  gcSubMenu:    ['apaGcSubMenu',    'gcSelectedSubMenus',    'greencheck', 'subMenu',    'greencheck', renderApaGreenCheckTable],
-  gcSection:    ['apaGcSection',    'gcSelectedSections',    'greencheck', 'section',    'greencheck', renderApaGreenCheckTable],
   gcRegulation: ['apaGcRegulation', 'gcSelectedRegulations', 'greencheck', 'regulation', 'greencheck', renderApaGreenCheckTable],
   gcStatus:     ['apaGcStatus',     'gcSelectedStatuses',    'greencheck', 'status',     'greencheck', renderApaGreenCheckTable]
 };
