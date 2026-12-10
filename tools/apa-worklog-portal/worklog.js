@@ -1969,12 +1969,17 @@ async function saveInlineGreenCheckControl(ctrl) {
   }
 
   ctrl.disabled = true;
+  const payload = { [dbCol]: newVal };
+  const autoDeliveredDate = (field === 'status' && newVal === 'Delivered') ? getTodayKst() : null;
+  if (autoDeliveredDate) payload.delivered = autoDeliveredDate;
+
   try {
     await sbRestFetch(`apa_greencheck?id=eq.${encodeURIComponent(rec.id)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ [dbCol]: newVal })
+      body: JSON.stringify(payload)
     });
     rec[field] = newVal;
+    if (autoDeliveredDate) rec.delivered = autoDeliveredDate;
     renderApaGreenCheckTable();
   } catch (err) {
     restoreGreenCheckInlineControl(ctrl, rec, idx, field);
@@ -2128,7 +2133,7 @@ async function submitApaGreenCheckForm() {
       }
     } else {
       const newId = `GC-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const delivered = getTodayKst();
+      const delivered = '';
       const status = 'In progress';
 
       await sbRestFetch('apa_greencheck', {
