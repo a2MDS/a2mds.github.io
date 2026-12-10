@@ -696,7 +696,7 @@ async function syncApaData(showAlertOnErr = false) {
     const [logsRows, minRows, gcRows] = await Promise.all([
       sbRestFetch('apa_logs?select=id,date,hours,category,detail&order=date.desc,id.desc'),
       sbRestFetch('apa_minutes?select=id,item,link,details,date,status,sort_order&order=sort_order.asc,created_at.desc'),
-      sbRestFetch('apa_greencheck?select=id,main_menu,sub_menu,section,regulation,findings,delivered,status,feedback_date,sort_order&order=sort_order.asc,created_at.asc')
+      sbRestFetch('apa_greencheck?select=id,main_menu,sub_menu,section,regulation,findings,delivered,status,feedback_date,sort_order&order=sort_order.asc,created_at.desc')
     ]);
 
     lastApaSyncAtMs = Date.now();
@@ -1809,11 +1809,17 @@ function getFilteredSortedGreenCheck(indexMap = null) {
     (!fFindings || (g.findings || '').toLowerCase().includes(fFindings)) &&
     (!fDelivered || (g.delivered || '').toLowerCase().includes(fDelivered)) &&
     (!fFeedbackDate || (g.feedbackDate || '').toLowerCase().includes(fFeedbackDate))
-  ).sort((a, b) =>
-    (b.delivered || '').localeCompare(a.delivered || '') ||
-    (b.feedbackDate || '').localeCompare(a.feedbackDate || '') ||
-    (indexMap ? (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0) : 0)
-  );
+  ).sort((a, b) => {
+    const aEmpty = !(a.delivered || '').trim();
+    const bEmpty = !(b.delivered || '').trim();
+    if (aEmpty !== bEmpty) return aEmpty ? -1 : 1;
+    if (aEmpty && bEmpty) {
+      return indexMap ? (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0) : 0;
+    }
+    return (b.delivered || '').localeCompare(a.delivered || '') ||
+      (b.feedbackDate || '').localeCompare(a.feedbackDate || '') ||
+      (indexMap ? (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0) : 0);
+  });
 }
 
 async function copyGreenCheckForEmail() {
@@ -2151,7 +2157,7 @@ async function submitApaGreenCheckForm() {
         })
       });
 
-      apaState.greencheck.push({
+      apaState.greencheck.unshift({
         id: newId, mainMenu, subMenu, section, regulation,
         findings: '', delivered, status, feedbackDate: ''
       });
