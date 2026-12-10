@@ -886,6 +886,7 @@
     <div class="toolbar">
       <div class="session-tabs" id="sessionTabs"></div>
       <div class="toolbar-actions">
+        <button class="btn hidden" id="viewSwitchBtn" onclick="togglePreviewRole()">주최자 뷰로 보기</button>
         <button class="btn" id="editToggleBtn" onclick="enterEditMode()">편집 모드</button>
         <button class="btn btn-primary hidden" id="saveInfoBtn" onclick="saveTrainingInfo()">저장</button>
         <button class="btn hidden" id="cancelEditBtn" onclick="cancelEditMode()">취소</button>
@@ -968,6 +969,7 @@
       }
     };
 
+    let isRealAdmin = false;
     let isAdmin = false;
     let currentSession = 'training-info';
     let isEditingInfo = false;
@@ -1045,26 +1047,60 @@
       }
     }
 
+    function syncRoleUI() {
+      document.getElementById('footerLinks').classList.toggle('hidden', !isAdmin);
+
+      const switchBtn = document.getElementById('viewSwitchBtn');
+      if (isRealAdmin) {
+        switchBtn.classList.remove('hidden');
+        switchBtn.textContent = isAdmin ? '주최자 뷰로 보기' : 'Admin 뷰로 복귀';
+        switchBtn.classList.toggle('btn-success', !isAdmin);
+      } else {
+        switchBtn.classList.add('hidden');
+      }
+    }
+
     async function resolveUserRole() {
       const isLocal = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
-      isAdmin = isLocal;
+      isRealAdmin = isLocal;
       if (!isLocal) try {
         const res = await fetch('/cdn-cgi/access/get-identity', { credentials: 'same-origin' });
         if (res.ok) {
           const data = await res.json();
           const email = String(data.email || '').trim().toLowerCase();
-          isAdmin = ADMIN_EMAILS.includes(email);
+          isRealAdmin = ADMIN_EMAILS.includes(email);
         }
       } catch (e) {
-        isAdmin = false;
+        isRealAdmin = false;
       }
 
-      document.getElementById('footerLinks').classList.toggle('hidden', !isAdmin);
+      isAdmin = isRealAdmin;
+      syncRoleUI();
+    }
+
+    function togglePreviewRole() {
+      if (!isRealAdmin) return;
+      isAdmin = !isAdmin;
+      syncRoleUI();
+
+      if (!isAdmin && TAB_CONFIG[currentSession].type !== 'info') {
+        isEditingInfo = false;
+        editDraft = null;
+        currentSession = 'training-info';
+        setError('');
+        renderSessionTabs();
+        updateHeaderUI();
+        loadData();
+        return;
+      }
+
+      renderSessionTabs();
+      updateHeaderUI();
     }
 
     function renderSessionTabs() {
       const tabsContainer = document.getElementById('sessionTabs');
-      const entries = Object.entries(TAB_CONFIG);
+      const entries = Object.entries(TAB_CONFIG).filter(([, cfg]) => isAdmin || cfg.type === 'info');
 
       tabsContainer.innerHTML = entries.map(([key, cfg], idx) => {
         const divider = idx === 1 ? '<span class="tab-divider" aria-hidden="true"></span>' : '';
@@ -1146,6 +1182,7 @@
 
     function switchSession(sessionKey) {
       if (currentSession === sessionKey || !TAB_CONFIG[sessionKey]) return;
+      if (!isAdmin && TAB_CONFIG[sessionKey].type !== 'info') return;
 
       isEditingInfo = false;
       editDraft = null;
