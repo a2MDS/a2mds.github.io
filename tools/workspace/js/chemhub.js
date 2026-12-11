@@ -574,6 +574,7 @@ async function openSubstDetailsDrawer(realIdx) {
     { label: 'Name', val: cleanNameImds, bold: true, topBorder: true },
     { label: 'Substance Group', val: cleanD(detail.imdsGroups) },
     { label: 'KREACH & POPs', val: cleanD(detail.kreachPops) },
+    { label: 'ECHACHEM', val: cleanD(detail.echachem) },
     { label: 'Tags', val: cleanD(detail.tags) }
   ];
 
