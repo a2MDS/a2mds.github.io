@@ -1830,21 +1830,27 @@ async function copyGreenCheckForEmail() {
   if (!items.length) return alert('No matching GreenCheck records to copy.');
 
   const baseFont = 'font-family:Pretendard,Calibri,Arial,sans-serif;';
-  const thStyle = `border:1px solid #94a3b8; background-color:#f1f5f9; padding:7px 8px; ${baseFont} font-size:10pt; font-weight:bold; text-align:center; vertical-align:middle; color:#0f172a; white-space:nowrap;`;
+  const thBase = `border:1px solid #94a3b8; background-color:#f1f5f9; padding:7px 8px; ${baseFont} font-size:10pt; font-weight:bold; text-align:center; vertical-align:middle; color:#0f172a;`;
   const tdBase = `border:1px solid #cbd5e1; padding:6px 8px; ${baseFont} font-size:10pt; font-weight:normal; vertical-align:top; color:#1e293b;`;
+  const tdMenu = `${tdBase} word-break:break-word;`;
+  const tdFindings = `${tdBase} word-break:break-word; line-height:1.48;`;
+  const tdCompact = `${tdBase} text-align:center; white-space:nowrap;`;
   const headers = ['Main menu', 'Sub-menu', 'Section', 'Regulation', 'Findings & Feedback', 'Delivered', 'Status', 'Feedback'];
 
-  const headerHtml = `<tr>${headers.map(h => `<th style="${thStyle}">${escapeHtml(h)}</th>`).join('')}</tr>`;
+  const headerHtml = `<tr>${headers.map((h, i) => {
+    const extra = i < 4 ? 'width:110px; word-break:break-word;' : (i === 4 ? 'width:380px;' : 'white-space:nowrap;');
+    return `<th style="${thBase} ${extra}">${escapeHtml(h)}</th>`;
+  }).join('')}</tr>`;
   const rowsHtml = items.map(g => {
     const st = (g.status || '').trim();
     const stColor = st.toLowerCase() === 'in progress' ? '#16a34a' : '#1e293b';
     const findingsHtml = escapeHtml((g.findings || '').trim())
       .replace(/\[APA Feedback\]/gi, '<span style="color:#0284c7;">[APA Feedback]</span>')
       .replace(/\r?\n/g, '<br>');
-    return `<tr><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.mainMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.subMenu)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.section)}</td><td style="${tdBase} white-space:nowrap;">${escapeHtml(g.regulation)}</td><td style="${tdBase} line-height:1.48;">${findingsHtml}</td><td style="${tdBase} text-align:center; white-space:nowrap;">${escapeHtml(g.delivered)}</td><td style="${tdBase} text-align:center; white-space:nowrap; color:${stColor};">${escapeHtml(st)}</td><td style="${tdBase} text-align:center; white-space:nowrap;">${escapeHtml(g.feedbackDate)}</td></tr>`;
+    return `<tr><td style="${tdMenu}">${escapeHtml(g.mainMenu)}</td><td style="${tdMenu}">${escapeHtml(g.subMenu)}</td><td style="${tdMenu}">${escapeHtml(g.section)}</td><td style="${tdMenu}">${escapeHtml(g.regulation)}</td><td style="${tdFindings}">${findingsHtml}</td><td style="${tdCompact}">${escapeHtml(g.delivered)}</td><td style="${tdCompact} color:${stColor};">${escapeHtml(st)}</td><td style="${tdCompact}">${escapeHtml(g.feedbackDate)}</td></tr>`;
   }).join('');
 
-  const htmlPayload = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="${baseFont} font-size:10pt; color:#1e293b;"><table border="1" cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%;">${headerHtml}${rowsHtml}</table></body></html>`;
+  const htmlPayload = `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="${baseFont} font-size:10pt; color:#1e293b;"><table border="1" cellspacing="0" cellpadding="0" style="border-collapse:collapse;">${headerHtml}${rowsHtml}</table></body></html>`;
   const plainPayload = [
     headers.join('\t'),
     ...items.map(g => [g.mainMenu, g.subMenu, g.section, g.regulation, (g.findings || '').trim().replace(/\r?\n/g, ' / '), g.delivered, g.status, g.feedbackDate].map(v => v || '').join('\t'))
