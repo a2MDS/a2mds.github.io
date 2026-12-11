@@ -630,8 +630,7 @@ async function loadWsUsersData() {
   try {
     const { data, error } = await window.supabaseClient
       .from('ws_profiles')
-      .select('*')
-      .order('created_at', { ascending: true });
+      .select('*');
     if (error) throw error;
 
     adminState.wsUsers = (data || []).map(u => {
@@ -655,6 +654,12 @@ async function loadWsUsersData() {
         expiresAt: u.expires_at || '',
         remarks: u.remarks || ''
       };
+    }).sort((a, b) => {
+      if (!a.companyId && b.companyId) return -1;
+      if (a.companyId && !b.companyId) return 1;
+      const cmpCompId = a.companyId.localeCompare(b.companyId, 'ko-KR', { numeric: true });
+      if (cmpCompId !== 0) return cmpCompId;
+      return (a.name || a.email).localeCompare(b.name || b.email, 'ko-KR', { numeric: true });
     });
 
     renderWsUsersTable();
@@ -1054,8 +1059,7 @@ async function loadAdminContactsData() {
   try {
     const { data, error } = await window.supabaseClient
       .from('ws_admin_contact')
-      .select('*')
-      .order('updated_at', { ascending: false });
+      .select('*');
     if (error) throw error;
 
     adminState.contacts = (data || []).map(r => ({
@@ -1074,7 +1078,13 @@ async function loadAdminContactsData() {
       createdAt: r.created_at || '',
       updatedAt: r.updated_at || '',
       updatedKst: r.updated_at ? formatKstDateTime(r.updated_at) : ''
-    }));
+    })).sort((a, b) => {
+      if (!a.company && b.company) return -1;
+      if (a.company && !b.company) return 1;
+      const cmpCompany = a.company.localeCompare(b.company, 'ko-KR', { numeric: true });
+      if (cmpCompany !== 0) return cmpCompany;
+      return (a.name || a.email).localeCompare(b.name || b.email, 'ko-KR', { numeric: true });
+    });
 
     renderAdminContactsTable();
   } catch (err) {
