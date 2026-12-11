@@ -1734,6 +1734,20 @@
                     <button type="submit" id="a2mds-inq-submit" class="a2mds-submit-btn">Submit Inquiry</button>
                 </div>
             </form>
+
+            <!-- Inquiry Success View -->
+            <div id="a2mds-inq-success-view" style="display: none; padding: 36px 24px 28px 24px; text-align: center;">
+                <div style="width: 52px; height: 52px; margin: 0 auto 16px auto; border-radius: 9999px; background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; display: flex; align-items: center; justify-content: center;">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                </div>
+                <h4 style="margin: 0 0 8px 0; font-size: 1.18rem; font-weight: 700; color: #111827;">Your inquiry has been submitted.</h4>
+                <p style="margin: 0 0 24px 0; font-size: 0.94rem; color: #4b5563; line-height: 1.6;">
+                    We have received your message and will respond to your<br>business email address shortly.
+                </p>
+                <button type="button" id="a2mds-inq-done-btn" class="a2mds-submit-btn">OK</button>
+            </div>
         </div>
     </div>
 
@@ -1980,7 +1994,9 @@
 
         const overlay = document.getElementById("a2mds-inquiry-overlay");
         const closeBtn = document.getElementById("a2mds-modal-close");
+        const doneBtn = document.getElementById("a2mds-inq-done-btn");
         const form = document.getElementById("a2mds-widget-form");
+        const successView = document.getElementById("a2mds-inq-success-view");
         const submitBtn = document.getElementById("a2mds-inq-submit");
         const feedbackBox = document.getElementById("a2mds-inq-feedback");
 
@@ -1997,7 +2013,10 @@
 
         window.openInquiryModal = function(triggerSource) {
             currentTriggerSource = triggerSource || "en_floating_widget";
+            form.reset();
             clearFeedback();
+            form.style.display = "flex";
+            if (successView) successView.style.display = "none";
             overlay.classList.add("open");
             document.body.style.overflow = "hidden";
             setTimeout(function() {
@@ -2012,6 +2031,7 @@
         };
 
         closeBtn.addEventListener("click", window.closeInquiryModal);
+        if (doneBtn) doneBtn.addEventListener("click", window.closeInquiryModal);
 
         overlay.addEventListener("click", function(e) {
             if (e.target === overlay) {
@@ -2031,8 +2051,9 @@
 
             const honeypot = document.getElementById("a2mds-hp-field").value;
             if (honeypot && honeypot.trim() !== "") {
-                showFeedback("success", "Your inquiry has been submitted.");
                 form.reset();
+                form.style.display = "none";
+                if (successView) successView.style.display = "block";
                 return;
             }
 
@@ -2091,11 +2112,8 @@
                 }
 
                 form.reset();
-                showFeedback("success", "Your inquiry has been received. We will review it and get back to you shortly.");
-                setTimeout(function() {
-                    window.closeInquiryModal();
-                    clearFeedback();
-                }, 1800);
+                form.style.display = "none";
+                if (successView) successView.style.display = "block";
             } catch (err) {
                 console.error("Inquiry submit failed:", err);
                 showFeedback("error", "An error occurred while submitting your inquiry. Please try again shortly.");

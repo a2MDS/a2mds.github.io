@@ -344,6 +344,20 @@
                         Copyright &copy; 2026 a2MDS Consulting. All Rights Reserved.
                     </div>
                 </form>
+
+                <!-- Inquiry Success View -->
+                <div id="contact-success-view" style="display: none; padding: 2rem 0.5rem 1rem 0.5rem; text-align: center;">
+                    <div style="width: 56px; height: 56px; margin: 0 auto 1.1rem auto; border-radius: 9999px; background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; display: flex; align-items: center; justify-content: center;">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
+                    <h3 style="margin: 0 0 0.6rem 0; font-size: 1.35rem; font-weight: 700; color: #111827;">Your inquiry has been submitted.</h3>
+                    <p style="margin: 0 0 1.75rem 0; font-size: 1rem; color: #4b5563; line-height: 1.65;">
+                        We have received your message and will respond to your<br>business email address shortly.
+                    </p>
+                    <a href="/en/" class="btn-submit" style="max-width: 260px;">Back to Home</a>
+                </div>
             </div>
         </div>
     </main>
@@ -355,6 +369,7 @@
             const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
             const form = document.getElementById("contact-form");
+            const successView = document.getElementById("contact-success-view");
             const submitBtn = document.getElementById("contact-submit");
             const feedbackBox = document.getElementById("contact-feedback");
 
@@ -375,8 +390,9 @@
 
                 const honeypot = document.getElementById("hp-website").value;
                 if (honeypot && honeypot.trim() !== "") {
-                    showFeedback("success", "Your inquiry has been submitted.");
                     form.reset();
+                    form.style.display = "none";
+                    if (successView) successView.style.display = "block";
                     return;
                 }
 
@@ -432,10 +448,8 @@
                     }
 
                     form.reset();
-                    showFeedback("success", "Your inquiry has been received. We will review it and get back to you shortly.");
-                    setTimeout(function() {
-                        window.location.href = "/en/";
-                    }, 1800);
+                    form.style.display = "none";
+                    if (successView) successView.style.display = "block";
                 } catch (err) {
                     console.error("Contact submit failed:", err);
                     showFeedback("error", "An error occurred while submitting your inquiry. Please try again shortly.");

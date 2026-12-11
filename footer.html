@@ -105,6 +105,20 @@
                 <button type="submit" id="a2mds-inq-submit" class="a2mds-submit-btn">상담 신청하기</button>
             </div>
         </form>
+
+        <!-- 접수 완료 화면 -->
+        <div id="a2mds-inq-success-view" style="display: none; padding: 36px 24px 28px 24px; text-align: center;">
+            <div style="width: 52px; height: 52px; margin: 0 auto 16px auto; border-radius: 9999px; background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #16a34a; display: flex; align-items: center; justify-content: center;">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            </div>
+            <h4 style="margin: 0 0 8px 0; font-size: 1.18rem; font-weight: 700; color: #111827;">상담 신청이 정상 접수되었습니다.</h4>
+            <p style="margin: 0 0 24px 0; font-size: 0.94rem; color: #4b5563; line-height: 1.6;">
+                남겨주신 내용을 확인한 후 입력하신 업무 이메일로<br>신속하게 회신드리겠습니다.
+            </p>
+            <button type="button" id="a2mds-inq-done-btn" class="a2mds-submit-btn">확인</button>
+        </div>
     </div>
 </div>
 
@@ -399,7 +413,9 @@
 
     const overlay = document.getElementById("a2mds-inquiry-overlay");
     const closeBtn = document.getElementById("a2mds-modal-close");
+    const doneBtn = document.getElementById("a2mds-inq-done-btn");
     const form = document.getElementById("a2mds-widget-form");
+    const successView = document.getElementById("a2mds-inq-success-view");
     const submitBtn = document.getElementById("a2mds-inq-submit");
     const feedbackBox = document.getElementById("a2mds-inq-feedback");
 
@@ -417,7 +433,10 @@
     // 전역 호출 함수 (헤더 및 각 페이지 버튼에서 재사용)
     window.openInquiryModal = function(triggerSource) {
         currentTriggerSource = triggerSource || "floating_widget";
+        form.reset();
         clearFeedback();
+        form.style.display = "flex";
+        if (successView) successView.style.display = "none";
         overlay.classList.add("open");
         document.body.style.overflow = "hidden";
         setTimeout(function() {
@@ -432,6 +451,7 @@
     };
 
     closeBtn.addEventListener("click", window.closeInquiryModal);
+    if (doneBtn) doneBtn.addEventListener("click", window.closeInquiryModal);
 
     overlay.addEventListener("click", function(e) {
         if (e.target === overlay) {
@@ -452,8 +472,9 @@
         // 허니팟 스팸 봇 차단
         const honeypot = document.getElementById("a2mds-hp-field").value;
         if (honeypot && honeypot.trim() !== "") {
-            showFeedback("success", "상담 신청이 접수되었습니다.");
             form.reset();
+            form.style.display = "none";
+            if (successView) successView.style.display = "block";
             return;
         }
 
@@ -512,11 +533,8 @@
             }
 
             form.reset();
-            showFeedback("success", "상담 신청이 정상 접수되었습니다. 확인 후 신속하게 회신드리겠습니다.");
-            setTimeout(function() {
-                window.closeInquiryModal();
-                clearFeedback();
-            }, 1800);
+            form.style.display = "none";
+            if (successView) successView.style.display = "block";
         } catch (err) {
             console.error("Inquiry submit failed:", err);
             showFeedback("error", "전송 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
