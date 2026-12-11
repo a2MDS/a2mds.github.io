@@ -1041,7 +1041,8 @@ async function runApaAiSummarize(retried = false) {
       headers: {
         'apikey': APA_SUPABASE_KEY,
         'Authorization': `Bearer ${apaState.token}`,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'x-device-id': APA_DEVICE_ID
       },
       body: JSON.stringify({ monthKey: ym })
     });

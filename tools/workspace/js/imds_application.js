@@ -20,6 +20,9 @@ const APP_EXTENDED_HEADERS = [
   'Amended by'
 ];
 const APP_FULL_EXCEL_HEADERS = [...APP_LIGHT_HEADERS, ...APP_EXTENDED_HEADERS];
+const APP_RELEASE_EXCEL_HEADERS = [
+  'Release ID', 'Date', 'Description', 'ELV(R) Amendment', 'Link', 'Amendment Summary'
+];
 
 let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [], appRowIds = [];
 let appTableFilters = [], appMultiSelectFilters = {}, appSelectedInsightCodes = new Set();
@@ -30,6 +33,8 @@ let appCurrentLastUpdated = '', appFilterDebounceTimer = null;
 const appDetailCache = new Map();
 let currentAppDrawerCtx = null;
 let parsedAppUploadRows = null;
+let parsedAppReleaseUploadRows = null;
+let appReleaseLogRows = null;
 
 // =========================================================================
 // 1. HELPERS & FORMATTERS
@@ -45,6 +50,17 @@ function formatAppDateStr(val) {
   const isoMatch = s.match(/^(\d{4})[-\/\.](\d{1,2})[-\/\.](\d{1,2})(?:[T\s].*)?$/);
   if (isoMatch) {
     return `${isoMatch[1]}-${String(isoMatch[2]).padStart(2, '0')}-${String(isoMatch[3]).padStart(2, '0')}`;
+  }
+
+  const shortYearMatch = s.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{2})(?:[T\s].*)?$/);
+  if (shortYearMatch) {
+    const p1 = parseInt(shortYearMatch[1], 10), p2 = parseInt(shortYearMatch[2], 10);
+    const month = p1 > 12 ? p2 : p1, day = p1 > 12 ? p1 : p2;
+    const yy = parseInt(shortYearMatch[3], 10);
+    const fullYear = yy >= 70 ? 1900 + yy : 2000 + yy;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${fullYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
   }
 
   const euMatch = s.match(/^(\d{1,2})[-\/\.](\d{1,2})[-\/\.](\d{4})(?:[T\s].*)?$/);
@@ -832,11 +848,94 @@ function closeAppDrawer() {
 }
 
 // =========================================================================
-// 5. ADMIN BULK EXCEL DOWNLOAD & FULL REFRESH UPLOAD (17 COLUMNS)
+// 5. RELEASE LOG MODAL (Release Sheet)
+// =========================================================================
+async function openAppReleaseLogModal() {
+  const modal = document.getElementById('appReleaseLogModal');
+  const badge = document.getElementById('appReleaseLogBadge');
+  const body = document.getElementById('appReleaseLogModalBody');
+  const input = document.getElementById('appReleaseLogSearchInput');
+
+  if (input) input.value = '';
+  if (badge) badge.textContent = 'Loading...';
+  if (body) body.innerHTML = '<div class="empty-state-row text-sm">Loading release log...</div>';
+  modal?.style.setProperty('display', 'flex');
+
+  try {
+    const sb = window.supabaseClient;
+    if (!sb) throw new Error('Supabase client is not initialized.');
+
+    const { data, error } = await sb
+      .from('ws_imds_app_releases')
+      .select('release_id, release_date, description, elv_amendment, link_url, amendment_summary')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+
+    appReleaseLogRows = (data || []).map(r => ({
+      releaseId: trimVal(r.release_id),
+      releaseDate: formatAppDateStr(r.release_date),
+      description: trimVal(r.description),
+      elvAmendment: trimVal(r.elv_amendment),
+      linkUrl: trimVal(r.link_url),
+      amendmentSummary: trimVal(r.amendment_summary)
+    }));
+
+    if (badge) badge.textContent = `${appReleaseLogRows.length} releases`;
+    renderAppReleaseLogModalBody('');
+  } catch (err) {
+    console.error('openAppReleaseLogModal Error:', err);
+    if (badge) badge.textContent = 'Error';
+    if (body) body.innerHTML = `<div class="empty-state-row text-sm text-danger">Failed to load release log: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+const closeAppReleaseLogModal = () => document.getElementById('appReleaseLogModal')?.style.setProperty('display', 'none');
+
+function renderAppReleaseLogModalBody(keyword = '') {
+  const body = document.getElementById('appReleaseLogModalBody');
+  if (!body) return;
+
+  const rows = Array.isArray(appReleaseLogRows) ? appReleaseLogRows : [];
+  if (!rows.length) {
+    body.innerHTML = '<div class="empty-state-row text-sm">No release log available.</div>';
+    return;
+  }
+
+  const kw = trimVal(keyword).toLowerCase();
+  const filtered = kw
+    ? rows.filter(r => [r.releaseId, r.releaseDate, r.description, r.elvAmendment, r.amendmentSummary].some(v => v.toLowerCase().includes(kw)))
+    : rows;
+
+  if (!filtered.length) {
+    body.innerHTML = '<div class="empty-state-row text-sm">No matching log entries found.</div>';
+    return;
+  }
+
+  body.innerHTML = filtered.map(r => {
+    const headerTitle = [r.releaseDate, r.releaseId ? `(${r.releaseId})` : ''].filter(Boolean).join(' ');
+    const isValidUrl = /^https?:\/\//i.test(r.linkUrl);
+    const elvHtml = r.elvAmendment
+      ? (isValidUrl
+          ? `<a href="${escapeHtmlAttr(r.linkUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:underline;">${escapeHtml(r.elvAmendment)}</a>`
+          : escapeHtml(r.elvAmendment))
+      : '';
+
+    const lines = [];
+    if (r.description) lines.push(`<div class="ew-log-line">• Description: ${escapeHtml(r.description)}</div>`);
+    if (elvHtml) lines.push(`<div class="ew-log-line">• ELV(R) Amendment: ${elvHtml}</div>`);
+    if (r.amendmentSummary) lines.push(`<div class="ew-log-line">• Amendment Summary: ${escapeHtml(r.amendmentSummary)}</div>`);
+
+    return `<div class="ew-log-block">${headerTitle ? `<div class="ew-log-date">${escapeHtml(headerTitle)}</div>` : ''}${lines.join('')}</div>`;
+  }).join('');
+}
+
+// =========================================================================
+// 6. ADMIN BULK EXCEL DOWNLOAD & FULL REFRESH UPLOAD (Release + Applications)
 // =========================================================================
 async function downloadApplicationExcel() {
   if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return alert('Admin permission required.');
-  if (typeof XLSX === 'undefined') return alert('Excel export library is not loaded.');
+  if (typeof window.ExcelJS === 'undefined') return alert('Excel export library is not loaded.');
 
   const btn = document.getElementById('btnAppAdminDownload');
   const orgText = btn?.textContent || '📥 Download';
@@ -845,25 +944,104 @@ async function downloadApplicationExcel() {
   try {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
-    const { data, error } = await sb
-      .from('ws_imds_applications')
-      .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level, elv_annex_conditions, kelv_decree_art9, kelv_ref, typical_uses, additional_notes, elv_oj_date, amended_by')
-      .order('sort_order', { ascending: true })
-      .order('id', { ascending: true });
-    if (error) throw error;
 
-    const rows = (data || []).map(r => [
-      trimVal(r.app_id), trimVal(r.substance_group), trimVal(r.application), trimVal(r.status),
-      trimVal(r.reg_reference), trimVal(r.limit_val), formatAppDateStr(r.after_date), formatAppDateStr(r.before_date),
-      formatAppDateStr(r.k_elv_before), trimVal(r.risk_level), trimVal(r.elv_annex_conditions),
-      trimVal(r.kelv_decree_art9), trimVal(r.kelv_ref), trimVal(r.typical_uses), trimVal(r.additional_notes),
-      formatAppDateStr(r.elv_oj_date), trimVal(r.amended_by)
+    const [relRes, appRes] = await Promise.all([
+      sb.from('ws_imds_app_releases')
+        .select('release_id, release_date, description, elv_amendment, link_url, amendment_summary')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      sb.from('ws_imds_applications')
+        .select('app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level, elv_annex_conditions, kelv_decree_art9, kelv_ref, typical_uses, additional_notes, elv_oj_date, amended_by')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true })
     ]);
-    if (!rows.length) return alert('No IMDS Application records found to export.');
+    if (relRes.error) throw relRes.error;
+    if (appRes.error) throw appRes.error;
 
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([APP_FULL_EXCEL_HEADERS, ...rows]), 'Applications');
-    XLSX.writeFile(wb, `IMDS_Applications_${getKstDateOnly().replace(/-/g, '')}.xlsx`);
+    const cleanCell = v => trimVal(v).replace(/_x000d_\r?\n?/gi, '\n');
+
+    const relRows = (relRes.data || []).map(r => [
+      cleanCell(r.release_id), formatAppDateStr(r.release_date), cleanCell(r.description),
+      cleanCell(r.elv_amendment), cleanCell(r.link_url), cleanCell(r.amendment_summary)
+    ]);
+    const appRows = (appRes.data || []).map(r => [
+      cleanCell(r.app_id), cleanCell(r.substance_group), cleanCell(r.application), cleanCell(r.status),
+      cleanCell(r.reg_reference), cleanCell(r.limit_val), formatAppDateStr(r.after_date), formatAppDateStr(r.before_date),
+      formatAppDateStr(r.k_elv_before), cleanCell(r.risk_level), cleanCell(r.elv_annex_conditions),
+      cleanCell(r.kelv_decree_art9), cleanCell(r.kelv_ref), cleanCell(r.typical_uses), cleanCell(r.additional_notes),
+      formatAppDateStr(r.elv_oj_date), cleanCell(r.amended_by)
+    ]);
+
+    if (!relRows.length || !appRows.length) {
+      return alert(`Export aborted: Both sheets require data (Release: ${relRows.length}, Applications: ${appRows.length}).`);
+    }
+
+    const wb = new window.ExcelJS.Workbook();
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+      bottom: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+      left: { style: 'thin', color: { argb: 'FFD1D5DB' } },
+      right: { style: 'thin', color: { argb: 'FFD1D5DB' } }
+    };
+
+    const buildStyledSheet = (sheetName, headers, rows, colWidths, centerCols, lastColLetter) => {
+      const ws = wb.addWorksheet(sheetName, { views: [{ state: 'frozen', ySplit: 1 }] });
+      ws.autoFilter = `A1:${lastColLetter}${rows.length + 1}`;
+      colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+
+      const headerRow = ws.addRow(headers);
+      headerRow.height = 24;
+      headerRow.eachCell(cell => {
+        cell.font = { name: 'Pretendard', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF16A34A' } };
+        cell.alignment = { horizontal: 'center', vertical: 'center', wrapText: true };
+        cell.border = thinBorder;
+      });
+
+      rows.forEach(r => {
+        const dataRow = ws.addRow(r);
+        dataRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+          cell.font = { name: 'Pretendard', size: 10, bold: false, color: { argb: 'FF1E293B' } };
+          cell.alignment = {
+            horizontal: centerCols.has(colNumber) ? 'center' : 'left',
+            vertical: 'top',
+            wrapText: true
+          };
+          cell.border = thinBorder;
+        });
+      });
+    };
+
+    buildStyledSheet(
+      'Release',
+      APP_RELEASE_EXCEL_HEADERS,
+      relRows,
+      [14, 14, 46, 20, 42, 60],
+      new Set([1, 2, 4]),
+      'F'
+    );
+
+    buildStyledSheet(
+      'Applications',
+      APP_FULL_EXCEL_HEADERS,
+      appRows,
+      [10, 24, 44, 14, 22, 10, 13, 13, 13, 12, 48, 44, 18, 38, 44, 13, 38],
+      new Set([1, 4, 6, 7, 8, 9, 10, 16]),
+      'Q'
+    );
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const fileName = `IMDS_Applications_${getKstDateOnly()}.xlsx`;
+    if (typeof window.saveAs === 'function') {
+      window.saveAs(blob, fileName);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
   } catch (err) {
     console.error('downloadApplicationExcel Error:', err);
     alert(`Download failed: ${err.message}`);
@@ -875,10 +1053,11 @@ async function downloadApplicationExcel() {
 function openAppUploadModal() {
   if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return alert('Admin permission required.');
   parsedAppUploadRows = null;
+  parsedAppReleaseUploadRows = null;
   const inp = document.getElementById('appExcelFileInput'); if (inp) inp.value = '';
   document.getElementById('appDropZone')?.classList.remove('is-dragover', 'has-file');
   document.getElementById('appDropZoneTitle').innerHTML = 'Drag &amp; drop <code>IMDS_Applications_*.xlsx</code> here';
-  document.getElementById('appDropZoneSub').textContent = 'or click to browse file (uses the exact 17-column format exported by Download)';
+  document.getElementById('appDropZoneSub').textContent = 'or click to browse file (requires both "Release" and "Applications" sheets)';
   ['appUploadSummaryBox', 'appUploadStatusBox'].forEach(id => {
     const el = document.getElementById(id); if (el) { el.innerHTML = ''; el.style.display = 'none'; }
   });
@@ -889,6 +1068,7 @@ function openAppUploadModal() {
 
 function closeAppUploadModal() {
   parsedAppUploadRows = null;
+  parsedAppReleaseUploadRows = null;
   document.getElementById('appUploadModal')?.style.setProperty('display', 'none');
 }
 
@@ -906,6 +1086,7 @@ function parseAppUploadFile(file) {
   const statBox = document.getElementById('appUploadStatusBox');
   const subBtn = document.getElementById('btnAppUploadSubmit');
   parsedAppUploadRows = null;
+  parsedAppReleaseUploadRows = null;
   if (subBtn) subBtn.style.display = 'none';
   if (statBox) statBox.style.display = 'none';
 
@@ -920,16 +1101,72 @@ function parseAppUploadFile(file) {
   reader.onload = ev => {
     try {
       const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-      const sheetName = wb.SheetNames.includes('Applications') ? 'Applications' : wb.SheetNames[0];
-      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '', raw: false });
-      if (!aoa.length) return showErr('The uploaded sheet is empty.');
+      const relSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'release');
+      const appSheetName = wb.SheetNames.find(n => n.trim().toLowerCase() === 'applications');
+
+      if (!relSheetName || !appSheetName) {
+        return showErr('Both "Release" and "Applications" sheets are required in the uploaded file.');
+      }
+
+      // 1. Parse Release Sheet
+      const relAoa = XLSX.utils.sheet_to_json(wb.Sheets[relSheetName], { header: 1, defval: '', raw: false });
+      if (!relAoa.length) return showErr('The "Release" sheet is empty.');
+
+      let relHeaderIdx = -1;
+      for (let i = 0; i < Math.min(relAoa.length, 10); i++) {
+        const norm = relAoa[i].map(cleanAppStr);
+        if (norm.includes('releaseid') && norm.includes('date')) { relHeaderIdx = i; break; }
+      }
+      if (relHeaderIdx === -1) return showErr('Header row with "Release ID" and "Date" columns was not found in "Release" sheet.');
+
+      const relRawHeaders = relAoa[relHeaderIdx];
+      const findRelCol = kwList => {
+        for (const kw of kwList) { const idx = relRawHeaders.findIndex(h => cleanAppStr(h) === kw); if (idx !== -1) return idx; }
+        for (const kw of kwList) { const idx = relRawHeaders.findIndex(h => cleanAppStr(h).includes(kw)); if (idx !== -1) return idx; }
+        return -1;
+      };
+
+      const relColMap = {
+        release_id: findRelCol(['releaseid']),
+        release_date: findRelCol(['date']),
+        description: findRelCol(['description']),
+        elv_amendment: findRelCol(['elvramendment', 'elvamendment', 'amendment']),
+        link_url: findRelCol(['link']),
+        amendment_summary: findRelCol(['amendmentsummary', 'summary'])
+      };
+
+      const relRecords = [];
+      for (let r = relHeaderIdx + 1; r < relAoa.length; r++) {
+        const row = relAoa[r];
+        if (!row?.length) continue;
+        const getCell = idx => (idx >= 0 ? trimVal(row[idx]) : '');
+        const relId = getCell(relColMap.release_id);
+        const relDate = formatAppDateStr(getCell(relColMap.release_date));
+        const desc = getCell(relColMap.description);
+        if (!relId && !relDate && !desc) continue;
+
+        relRecords.push({
+          sort_order: relRecords.length + 1,
+          release_id: relId,
+          release_date: relDate,
+          description: desc,
+          elv_amendment: getCell(relColMap.elv_amendment),
+          link_url: getCell(relColMap.link_url),
+          amendment_summary: getCell(relColMap.amendment_summary)
+        });
+      }
+      if (!relRecords.length) return showErr('No valid Release rows found in the "Release" sheet.');
+
+      // 2. Parse Applications Sheet
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[appSheetName], { header: 1, defval: '', raw: false });
+      if (!aoa.length) return showErr('The "Applications" sheet is empty.');
 
       let headerRowIdx = -1;
       for (let i = 0; i < Math.min(aoa.length, 10); i++) {
         const norm = aoa[i].map(cleanAppStr);
         if (norm.includes('appid') && norm.includes('application')) { headerRowIdx = i; break; }
       }
-      if (headerRowIdx === -1) return showErr('Header row with "App ID" and "Application" columns was not found.');
+      if (headerRowIdx === -1) return showErr('Header row with "App ID" and "Application" columns was not found in "Applications" sheet.');
 
       const rawHeaderRow = aoa[headerRowIdx];
       const findCol = kwList => {
@@ -987,17 +1224,18 @@ function parseAppUploadFile(file) {
           amended_by: getCell(colMap.amended_by)
         });
       }
-      if (!records.length) return showErr('No valid Application rows found in the uploaded file.');
+      if (!records.length) return showErr('No valid Application rows found in the "Applications" sheet.');
 
+      parsedAppReleaseUploadRows = relRecords;
       parsedAppUploadRows = records;
       document.getElementById('appDropZone')?.classList.add('has-file');
       document.getElementById('appDropZoneTitle').innerHTML = `📄 <strong>${escapeHtml(file.name)}</strong>`;
-      document.getElementById('appDropZoneSub').textContent = `Sheet: "${sheetName}" — Ready to refresh`;
+      document.getElementById('appDropZoneSub').textContent = `Sheets: "${relSheetName}" (${relRecords.length}) & "${appSheetName}" (${records.length}) — Ready to refresh`;
 
       const activeCnt = records.filter(r => r.status.toLowerCase() === 'active').length;
       if (sumBox) {
         sumBox.style.display = 'block';
-        sumBox.innerHTML = `<div class="font-semibold mb-1">Preview Summary</div>• <strong>Target Table:</strong> Replace ${applicationDataset.length.toLocaleString()} existing → <strong>${records.length.toLocaleString()}</strong> new records<br>• <strong>Status Breakdown:</strong> Active (${activeCnt.toLocaleString()}) / Others (${(records.length - activeCnt).toLocaleString()})`;
+        sumBox.innerHTML = `<div class="font-semibold mb-1">Preview Summary</div>• <strong>Release Sheet:</strong> Replace all → <strong>${relRecords.length.toLocaleString()}</strong> new release logs<br>• <strong>Applications Sheet:</strong> Replace ${applicationDataset.length.toLocaleString()} existing → <strong>${records.length.toLocaleString()}</strong> new records<br>• <strong>Status Breakdown:</strong> Active (${activeCnt.toLocaleString()}) / Others (${(records.length - activeCnt).toLocaleString()})`;
       }
       if (subBtn) subBtn.style.display = 'inline-flex';
     } catch (err) {
@@ -1009,16 +1247,24 @@ function parseAppUploadFile(file) {
 }
 
 async function submitAppParsedUpload() {
-  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) || !parsedAppUploadRows?.length) return;
+  if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) || !parsedAppUploadRows?.length || !parsedAppReleaseUploadRows?.length) return;
   const sb = window.supabaseClient;
   if (!sb) return alert('Supabase client is not initialized.');
 
   const subBtn = document.getElementById('btnAppUploadSubmit');
   const statBox = document.getElementById('appUploadStatusBox');
   if (subBtn) { subBtn.disabled = true; subBtn.textContent = 'Refreshing...'; }
-  if (statBox) { statBox.className = 'ew-upload-status is-info'; statBox.textContent = 'Synchronizing IMDS Applications with database...'; statBox.style.display = 'block'; }
+  if (statBox) { statBox.className = 'ew-upload-status is-info'; statBox.textContent = 'Synchronizing Release Log & IMDS Applications with database...'; statBox.style.display = 'block'; }
 
   try {
+    const { error: relDelErr } = await sb.from('ws_imds_app_releases').delete().gt('id', 0);
+    if (relDelErr) throw relDelErr;
+
+    for (let i = 0; i < parsedAppReleaseUploadRows.length; i += 200) {
+      const { error: relInsErr } = await sb.from('ws_imds_app_releases').insert(parsedAppReleaseUploadRows.slice(i, i + 200));
+      if (relInsErr) throw relInsErr;
+    }
+
     const { error: delErr } = await sb.from('ws_imds_applications').delete().gt('id', 0);
     if (delErr) throw delErr;
 
@@ -1032,6 +1278,7 @@ async function submitAppParsedUpload() {
       .upsert({ meta_key: 'application', meta_value: { lastUpdated: formatKstDateTime(new Date()) } }, { onConflict: 'meta_key' });
     if (metaErr) console.warn('ws_imds_meta update warning:', metaErr);
 
+    appReleaseLogRows = null;
     appDetailCache.clear();
     await fetchApplicationData('', true);
     closeAppUploadModal();
@@ -1085,6 +1332,9 @@ Object.assign(window, {
   saveAppDrawerForm,
   deleteCurrentAppRecord,
   closeAppDrawer,
+  openAppReleaseLogModal,
+  closeAppReleaseLogModal,
+  renderAppReleaseLogModalBody,
   downloadApplicationExcel,
   openAppUploadModal,
   closeAppUploadModal,
