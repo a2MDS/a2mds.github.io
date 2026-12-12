@@ -486,10 +486,10 @@ function enableAuthOverlayGuard() {
 async function recordSupabaseLastLogin(userId) {
   if (!supabaseClient || !userId) return;
   try {
-    await supabaseClient
-      .from('ws_profiles')
-      .update({ last_login_at: new Date().toISOString(), failed_attempts: 0 })
-      .eq('user_id', userId);
+    const { error } = await supabaseClient.rpc('reset_ws_login_failure', {
+      p_update_last_login: true
+    });
+    if (error) console.warn('Last login / failure reset warning:', error);
   } catch (e) {
     console.warn('Last login update warning:', e);
   }
@@ -546,23 +546,242 @@ function showAuthStepOtp(email) {
   setTimeout(() => otpInput?.focus(), 50);
 }
 
-async function resetAuthToCredentials() {
+let pendingResetEmail = '';
+
+function setAuthNotice(errBox, html, isSuccess = false) {
+  if (!errBox) return;
+  errBox.style.color = isSuccess ? 'var(--primary-green)' : '';
+  errBox.innerHTML = html;
+  errBox.style.display = 'block';
+}
+
+function clearAuthNotice(errBox) {
+  if (!errBox) return;
+  errBox.style.display = 'none';
+  errBox.style.color = '';
+  errBox.innerHTML = '';
+}
+
+function hideAllAuthSteps() {
+  ['authStepCredentials', 'authStepOtp', 'authStepResetRequest', 'authStepResetVerify'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+}
+
+async function resetAuthToCredentials(preserveNotice = false) {
   pending2faContext = null;
+  pendingResetEmail = '';
   if (supabaseClient) {
     try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) {}
   }
   const stepCred = document.getElementById('authStepCredentials');
-  const stepOtp = document.getElementById('authStepOtp');
   const pwInput = document.getElementById('authPasswordInput');
   const otpInput = document.getElementById('authOtpInput');
+  const resetOtpInput = document.getElementById('authResetOtpInput');
+  const resetNewPw = document.getElementById('authResetNewPassword');
+  const resetConfPw = document.getElementById('authResetConfirmPassword');
   const errBox = document.getElementById('authErrorMsg');
 
   if (otpInput) otpInput.value = '';
   if (pwInput) pwInput.value = '';
-  if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
-  if (stepOtp) stepOtp.style.display = 'none';
+  if (resetOtpInput) resetOtpInput.value = '';
+  if (resetNewPw) resetNewPw.value = '';
+  if (resetConfPw) resetConfPw.value = '';
+  if (!preserveNotice) clearAuthNotice(errBox);
+
+  hideAllAuthSteps();
   if (stepCred) stepCred.style.display = 'block';
   setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
+}
+
+function openPasswordResetFlow() {
+  const errBox = document.getElementById('authErrorMsg');
+  const loginEmail = document.getElementById('authUserIdInput')?.value.trim().toLowerCase() || '';
+  const resetEmailInput = document.getElementById('authResetEmailInput');
+
+  pendingResetEmail = '';
+  clearAuthNotice(errBox);
+  hideAllAuthSteps();
+
+  const stepReq = document.getElementById('authStepResetRequest');
+  if (stepReq) stepReq.style.display = 'block';
+  if (resetEmailInput) {
+    resetEmailInput.value = loginEmail;
+    setTimeout(() => resetEmailInput.focus(), 50);
+  }
+}
+
+async function sendPasswordResetOtp() {
+  const emailInput = document.getElementById('authResetEmailInput');
+  const errBox = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authBtnSendResetOtp');
+  const email = emailInput ? emailInput.value.trim().toLowerCase() : '';
+
+  if (!email) {
+    setAuthNotice(errBox, 'Please enter your registered Email.');
+    emailInput?.focus();
+    return;
+  }
+  if (!supabaseClient) {
+    setAuthNotice(errBox, 'Authentication client failed to initialize. Please refresh.');
+    return;
+  }
+
+  if (btn) { btn.textContent = 'Checking...'; btn.disabled = true; }
+  clearAuthNotice(errBox);
+
+  try {
+    const { data: elig, error: rpcErr } = await supabaseClient.rpc('check_ws_password_reset_eligible', { p_email: email });
+    if (rpcErr) {
+      setAuthNotice(errBox, 'Unable to verify account status. Please retry.');
+      return;
+    }
+
+    if (!elig?.eligible) {
+      if (elig?.reason === 'locked') {
+        setAuthNotice(
+          errBox,
+          'Account locked due to 5 failed login attempts. Password reset is restricted—please <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; font-weight:700;">contact administrator</a>.'
+        );
+      } else {
+        setAuthNotice(errBox, 'This email address is not registered.');
+      }
+      return;
+    }
+
+    if (btn) btn.textContent = 'Sending Code...';
+    const { error: otpErr } = await supabaseClient.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false }
+    });
+
+    if (otpErr) {
+      setAuthNotice(errBox, `Failed to send verification code: ${escapeHtml(otpErr.message)}`);
+      return;
+    }
+
+    pendingResetEmail = email;
+    const targetEl = document.getElementById('authResetTargetEmail');
+    if (targetEl) targetEl.textContent = email;
+
+    ['authResetOtpInput', 'authResetNewPassword', 'authResetConfirmPassword'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+
+    hideAllAuthSteps();
+    const stepVerify = document.getElementById('authStepResetVerify');
+    if (stepVerify) stepVerify.style.display = 'block';
+    setTimeout(() => document.getElementById('authResetOtpInput')?.focus(), 50);
+  } catch (e) {
+    console.error('Password reset request error:', e);
+    setAuthNotice(errBox, 'Connection error. Please retry.');
+  } finally {
+    if (btn) { btn.textContent = 'Send Verification Code'; btn.disabled = false; }
+  }
+}
+
+async function resendPasswordResetOtp() {
+  const errBox = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authBtnResendResetOtp');
+  if (!pendingResetEmail || !supabaseClient) {
+    await resetAuthToCredentials();
+    return;
+  }
+
+  if (btn) { btn.textContent = 'Sending...'; btn.disabled = true; }
+  clearAuthNotice(errBox);
+
+  try {
+    const { error } = await supabaseClient.auth.signInWithOtp({
+      email: pendingResetEmail,
+      options: { shouldCreateUser: false }
+    });
+    if (error) {
+      setAuthNotice(errBox, escapeHtml(error.message || 'Failed to resend code.'));
+    } else {
+      setAuthNotice(errBox, 'A new verification code has been sent to your email.', true);
+    }
+  } catch (e) {
+    setAuthNotice(errBox, 'Connection error while resending code.');
+  } finally {
+    if (btn) { btn.textContent = 'Resend Code'; btn.disabled = false; }
+  }
+}
+
+async function executePasswordResetVerify() {
+  const otpInput = document.getElementById('authResetOtpInput');
+  const newPwInput = document.getElementById('authResetNewPassword');
+  const confPwInput = document.getElementById('authResetConfirmPassword');
+  const errBox = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authBtnSubmitResetPw');
+
+  const code = otpInput ? otpInput.value.trim() : '';
+  const newPassword = newPwInput ? newPwInput.value.trim() : '';
+  const confirmPassword = confPwInput ? confPwInput.value.trim() : '';
+
+  if (!pendingResetEmail || !supabaseClient) {
+    await resetAuthToCredentials();
+    return;
+  }
+  if (!/^\d{6}$/.test(code)) {
+    setAuthNotice(errBox, 'Please enter the 6-digit numeric verification code.');
+    otpInput?.focus();
+    return;
+  }
+  if (newPassword.length < 6) {
+    setAuthNotice(errBox, 'New password must be at least 6 characters long.');
+    newPwInput?.focus();
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    setAuthNotice(errBox, 'New password and confirmation do not match.');
+    confPwInput?.focus();
+    return;
+  }
+
+  if (btn) { btn.textContent = 'Resetting...'; btn.disabled = true; }
+  clearAuthNotice(errBox);
+
+  try {
+    const { error: verifyErr } = await supabaseClient.auth.verifyOtp({
+      email: pendingResetEmail,
+      token: code,
+      type: 'email'
+    });
+
+    if (verifyErr) {
+      setAuthNotice(errBox, escapeHtml(verifyErr.message || 'Invalid or expired verification code.'));
+      if (otpInput) { otpInput.value = ''; otpInput.focus(); }
+      return;
+    }
+
+    const { error: updErr } = await supabaseClient.auth.updateUser({ password: newPassword });
+    if (updErr) {
+      await supabaseClient.auth.signOut({ scope: 'local' });
+      setAuthNotice(errBox, escapeHtml(updErr.message || 'Failed to reset password.'));
+      return;
+    }
+
+    try {
+      await supabaseClient.rpc('reset_ws_login_failure', { p_update_last_login: false });
+    } catch (resetErr) {
+      console.warn('Failure counter reset warning:', resetErr);
+    }
+
+    const resetEmail = pendingResetEmail;
+    await resetAuthToCredentials(true);
+    const idInput = document.getElementById('authUserIdInput');
+    if (idInput) idInput.value = resetEmail;
+    setAuthNotice(errBox, 'Password reset successful. Please log in with your new password.', true);
+    setTimeout(() => document.getElementById('authPasswordInput')?.focus(), 60);
+  } catch (e) {
+    console.error('Password reset verify error:', e);
+    setAuthNotice(errBox, 'Connection error while resetting password. Please retry.');
+  } finally {
+    if (btn) { btn.textContent = 'Reset Password'; btn.disabled = false; }
+  }
 }
 
 async function completeWorkspaceUnlock(sbUser) {
@@ -592,37 +811,38 @@ async function executeAuth() {
   const errBox = document.getElementById('authErrorMsg');
 
   if (!email || !password) {
-    if (errBox) { errBox.textContent = 'Please enter both Email and Password.'; errBox.style.display = 'block'; }
+    setAuthNotice(errBox, 'Please enter both Email and Password.');
     return;
   }
   if (!supabaseClient) {
-    if (errBox) { errBox.textContent = 'Authentication client failed to initialize. Please refresh.'; errBox.style.display = 'block'; }
+    setAuthNotice(errBox, 'Authentication client failed to initialize. Please refresh.');
     return;
   }
 
   const btn = document.getElementById('authBtnSubmit');
   btn.textContent = 'Authenticating...';
   btn.disabled = true;
-  if (errBox) { errBox.style.display = 'none'; errBox.innerHTML = ''; }
+  clearAuthNotice(errBox);
 
   try {
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
     if (error || !data?.user) {
-      let errMsg = error?.message || 'Incorrect Email or Password.';
+      const resetHint = ' If you forgot your password, please use <strong>Forgot Password?</strong> above.';
+      let errHtml = `${escapeHtml(error?.message || 'Incorrect Email or Password.')}${resetHint}`;
       try {
         const { data: failRes } = await supabaseClient.rpc('handle_ws_login_failure', { p_email: email });
         if (failRes?.tracked) {
           if (failRes.status === 'Locked') {
-            errMsg = 'Account locked due to 5 failed login attempts. Please contact administrator.';
+            errHtml = 'Account locked due to 5 failed login attempts. Please <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; font-weight:700;">contact administrator</a>.';
           } else if (typeof failRes.remaining === 'number' && failRes.remaining > 0) {
-            errMsg = `Incorrect Email or Password. (${failRes.remaining} attempt(s) remaining before lock)`;
+            errHtml = `Incorrect Email or Password. (${failRes.remaining} attempt(s) remaining before lock)${resetHint}`;
           }
         }
       } catch (rpcErr) {
         console.warn('Login failure tracker warning:', rpcErr);
       }
-      if (errBox) { errBox.textContent = errMsg; errBox.style.display = 'block'; }
+      setAuthNotice(errBox, errHtml);
       if (pwInput) pwInput.value = '';
       return;
     }
@@ -1113,6 +1333,10 @@ Object.assign(window, {
   executeOtpVerify,
   resendAuthOtp,
   resetAuthToCredentials,
+  openPasswordResetFlow,
+  sendPasswordResetOtp,
+  resendPasswordResetOtp,
+  executePasswordResetVerify,
   executeLogout,
   openPasswordModal,
   closePasswordModal,

@@ -41,12 +41,65 @@
       </div>
 
       <div class="text-left mb-4">
-        <label for="authPasswordInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
+        <div class="flex-between mb-1">
+          <label for="authPasswordInput" class="text-sm font-semibold text-muted" style="margin:0;">Password</label>
+          <button type="button" onclick="openPasswordResetFlow()" style="background:none; border:none; padding:0; font-size:0.78rem; font-weight:600; color:var(--accent-blue); cursor:pointer; font-family:inherit;">Forgot Password?</button>
+        </div>
         <input type="password" id="authPasswordInput" name="password" autocomplete="current-password" class="auth-input-field" placeholder="Enter Password">
       </div>
 
       <button type="submit" class="auth-btn" id="authBtnSubmit">Unlock &amp; Synchronize</button>
     </form>
+
+    <!-- Step 1-B: Password Reset (Request OTP) -->
+    <div id="authStepResetRequest" style="display:none;">
+      <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
+        <div class="text-sm font-semibold text-main mb-1">Reset Password</div>
+        <div class="text-xs text-muted" style="line-height:1.45;">
+          Enter your registered email address to receive a 6-digit verification code.
+        </div>
+      </div>
+
+      <div class="text-left mb-4">
+        <label for="authResetEmailInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
+        <input type="email" id="authResetEmailInput" class="auth-input-field" placeholder="Enter Email" autocomplete="email" onkeydown="if(event.key==='Enter') sendPasswordResetOtp()">
+      </div>
+
+      <button type="button" class="auth-btn mb-2" id="authBtnSendResetOtp" onclick="sendPasswordResetOtp()">Send Verification Code</button>
+      <button type="button" class="auth-support-btn" style="width:100%; margin-top:8px;" onclick="resetAuthToCredentials()">Back to Login</button>
+    </div>
+
+    <!-- Step 1-C: Password Reset (Verify OTP & Set New Password) -->
+    <div id="authStepResetVerify" style="display:none;">
+      <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
+        <div class="text-sm font-semibold text-main mb-1">Set New Password</div>
+        <div class="text-xs text-muted" style="line-height:1.45;">
+          Enter the 6-digit code sent to <strong id="authResetTargetEmail" class="text-main"></strong> and choose a new password.
+        </div>
+      </div>
+
+      <div class="text-left mb-3">
+        <label for="authResetOtpInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Verification Code (6 Digits)</label>
+        <input type="text" id="authResetOtpInput" class="auth-input-field font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="text-align:center; font-size:1.1rem; letter-spacing:6px;">
+      </div>
+
+      <div class="text-left mb-3">
+        <label for="authResetNewPassword" class="text-sm font-semibold text-muted mb-1" style="display:block;">New Password (Min. 6 chars)</label>
+        <input type="password" id="authResetNewPassword" class="auth-input-field" placeholder="Enter new password" autocomplete="new-password">
+      </div>
+
+      <div class="text-left mb-4">
+        <label for="authResetConfirmPassword" class="text-sm font-semibold text-muted mb-1" style="display:block;">Confirm New Password</label>
+        <input type="password" id="authResetConfirmPassword" class="auth-input-field" placeholder="Re-enter new password" autocomplete="new-password" onkeydown="if(event.key==='Enter') executePasswordResetVerify()">
+      </div>
+
+      <button type="button" class="auth-btn mb-2" id="authBtnSubmitResetPw" onclick="executePasswordResetVerify()">Reset Password</button>
+
+      <div class="flex-between gap-2" style="margin-top:8px;">
+        <button type="button" class="auth-support-btn" id="authBtnResendResetOtp" onclick="resendPasswordResetOtp()">Resend Code</button>
+        <button type="button" class="auth-support-btn" onclick="resetAuthToCredentials()">Back to Login</button>
+      </div>
+    </div>
 
     <!-- Step 2: 6-Digit Email OTP Verification -->
     <div id="authStepOtp" style="display:none;">
