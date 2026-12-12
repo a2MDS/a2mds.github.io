@@ -26,17 +26,82 @@ body {
 }
 
 /* =========================================================================
-   1. AUTH LOCK OVERLAY
+   1. AUTH LOCK OVERLAY (UNIFIED SPLIT CARD)
    ========================================================================= */
 #authLockOverlay {
   position: fixed; inset: 0; z-index: 999999;
-  background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px);
-  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: var(--bg-slate);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  overflow-y: auto;
 }
-.auth-card {
-  background: #fff; padding: 36px 32px; border-radius: 12px;
-  width: 100%; max-width: 480px; text-align: center;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2); border: 1px solid var(--border-gray);
+.auth-unified-card {
+  display: flex; width: 100%; max-width: 1040px;
+  background: #fff; border: 1px solid var(--border-gray); border-radius: 14px;
+  box-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+.auth-split-left {
+  width: 56%; background: linear-gradient(160deg, #f0fdf4 0%, #f8fafc 100%);
+  border-right: 1px solid var(--border-gray);
+  padding: 44px 48px; text-align: left;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.auth-hero-badge {
+  display: inline-flex; align-items: center; gap: 9px;
+  font-size: 1.85rem; font-weight: 800; letter-spacing: -0.025em; color: var(--text-main);
+  margin-bottom: 10px;
+}
+.auth-hero-badge-box {
+  background: var(--primary-green); color: #fff; border-radius: 7px;
+  padding: 2px 8px; font-size: 1.55rem; font-weight: 800;
+}
+.auth-hero-slogan {
+  font-size: 1.02rem; color: var(--text-body);
+  margin: 0 0 28px; font-weight: 400; line-height: 1.5;
+}
+.auth-hero-slogan strong { color: var(--text-main); }
+.auth-feature-list {
+  list-style: none; padding: 0; margin: 0;
+  display: flex; flex-direction: column; gap: 18px;
+}
+.auth-feature-item {
+  display: flex; align-items: flex-start; gap: 12px;
+}
+.auth-feature-check {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--primary-green-light); color: var(--primary-green-hover);
+  border: 1px solid #86efac;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 0.76rem; font-weight: 700; flex-shrink: 0; margin-top: 2px;
+}
+.auth-feature-title {
+  font-size: 1.08rem; font-weight: 700; color: var(--text-main); line-height: 1.35; margin-bottom: 3px;
+}
+.auth-feature-desc {
+  font-size: 0.92rem; color: var(--text-muted); line-height: 1.5;
+}
+.auth-split-footer {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  font-size: 0.88rem; color: var(--text-muted);
+  padding-top: 20px; margin-top: 28px; border-top: 1px solid var(--border-gray);
+}
+.auth-split-footer a {
+  color: var(--primary-green-hover); text-decoration: none; font-weight: 600;
+}
+.auth-split-footer a:hover { text-decoration: underline; }
+.auth-split-right {
+  width: 44%; background: #fff;
+  padding: 44px 38px; text-align: center;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.auth-card-title {
+  font-size: 1.45rem; font-weight: 700; color: var(--text-main);
+  margin: 0 0 6px; letter-spacing: -0.02em;
+}
+@media (max-width: 900px) {
+  .auth-unified-card { max-width: 440px; }
+  .auth-split-left { display: none; }
+  .auth-split-right { width: 100%; padding: 36px 28px; }
 }
 .auth-slogan {
   font-size: 0.82rem; color: var(--text-muted); margin: 10px 0 22px;
