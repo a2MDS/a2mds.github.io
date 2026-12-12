@@ -1221,7 +1221,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('mouseover', e => {
     const t = e.target.closest('[data-tooltip]');
     if (!t || !tip) return;
-    tip.textContent = t.getAttribute('data-tooltip');
+    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+
+    const msg = t.getAttribute('data-tooltip');
+    if (!msg) return;
+
+    tip.textContent = msg;
     tip.style.display = 'block';
     tip.style.opacity = '1';
 
@@ -1235,8 +1240,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       isBottom = true;
     }
 
-    let left = r.left + (r.width / 2) - (tr.width / 2);
+    const triggerCenter = r.left + (r.width / 2);
+    let left = triggerCenter - (tr.width / 2);
     left = Math.max(10, Math.min(left, window.innerWidth - tr.width - 10));
+
+    const arrowLeft = Math.max(12, Math.min(triggerCenter - left, tr.width - 12));
+    tip.style.setProperty('--arrow-left', `${arrowLeft}px`);
 
     tip.classList.toggle('pos-bottom', isBottom);
     tip.classList.toggle('pos-top', !isBottom);
@@ -1245,11 +1254,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.addEventListener('mouseout', e => {
-    if (e.target.closest('[data-tooltip]') && tip) {
-      tip.style.opacity = '0';
-      tip.style.display = 'none';
-      tip.classList.remove('pos-bottom', 'pos-top');
-    }
+    const t = e.target.closest('[data-tooltip]');
+    if (!t || !tip) return;
+    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+
+    tip.style.opacity = '0';
+    tip.style.display = 'none';
+    tip.classList.remove('pos-bottom', 'pos-top');
+    tip.style.removeProperty('--arrow-left');
   });
 
   document.addEventListener('click', e => {

@@ -134,7 +134,7 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
   substanceDataset.forEach(row => {
     const raw = trimVal(row[colIdx]);
     if (!raw) return;
-    raw.split('|').map(t => t.trim()).filter(Boolean).forEach(tok => tokenSet.add(tok));
+    raw.split('|').map(t => t.replace(/\s*\(.*$/, '').trim()).filter(Boolean).forEach(tok => tokenSet.add(tok));
   });
 
   if (!tokenSet.size) return `${labelTitle}: No values available`;
@@ -142,12 +142,12 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
   const sorted = Array.from(tokenSet).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
   );
-  const maxItems = 25;
+  const maxItems = 20;
   const shown = sorted.slice(0, maxItems).map(v => `• ${v}`);
   if (sorted.length > maxItems) {
-    shown.push(`... (+${sorted.length - maxItems} more)`);
+    shown.push(`… +${sorted.length - maxItems} more`);
   }
-  return `Filterable ${labelTitle} values:\n${shown.join('\n')}`;
+  return `[${labelTitle} Filter Values]\n${shown.join('\n')}`;
 }
 
 function updateSubstHeaderHintTooltips() {
@@ -342,8 +342,9 @@ function setupSubstHeadersAndBuildTable() {
 
   table.querySelector('colgroup')?.remove();
   const colgroup = document.createElement('colgroup');
-  headRow.innerHTML = '';
-  filterRow.innerHTML = '';
+  colgroup.innerHTML = '<col class="col-no">';
+  headRow.innerHTML = '<th class="data-table-th col-no">No.</th>';
+  filterRow.innerHTML = '<th class="filter-cell col-no"></th>';
 
   const hintCols = new Set([
     substIndicesConfig.echaIdx,
@@ -564,7 +565,8 @@ function renderSubstCurrentPage() {
   let html = '';
   for (let i = start; i < end; i++) {
     const realIdx = substFilteredIndices[i], row = substanceDataset[realIdx];
-    html += '<tr>' + substDisplayHeaders.map((_, cIdx) => {
+    const noCellHtml = `<td class="data-cell text-center text-muted text-sm col-no">${(i + 1).toLocaleString()}</td>`;
+    html += '<tr>' + noCellHtml + substDisplayHeaders.map((_, cIdx) => {
       const val = trimVal(row[cIdx]);
       const safeVal = escapeHtml(val);
       const safeAttr = escapeHtmlAttr(val);
@@ -584,7 +586,7 @@ function renderSubstCurrentPage() {
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="8" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
@@ -618,12 +620,9 @@ async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
   return await resp.json();
 }
 
-async function openSubstDetailsDrawer(realIdx) {
-  const row = substanceDataset[realIdx];
-  if (!row) return;
-
-  const casVal = trimVal(row[0]);
-  const nameVal = trimVal(row[1]);
+async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging = '') {
+  const casVal = trimVal(rawCas);
+  const nameVal = trimVal(rawName);
   const cacheKey = `${casVal}___${nameVal}`;
 
   const titleEl = document.getElementById('drawerSubstanceTitle');
@@ -654,6 +653,7 @@ async function openSubstDetailsDrawer(realIdx) {
   }
 
   if (!detail) {
+    if (infoCard) infoCard.innerHTML = '';
     if (extContainer) {
       extContainer.innerHTML = rateLimitMsg
         ? `<div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:8px; padding:16px; text-align:center; font-size:0.84rem; line-height:1.5;">⚠️ ${escapeHtml(rateLimitMsg)}</div>`
@@ -665,25 +665,25 @@ async function openSubstDetailsDrawer(realIdx) {
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
   const resolvedName = cleanD(detail.name || nameVal);
 
-  // Meta Data fields aligned with changed K~Q column titles
+  // Top 2-column Meta Data layout
   const metaGridFields = [
-    { label: 'Name (Alt)', val: cleanD(detail.name_alt) },
+    { label: 'Name', val: resolvedName },
+    { label: 'Emerging', val: cleanD(detail.emerging || fallbackEmerging) },
     { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail.reach_svhc_detail) },
     { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail.reach_xiv_detail) },
     { label: 'REACH XVII Entry', val: cleanD(detail.reach_xvii_detail) },
-    { label: 'SC POPs', val: cleanD(detail.sc_pops) },
-    { label: 'Emerging', val: cleanD(detail.emerging) }
+    { label: 'SC POPs', val: cleanD(detail.sc_pops) }
   ];
 
   const fullRows = [
-    { label: 'Name', val: resolvedName, bold: true, topBorder: true },
+    { label: 'Name (Alt)', val: cleanD(detail.name_alt), topBorder: true },
     { label: 'Tags', val: cleanD(detail.tags) }
   ];
 
   if (infoCard) {
     infoCard.innerHTML =
       metaGridFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('') +
-      fullRows.map(f => `<div class="drawer-info-row" style="grid-column:1/-1; align-items:flex-start; line-height:1.45; ${f.topBorder ? 'border-top:1px dashed var(--border-gray); padding-top:8px; margin-top:6px;' : 'margin-top:4px;'}"><span class="drawer-info-label" style="margin-top:1px;">${escapeHtml(f.label)}</span><span class="drawer-info-val ${f.bold ? 'font-semibold' : ''}" style="white-space:normal; word-break:break-word;" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('');
+      fullRows.map(f => `<div class="drawer-info-row" style="grid-column:1/-1; align-items:flex-start; line-height:1.45; ${f.topBorder ? 'border-top:1px dashed var(--border-gray); padding-top:8px; margin-top:6px;' : 'margin-top:4px;'}"><span class="drawer-info-label" style="margin-top:1px;">${escapeHtml(f.label)}</span><span class="drawer-info-val" style="white-space:normal; word-break:break-word;" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('');
   }
 
   // J column (GADSL Details) placed right after Tags, followed by R & S columns
@@ -696,6 +696,12 @@ async function openSubstDetailsDrawer(realIdx) {
   if (extContainer) {
     extContainer.innerHTML = `<div class="drawer-matrix-table-wrap"><table class="drawer-matrix-table"><tbody>${detailRows.map(cfg => `<tr><td class="drawer-matrix-label">📝 ${escapeHtml(cfg.label)}</td><td class="drawer-matrix-val">${renderClickableContent(cfg.val)}</td></tr>`).join('')}</tbody></table></div>`;
   }
+}
+
+async function openSubstDetailsDrawer(realIdx) {
+  const row = substanceDataset[realIdx];
+  if (!row) return;
+  await openSubstDetailsDrawerByCasName(row[0], row[1], row[8]);
 }
 
 const closeDrawer = () => document.getElementById('drawerOverlay')?.style.setProperty('display', 'none');
@@ -955,65 +961,7 @@ function renderSubstCheckerTable() {
 async function openSubstRemarksModal(filteredIdx) {
   const row = substCheckerFilteredRows[filteredIdx];
   if (!row) return;
-
-  const modal = document.getElementById('substRemarksModal');
-  const dialog = modal?.querySelector('.modal-card');
-  if (dialog) { dialog.style.maxWidth = '860px'; dialog.style.width = '92%'; }
-
-  const titleEl = document.getElementById('substRemarksModalTitle');
-  if (titleEl) titleEl.textContent = `📑 Details (CAS: ${row.cas})`;
-
-  const bodyContainer = document.getElementById('substRemarksModalBody') || modal?.querySelector('.modal-scroll-body');
-  if (bodyContainer) {
-    bodyContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px; border:1px solid #e2e8f0;"><span>Loading Details on-demand...</span></div>';
-  }
-  modal?.style.setProperty('display', 'flex');
-
-  const cacheKey = `${row.cas}___${row.name}`;
-  let detail = substDetailCache.get(cacheKey);
-  let rateLimitMsg = '';
-  if (!detail && row.cas) {
-    try {
-      const res = await fetchSupabaseSubstanceDetailRpc(row.cas, row.name);
-      if (res?.status === 'rate_limited') rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
-      else if (res?.status === 'success' && res.detail) { detail = res.detail; substDetailCache.set(cacheKey, detail); }
-    } catch (e) { console.error(e); }
-  }
-
-  if (!detail && rateLimitMsg) {
-    if (bodyContainer) bodyContainer.innerHTML = `<div style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; border-radius:8px; padding:16px; text-align:center; font-size:0.84rem;">⚠️ ${escapeHtml(rateLimitMsg)}</div>`;
-    return;
-  }
-
-  const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
-  const metaFields = [
-    { label: 'Name (Alt)', val: cleanD(detail?.name_alt) },
-    { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail?.reach_svhc_detail) },
-    { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail?.reach_xiv_detail) },
-    { label: 'REACH XVII Entry', val: cleanD(detail?.reach_xvii_detail) },
-    { label: 'SC POPs', val: cleanD(detail?.sc_pops) },
-    { label: 'Emerging', val: cleanD(detail?.emerging || row.emerging) },
-    { label: 'Tags', val: cleanD(detail?.tags) }
-  ];
-
-  const metaHtml = `
-    <div class="drawer-card-info" style="margin-bottom:10px;">
-      ${metaFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('')}
-    </div>`;
-
-  const cards = [
-    { title: 'GADSL Details', icon: '📦', val: detail?.gadsl_details || '' },
-    { title: 'Generic Applications / Remarks', icon: '📝', val: detail?.remarks || '' },
-    { title: 'Regulatory Notes', icon: '📝', val: detail?.regulatory_notes || '' }
-  ];
-
-  if (bodyContainer) {
-    bodyContainer.innerHTML = metaHtml + cards.map(c => `
-      <div class="bg-slate p-2 mb-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>${c.icon}</span> <span>${escapeHtml(c.title)}</span></div>
-        <div class="text-body text-base" style="white-space:pre-wrap; word-break:break-word; line-height:1.5;">${renderClickableContent(c.val)}</div>
-      </div>`).join('');
-  }
+  await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging);
 }
 
 const closeSubstRemarksModal = () => document.getElementById('substRemarksModal')?.style.setProperty('display', 'none');

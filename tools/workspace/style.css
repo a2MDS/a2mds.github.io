@@ -631,6 +631,9 @@ table.data-table td.cell-left { text-align: left !important; }
   padding: 14px 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 20px; row-gap: 10px;
 }
+#drawerInfoCard {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .drawer-info-row { display: flex; align-items: center; font-size: 0.84rem; gap: 6px; min-width: 0; }
 .drawer-info-label { color: var(--text-muted); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .drawer-info-label::after { content: ":"; margin-left: 1px; }
@@ -758,15 +761,76 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 /* =========================================================================
    13. TOOLTIP, UTILITIES & RESPONSIVE
    ========================================================================= */
-#globalLogTooltip {
-  position: fixed; background: var(--text-main); color: #fff; padding: 7px 12px; border-radius: 6px;
-  font-size: 0.78rem; font-weight: 500; line-height: 1.35; white-space: nowrap; pointer-events: none;
-  z-index: 1000000; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25); display: none; opacity: 0; transition: opacity 0.15s;
+.header-hint-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  border: 1px solid var(--border-darker);
+  color: var(--text-muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  vertical-align: middle;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-#globalLogTooltip::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); border-width: 5px; border-style: solid; }
-#globalLogTooltip.pos-top::after, #globalLogTooltip:not(.pos-bottom)::after { top: 100%; border-color: var(--text-main) transparent transparent transparent; }
-#globalLogTooltip.pos-bottom::after { bottom: 100%; border-color: transparent transparent var(--text-main) transparent; }
-#globalLogTooltip.cls-pt-tooltip-wrap { white-space: normal; max-width: 280px; text-align: left; word-break: keep-all; line-height: 1.4; }
+.header-hint-badge:hover {
+  background: var(--primary-green-subtle);
+  border-color: var(--primary-green);
+  color: var(--primary-green-hover);
+}
+
+#globalLogTooltip {
+  position: fixed;
+  background: var(--text-main);
+  color: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 0.76rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  width: max-content;
+  max-width: 320px;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  z-index: 1000000;
+  box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.28);
+  display: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+#globalLogTooltip::after {
+  content: '';
+  position: absolute;
+  left: var(--arrow-left, 50%);
+  transform: translateX(-50%);
+  border-width: 5px;
+  border-style: solid;
+}
+#globalLogTooltip.pos-top::after,
+#globalLogTooltip:not(.pos-bottom)::after {
+  top: 100%;
+  border-color: var(--text-main) transparent transparent transparent;
+}
+#globalLogTooltip.pos-bottom::after {
+  bottom: 100%;
+  border-color: transparent transparent var(--text-main) transparent;
+}
+#globalLogTooltip.cls-pt-tooltip-wrap {
+  white-space: normal;
+  max-width: 280px;
+  text-align: left;
+  word-break: keep-all;
+  line-height: 1.4;
+}
 
 .bg-slate { background-color: var(--bg-slate); }
 .text-center { text-align: center !important; }
@@ -818,21 +882,27 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
    ========================================================================= */
 
 /* --- [CHEMHUB] 1. Substance Master (#substDataTable) --- */
-#substDataTable .col-cas          { width: 12%; }  /* CAS */
-#substDataTable .col-name         { width: 18%; }  /* Name */
-#substDataTable .col-name-short   { width: 13%; }  /* Name (Alt) */
-#substDataTable .col-gadsl        { width: 8%; }   /* GADSL/SVHC */
-#substDataTable .col-gadsl-detail { width: 9%; }   /* Additional Info */
-#substDataTable .col-imds-groups  { width: auto; } /* Substance Group */
+#substDataTable .col-no      { width: 3.5%; }    /* No. */
+#substDataTable .col-cas     { width: 11%; }   /* CAS */
+#substDataTable .col-name    { width: 15%; }   /* Name */
+#substDataTable .col-gadsl   { width: 5%; }  /* GADSL */
+#substDataTable .col-echa    { width: 14%; }   /* ECHA */
+#substDataTable .col-prop65  { width: 14%; }   /* Prop65 */
+#substDataTable .col-kreach  { width: 14%; }   /* K-REACH/POPs */
+#substDataTable .col-group   { width: auto; }  /* Group */
+#substDataTable .col-details { width: 7%; }    /* Details */
 
 /* --- [CHEMHUB] 2. Substance Checker (#substCheckerTable) --- */
-#substCheckerTable .col-sc-no       { width: 3.5%; } /* No. */
-#substCheckerTable .col-sc-cas      { width: 12%; }  /* CAS */
-#substCheckerTable .col-sc-name     { width: 18%; }  /* Name */
-#substCheckerTable .col-sc-gadsl    { width: 9%; }   /* GADSL/SVHC */
-#substCheckerTable .col-sc-group    { width: auto; } /* Substance Group */
-#substCheckerTable .col-sc-emerging { width: 18%; }  /* Emerging */
-#substCheckerTable .col-sc-info     { width: 10%; }  /* Additional Info */
+#substCheckerTable .col-sc-no       { width: 3.5%; }  /* No. */
+#substCheckerTable .col-sc-cas      { width: 11%; } /* CAS */
+#substCheckerTable .col-sc-name     { width: 15%; }   /* Name */
+#substCheckerTable .col-sc-gadsl    { width: 5%; }    /* GADSL */
+#substCheckerTable .col-sc-echa     { width: 13%; }   /* ECHA */
+#substCheckerTable .col-sc-prop65   { width: 13%; }   /* Prop65 */
+#substCheckerTable .col-sc-kreach   { width: 13%; }   /* K-REACH/POPs */
+#substCheckerTable .col-sc-group    { width: auto; }  /* Group */
+#substCheckerTable .col-sc-emerging { width: 11%; }   /* Emerging */
+#substCheckerTable .col-sc-details  { width: 7%; }  /* Details */
 
 /* --- [CHEMHUB] 3. Industry Updates (#substRegNewsTable) --- */
 #substRegNewsTable .col-iu-no           { width: 3.5%; } /* No. */
