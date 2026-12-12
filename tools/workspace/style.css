@@ -882,27 +882,25 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
    ========================================================================= */
 
 /* --- [CHEMHUB] 1. Substance Master (#substDataTable) --- */
-#substDataTable .col-no      { width: 3.5%; }    /* No. */
-#substDataTable .col-cas     { width: 11%; }   /* CAS */
-#substDataTable .col-name    { width: 15%; }   /* Name */
-#substDataTable .col-gadsl   { width: 5%; }  /* GADSL */
-#substDataTable .col-echa    { width: 14%; }   /* ECHA */
-#substDataTable .col-prop65  { width: 14%; }   /* Prop65 */
-#substDataTable .col-kreach  { width: 14%; }   /* K-REACH/POPs */
-#substDataTable .col-group   { width: auto; }  /* Group */
-#substDataTable .col-details { width: 7%; }    /* Details */
+#substDataTable .col-no       { width: 3.5%; }  /* No. */
+#substDataTable .col-cas      { width: 14%; } /* CAS */
+#substDataTable .col-name     { width: auto; }   /* Name */
+#substDataTable .col-name-alt { width: 12%; }  /* Name (Alt) */
+#substDataTable .col-gadsl    { width: 5%; }    /* GADSL */
+#substDataTable .col-echa     { width: 16%; } /* ECHA */
+#substDataTable .col-prop65   { width: 16%; } /* Prop65 */
+#substDataTable .col-kreach   { width: 16%; }   /* K-REACH/POPs */
 
 /* --- [CHEMHUB] 2. Substance Checker (#substCheckerTable) --- */
 #substCheckerTable .col-sc-no       { width: 3.5%; }  /* No. */
-#substCheckerTable .col-sc-cas      { width: 11%; } /* CAS */
+#substCheckerTable .col-sc-cas      { width: 13.5%; } /* CAS */
 #substCheckerTable .col-sc-name     { width: 15%; }   /* Name */
+#substCheckerTable .col-sc-name-alt { width: auto; }  /* Name (Alt) */
 #substCheckerTable .col-sc-gadsl    { width: 5%; }    /* GADSL */
-#substCheckerTable .col-sc-echa     { width: 13%; }   /* ECHA */
-#substCheckerTable .col-sc-prop65   { width: 13%; }   /* Prop65 */
+#substCheckerTable .col-sc-echa     { width: 12.5%; } /* ECHA */
+#substCheckerTable .col-sc-prop65   { width: 12.5%; } /* Prop65 */
 #substCheckerTable .col-sc-kreach   { width: 13%; }   /* K-REACH/POPs */
-#substCheckerTable .col-sc-group    { width: auto; }  /* Group */
-#substCheckerTable .col-sc-emerging { width: 11%; }   /* Emerging */
-#substCheckerTable .col-sc-details  { width: 7%; }  /* Details */
+#substCheckerTable .col-sc-emerging { width: 10%; }   /* Emerging */
 
 /* --- [CHEMHUB] 3. Industry Updates (#substRegNewsTable) --- */
 #substRegNewsTable .col-iu-no           { width: 3.5%; } /* No. */

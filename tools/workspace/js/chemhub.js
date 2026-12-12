@@ -3,10 +3,10 @@
    ========================================================================= */
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
 const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
-const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 10, 'substances');
+const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 11, 'substances');
 
 // Master Dataset States
-// Row layout: [0:CAS, 1:Name, 2:GADSL, 3:ECHA, 4:Prop65, 5:K-REACH/POPs, 6:Group, 7:Details(hasDetail), 8:Emerging, 9:Tags]
+// Row layout: [0:CAS, 1:Name, 2:Name (Alt), 3:GADSL, 4:ECHA, 5:Prop65, 6:K-REACH/POPs, 7:Group, 8:Emerging, 9:Tags]
 let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
@@ -19,12 +19,12 @@ let substMasterNameMap = new Map();
 const substIndicesConfig = {
   casIdx: 0,
   nameIdx: 1,
-  gadslIdx: 2,
-  echaIdx: 3,
-  prop65Idx: 4,
-  kreachIdx: 5,
-  groupIdx: 6,
-  detailsIdx: 7,
+  nameAltIdx: 2,
+  gadslIdx: 3,
+  echaIdx: 4,
+  prop65Idx: 5,
+  kreachIdx: 6,
+  groupIdx: 7,
   emergingIdx: 8,
   tagsIdx: 9
 };
@@ -197,7 +197,7 @@ async function initSubstanceModule() {
   try {
     updateChemhubAdminUI();
     const cached = await substIdb.load();
-    if (cached?.rows?.length && cached.headers?.length === 10) {
+    if (cached?.rows?.length && cached.headers?.length === 10 && cached.headers[2] === 'Name (Alt)') {
       substRawHeaders = cached.headers;
       substanceDataset = cached.rows;
       window.substanceDataset = substanceDataset;
@@ -225,7 +225,7 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000, pageCount = 6;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,gadsl,echa,prop65,kreach_pops,substance_group,emerging,tags,has_detail,updated_at&order=row_no.asc`;
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,echa,prop65,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
@@ -247,19 +247,19 @@ async function fetchSupabaseSubstanceLightAll() {
     return [
       item.cas || '',
       item.name || '',
+      item.name_alt || '',
       item.gadsl || '',
       item.echa || '',
       item.prop65 || '',
       item.kreach_pops || '',
       item.substance_group || '',
-      item.has_detail ? 'Y' : '',
       item.emerging || '',
       item.tags || ''
     ];
   });
 
   return {
-    headers: ['CAS', 'Name', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Details', 'Emerging', 'Tags'],
+    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Emerging', 'Tags'],
     data: mappedData,
     lastUpdated: latestIso ? formatKstDateTime(latestIso) : ''
   };
@@ -274,6 +274,7 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
     const isUpToDate = Boolean(
       substanceDataset.length > 0 &&
       substRawHeaders.length === 10 &&
+      substRawHeaders[2] === 'Name (Alt)' &&
       remoteLatestTs &&
       substCurrentLastUpdated === remoteLatestTs
     );
@@ -321,17 +322,16 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
 const SUBST_COL_CLASSES = [
   'col-cas',          // 0: CAS
   'col-name',         // 1: Name
-  'col-gadsl',        // 2: GADSL
-  'col-echa',         // 3: ECHA
-  'col-prop65',       // 4: Prop65
-  'col-kreach',       // 5: K-REACH/POPs
-  'col-group',        // 6: Group
-  'col-details'       // 7: Details
+  'col-name-alt',     // 2: Name (Alt)
+  'col-gadsl',        // 3: GADSL
+  'col-echa',         // 4: ECHA
+  'col-prop65',       // 5: Prop65
+  'col-kreach'        // 6: K-REACH/POPs
 ];
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 8);
+  substDisplayHeaders = substRawHeaders.slice(0, 7);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -352,8 +352,7 @@ function setupSubstHeadersAndBuildTable() {
     substIndicesConfig.kreachIdx
   ]);
   const dropdownCols = new Set([
-    substIndicesConfig.gadslIdx,
-    substIndicesConfig.groupIdx
+    substIndicesConfig.gadslIdx
   ]);
 
   substDisplayHeaders.forEach((colName, idx) => {
@@ -377,8 +376,6 @@ function setupSubstHeadersAndBuildTable() {
             <div class="multiselect-dropdown" id="substMsDropdown_${idx}"></div>
           </div>
         </th>`;
-    } else if (idx === substIndicesConfig.detailsIdx) {
-      filterRow.innerHTML += `<th class="filter-cell ${colClass}"></th>`;
     } else {
       filterRow.innerHTML += `
         <th class="filter-cell ${colClass}">
@@ -574,19 +571,16 @@ function renderSubstCurrentPage() {
 
       if (cIdx === substIndicesConfig.casIdx) {
         const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(val);
-        return `<td class="data-cell ${colClass}"><div class="flex-between gap-1" style="width:100%; min-width:0;">${val ? `<span class="clickable-cid" data-cas="${safeAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeVal}</span>` : ''}${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${safeAttr}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}</div></td>`;
+        return `<td class="data-cell ${colClass}"><div class="flex-between gap-1" style="width:100%; min-width:0;">${val ? `<span class="clickable-cid" data-cas="${safeAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeVal}</span>` : '<span></span>'}<div class="flex-start gap-1" style="flex-shrink:0;">${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${safeAttr}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}<button type="button" class="btn-view-drawer" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑</button></div></div></td>`;
       }
       if (cIdx === substIndicesConfig.gadslIdx) {
         return `<td class="data-cell text-center ${colClass}">${renderGadslBadge(val)}</td>`;
-      }
-      if (cIdx === substIndicesConfig.detailsIdx) {
-        return `<td class="data-cell text-center ${colClass}"><button type="button" class="btn-action-soft text-xs" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑 View</button></td>`;
       }
       return `<td class="data-cell text-left ${colClass}" title="${safeAttr}" style="padding-left:8px;">${safeVal}</td>`;
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="8" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
@@ -665,27 +659,26 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
   const resolvedName = cleanD(detail.name || nameVal);
 
-  // Top 2-column Meta Data layout
+  // Top 2-column Meta Data layout (4 rows x 2 columns)
   const metaGridFields = [
     { label: 'Name', val: resolvedName },
+    { label: 'Name (Alt)', val: cleanD(detail.name_alt), wrap: true },
     { label: 'Emerging', val: cleanD(detail.emerging || fallbackEmerging) },
+    { label: 'Tags', val: cleanD(detail.tags), wrap: true },
     { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail.reach_svhc_detail) },
     { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail.reach_xiv_detail) },
     { label: 'REACH XVII Entry', val: cleanD(detail.reach_xvii_detail) },
     { label: 'SC POPs', val: cleanD(detail.sc_pops) }
   ];
 
-  const fullRows = [
-    { label: 'Name (Alt)', val: cleanD(detail.name_alt), topBorder: true },
-    { label: 'Tags', val: cleanD(detail.tags) }
-  ];
-
   if (infoCard) {
-    infoCard.innerHTML =
-      metaGridFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('') +
-      fullRows.map(f => `<div class="drawer-info-row" style="grid-column:1/-1; align-items:flex-start; line-height:1.45; ${f.topBorder ? 'border-top:1px dashed var(--border-gray); padding-top:8px; margin-top:6px;' : 'margin-top:4px;'}"><span class="drawer-info-label" style="margin-top:1px;">${escapeHtml(f.label)}</span><span class="drawer-info-val" style="white-space:normal; word-break:break-word;" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('');
+    infoCard.innerHTML = metaGridFields.map(f => {
+      const rowStyle = f.wrap ? ' style="align-items:flex-start; line-height:1.45;"' : '';
+      const labelStyle = f.wrap ? ' style="margin-top:1px;"' : '';
+      const valStyle = f.wrap ? ' style="white-space:normal; word-break:break-word;"' : '';
+      return `<div class="drawer-info-row"${rowStyle}><span class="drawer-info-label"${labelStyle}>${escapeHtml(f.label)}</span><span class="drawer-info-val"${valStyle} title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`;
+    }).join('');
   }
-
   // J column (GADSL Details) placed right after Tags, followed by R & S columns
   const detailRows = [
     { label: 'GADSL Details', val: detail.gadsl_details },
@@ -764,24 +757,22 @@ function runSubstChecker() {
       ? {
           cas: matched[0] || rawCas,
           name: trimVal(matched[1]) || rawName || '',
-          gadsl: trimVal(matched[2]),
-          echa: trimVal(matched[3]),
-          prop65: trimVal(matched[4]),
-          kreachPops: trimVal(matched[5]),
-          group: trimVal(matched[6]),
-          hasDetail: trimVal(matched[7]),
+          nameAlt: trimVal(matched[2]),
+          gadsl: trimVal(matched[3]),
+          echa: trimVal(matched[4]),
+          prop65: trimVal(matched[5]),
+          kreachPops: trimVal(matched[6]),
           emerging: trimVal(matched[8]),
           unmatched: ''
         }
       : {
           cas: rawCas || '',
           name: rawName || 'Unknown / Not in Master DB',
+          nameAlt: '',
           gadsl: '',
           echa: '',
           prop65: '',
           kreachPops: '',
-          group: '',
-          hasDetail: '',
           emerging: '',
           unmatched: 'O'
         };
@@ -795,7 +786,7 @@ function runSubstChecker() {
   document.getElementById('substCheckerResultCard')?.style.setProperty('display', 'block');
 
   substCheckerFilters = {};
-  substCheckerMultiFilters = { gadsl: new Set(), group: new Set(), emerging: new Set() };
+  substCheckerMultiFilters = { gadsl: new Set(), emerging: new Set() };
   resetSubstCheckerFilterInputs();
   updateCheckerHeaderHintTooltips();
   filterSubstCheckerRows();
@@ -834,10 +825,10 @@ function toggleSubstCheckerKpiFilter(type) {
 }
 
 function resetSubstCheckerFilterInputs() {
-  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterEcha', 'checkerFilterProp65', 'checkerFilterKreach'].forEach(id => {
+  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterNameAlt', 'checkerFilterEcha', 'checkerFilterProp65', 'checkerFilterKreach'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
-  ['gadsl', 'group', 'emerging'].forEach(k => {
+  ['gadsl', 'emerging'].forEach(k => {
     substCheckerMultiFilters[k]?.clear();
     WsDropdown.syncLabel(`checkerMsText_${k}`, substCheckerMultiFilters[k], `checkerChkAll_${k}`);
   });
@@ -863,7 +854,7 @@ function toggleSubstCheckerDropdown(key) {
     const currentSet = substCheckerMultiFilters[key];
     const uniqueSet = new Set();
     let hasBlank = false;
-    const splitRegex = key === 'group' ? /[|\r\n]+/ : /[,;|\r\n]+/;
+    const splitRegex = /[,;|\r\n]+/;
 
     substCheckerRawRows.forEach(r => {
       const val = cleanVal(r[key]);
@@ -912,7 +903,7 @@ function filterSubstCheckerRows() {
     }
     for (const [key, set] of Object.entries(substCheckerMultiFilters)) {
       if (!set?.size) continue;
-      if (!matchesSubstMultiToken(r[key], set, key === 'group')) return false;
+      if (!matchesSubstMultiToken(r[key], set, false)) return false;
     }
     return true;
   });
@@ -927,15 +918,15 @@ function renderSubstCheckerTable() {
   if (badge) badge.textContent = `Showing ${substCheckerFilteredRows.length} of ${substCheckerRawRows.length} records`;
 
   if (!substCheckerFilteredRows.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
     return;
   }
 
   tbody.innerHTML = substCheckerFilteredRows.map((r, i) => {
-    const detailsCellHtml = r.unmatched !== 'O'
-      ? `<button type="button" class="btn-action-soft text-xs" onclick="openSubstRemarksModal(${i})" data-tooltip="Click to view details">📑 View</button>`
-      : '';
     const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(r.cas || '');
+    const detailBtnHtml = r.unmatched !== 'O'
+      ? `<button type="button" class="btn-view-drawer" onclick="openSubstRemarksModal(${i})" data-tooltip="Click to view details">📑</button>`
+      : '';
 
     return `
       <tr>
@@ -943,17 +934,19 @@ function renderSubstCheckerTable() {
         <td class="data-cell text-left font-mono">
           <div class="flex-between gap-1" style="width:100%; min-width:0;">
             <span class="clickable-cid text-sm" data-cas="${escapeHtmlAttr(r.cas)}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${escapeHtml(r.cas)}</span>
-            ${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${escapeHtmlAttr(r.cas)}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}
+            <div class="flex-start gap-1" style="flex-shrink:0;">
+              ${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${escapeHtmlAttr(r.cas)}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}
+              ${detailBtnHtml}
+            </div>
           </div>
         </td>
         <td class="data-cell text-sm cell-ellipsis" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</td>
+        <td class="data-cell text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.nameAlt))}">${escapeHtml(cleanVal(r.nameAlt))}</td>
         <td class="data-cell text-center">${renderGadslBadge(r.gadsl)}</td>
         <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.echa))}">${escapeHtml(cleanVal(r.echa))}</td>
         <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.prop65))}">${escapeHtml(cleanVal(r.prop65))}</td>
         <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.kreachPops))}">${escapeHtml(cleanVal(r.kreachPops))}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.group))}">${escapeHtml(cleanVal(r.group))}</td>
         <td class="data-cell text-center text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.emerging))}">${escapeHtml(cleanVal(r.emerging))}</td>
-        <td class="data-cell text-center">${detailsCellHtml}</td>
       </tr>`;
   }).join('');
 }
@@ -969,9 +962,9 @@ const closeSubstRemarksModal = () => document.getElementById('substRemarksModal'
 async function copySubstCheckerTable() {
   if (!substCheckerFilteredRows.length) return alert('No substance analysis records available to copy.');
   const btn = document.getElementById('btnCopySubstChecker');
-  const headers = ['No.', 'CAS', 'Name', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Emerging'];
+  const headers = ['No.', 'CAS', 'Name', 'Name (Alt)', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Emerging'];
   const rowsData = substCheckerFilteredRows.map((r, i) => [
-    i + 1, r.cas, r.name, r.gadsl, r.echa, r.prop65, r.kreachPops, r.group, r.emerging
+    i + 1, r.cas, r.name, r.nameAlt, r.gadsl, r.echa, r.prop65, r.kreachPops, r.emerging
   ]);
   const ok = await copyFormattedTableToClipboard(headers, rowsData, btn, btn?.innerHTML || '📋 Copy');
   if (!ok) alert('Failed to copy table.');

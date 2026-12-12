@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=5.8">
+  <link rel="stylesheet" href="style.css?v=5.9">
 </head>
 <body>
 
@@ -1015,7 +1015,7 @@
         <div class="summary-header">
           <h3 class="summary-title">📥 Paste both CAS and Substance Name from Excel</h3>
         </div>
-        <textarea id="substCheckerInput" class="smelter-analysis-textarea" placeholder="e.g. (Copy 1 or 2 columns from Excel)&#10;7439-89-6	Iron&#10;-	PA66&#10;system	Further Additives, not to declare&#10;1333-86-4	Carbon black"></textarea>
+        <textarea id="substCheckerInput" class="smelter-analysis-textarea" placeholder="e.g. (Copy 1 or 2 columns from Excel)&#10;7439-89-6	Iron&#10;-	PA66&#10;1333-86-4	Carbon black"></textarea>
         <div class="smelter-analysis-actions">
           <span id="substCheckerCountLabel" class="text-sm font-semibold text-muted">0 items detected</span>
           <div class="flex-start gap-2">
@@ -1042,31 +1042,30 @@
               <col class="col-sc-no">
               <col class="col-sc-cas">
               <col class="col-sc-name">
+              <col class="col-sc-name-alt">
               <col class="col-sc-gadsl">
               <col class="col-sc-echa">
               <col class="col-sc-prop65">
               <col class="col-sc-kreach">
-              <col class="col-sc-group">
               <col class="col-sc-emerging">
-              <col class="col-sc-details">
             </colgroup>
             <thead>
               <tr>
                 <th class="data-table-th">No.</th>
                 <th class="data-table-th">CAS</th>
                 <th class="data-table-th">Name</th>
+                <th class="data-table-th">Name (Alt)</th>
                 <th class="data-table-th">GADSL</th>
                 <th class="data-table-th">ECHA <span class="header-hint-badge" id="checkerColHint_echa" data-tooltip="Loading values...">?</span></th>
                 <th class="data-table-th">Prop65 <span class="header-hint-badge" id="checkerColHint_prop65" data-tooltip="Loading values...">?</span></th>
                 <th class="data-table-th">K-REACH/POPs <span class="header-hint-badge" id="checkerColHint_kreachPops" data-tooltip="Loading values...">?</span></th>
-                <th class="data-table-th">Group</th>
                 <th class="data-table-th">Emerging</th>
-                <th class="data-table-th">Details</th>
               </tr>
               <tr id="substCheckerFilterRow">
                 <th class="filter-th"></th>
                 <th class="filter-th"><input type="text" id="checkerFilterCas" class="filter-input" placeholder="CAS..." oninput="onSubstCheckerFilterChange('cas', this.value)"></th>
                 <th class="filter-th"><input type="text" id="checkerFilterName" class="filter-input" placeholder="Name..." oninput="onSubstCheckerFilterChange('name', this.value)"></th>
+                <th class="filter-th"><input type="text" id="checkerFilterNameAlt" class="filter-input" placeholder="Name (Alt)..." oninput="onSubstCheckerFilterChange('nameAlt', this.value)"></th>
                 <th class="filter-th">
                   <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="checkerMsBtn_gadsl" onclick="toggleSubstCheckerDropdown('gadsl')">
@@ -1081,15 +1080,6 @@
                 <th class="filter-th"><input type="text" id="checkerFilterKreach" class="filter-input" placeholder="K-REACH..." oninput="onSubstCheckerFilterChange('kreachPops', this.value)"></th>
                 <th class="filter-th">
                   <div class="multiselect-container">
-                    <button type="button" class="multiselect-btn" id="checkerMsBtn_group" onclick="toggleSubstCheckerDropdown('group')">
-                      <span class="multiselect-btn-text" id="checkerMsText_group">All</span>
-                      <span class="text-xs text-muted">▼</span>
-                    </button>
-                    <div class="multiselect-dropdown" id="checkerMsDropdown_group"></div>
-                  </div>
-                </th>
-                <th class="filter-th">
-                  <div class="multiselect-container">
                     <button type="button" class="multiselect-btn" id="checkerMsBtn_emerging" onclick="toggleSubstCheckerDropdown('emerging')">
                       <span class="multiselect-btn-text" id="checkerMsText_emerging">All</span>
                       <span class="text-xs text-muted">▼</span>
@@ -1097,7 +1087,6 @@
                     <div class="multiselect-dropdown" id="checkerMsDropdown_emerging"></div>
                   </div>
                 </th>
-                <th class="filter-th"></th>
               </tr>
             </thead>
             <tbody id="substCheckerTableBody"></tbody>
@@ -2375,7 +2364,7 @@
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=4.7"></script>
-<script src="js/chemhub.js?v=3.4"></script>
+<script src="js/chemhub.js?v=3.5"></script>
 <script src="js/imds_application.js?v=4.0"></script>
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
