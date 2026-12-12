@@ -3,9 +3,10 @@
    ========================================================================= */
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
 const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
-const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 9, 'substances');
+const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 10, 'substances');
 
 // Master Dataset States
+// Row layout: [0:CAS, 1:Name, 2:GADSL, 3:ECHA, 4:Prop65, 5:K-REACH/POPs, 6:Group, 7:Details(hasDetail), 8:Emerging, 9:Tags]
 let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
@@ -16,8 +17,16 @@ const substDetailCache = new Map();
 let substMasterCasMap = new Map();
 let substMasterNameMap = new Map();
 const substIndicesConfig = {
-  casIdx: 0, nameImdsIdx: 1, nameShortIdx: 2, gadslIdx: 3,
-  gadslDetailIdx: 4, imdsGroupsIdx: 5, emergingIdx: 6, tagsIdx: 7
+  casIdx: 0,
+  nameIdx: 1,
+  gadslIdx: 2,
+  echaIdx: 3,
+  prop65Idx: 4,
+  kreachIdx: 5,
+  groupIdx: 6,
+  detailsIdx: 7,
+  emergingIdx: 8,
+  tagsIdx: 9
 };
 
 // Substance Checker States
@@ -89,8 +98,10 @@ function switchSubstSubTab(tab, btnElem) {
   (btnElem || document.getElementById(`btnSubstTab${cap}`))?.classList.add('active');
   document.getElementById(`substSubPane${cap}`)?.classList.add('active');
 
-  if (tab === 'checker') document.getElementById('substCheckerInput')?.focus();
-  else if (tab === 'regNews') loadAndRenderIndustryUpdates();
+  if (tab === 'checker') {
+    updateCheckerHeaderHintTooltips();
+    document.getElementById('substCheckerInput')?.focus();
+  } else if (tab === 'regNews') loadAndRenderIndustryUpdates();
   else if (tab === 'milestones') loadAndRenderMilestones();
   else if (tab === 'channels') loadAndRenderChemhubChannels();
 }
@@ -114,6 +125,55 @@ function openEchaChemSearch(cas, ev) {
 
 const clearSubstIndexedDB = () => substIdb.clear();
 
+/**
+ * Extract unique independent pipe-separated tokens for a given column index
+ * across substanceDataset and format them as a multi-line tooltip string.
+ */
+function buildColumnTokenTooltip(colIdx, labelTitle) {
+  const tokenSet = new Set();
+  substanceDataset.forEach(row => {
+    const raw = trimVal(row[colIdx]);
+    if (!raw) return;
+    raw.split('|').map(t => t.trim()).filter(Boolean).forEach(tok => tokenSet.add(tok));
+  });
+
+  if (!tokenSet.size) return `${labelTitle}: No values available`;
+
+  const sorted = Array.from(tokenSet).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  );
+  const maxItems = 25;
+  const shown = sorted.slice(0, maxItems).map(v => `• ${v}`);
+  if (sorted.length > maxItems) {
+    shown.push(`... (+${sorted.length - maxItems} more)`);
+  }
+  return `Filterable ${labelTitle} values:\n${shown.join('\n')}`;
+}
+
+function updateSubstHeaderHintTooltips() {
+  const hintCols = [
+    { idx: substIndicesConfig.echaIdx, label: 'ECHA' },
+    { idx: substIndicesConfig.prop65Idx, label: 'Prop65' },
+    { idx: substIndicesConfig.kreachIdx, label: 'K-REACH/POPs' }
+  ];
+  hintCols.forEach(({ idx, label }) => {
+    const el = document.getElementById(`substColHint_${idx}`);
+    if (el) el.setAttribute('data-tooltip', buildColumnTokenTooltip(idx, label));
+  });
+}
+
+function updateCheckerHeaderHintTooltips() {
+  const hintCols = [
+    { id: 'checkerColHint_echa', idx: substIndicesConfig.echaIdx, label: 'ECHA' },
+    { id: 'checkerColHint_prop65', idx: substIndicesConfig.prop65Idx, label: 'Prop65' },
+    { id: 'checkerColHint_kreachPops', idx: substIndicesConfig.kreachIdx, label: 'K-REACH/POPs' }
+  ];
+  hintCols.forEach(({ id, idx, label }) => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('data-tooltip', buildColumnTokenTooltip(idx, label));
+  });
+}
+
 // =========================================================================
 // 2. INDEX MAP BUILDER & SUPABASE SYNC
 // =========================================================================
@@ -123,7 +183,7 @@ function buildSubstanceIndexMaps() {
 
   substanceDataset.forEach(r => {
     const casRaw = trimVal(r[0]).toUpperCase();
-    const normName = cleanSubstStr(trimVal(r[1]) || trimVal(r[2]));
+    const normName = cleanSubstStr(trimVal(r[1]));
     if (casRaw && casRaw !== '-' && casRaw !== 'SYSTEM' && !substMasterCasMap.has(casRaw)) {
       substMasterCasMap.set(casRaw, r);
     }
@@ -137,14 +197,16 @@ async function initSubstanceModule() {
   try {
     updateChemhubAdminUI();
     const cached = await substIdb.load();
-    if (cached?.rows?.length) {
-      substRawHeaders = cached.headers || [];
-      substanceDataset = cached.rows || [];
+    if (cached?.rows?.length && cached.headers?.length === 10) {
+      substRawHeaders = cached.headers;
+      substanceDataset = cached.rows;
       window.substanceDataset = substanceDataset;
       substCurrentLastUpdated = cached.lastUpdated || '';
       buildSubstanceIndexMaps();
       setupSubstHeadersAndBuildTable();
       filterSubstTableRows();
+      updateSubstHeaderHintTooltips();
+      updateCheckerHeaderHintTooltips();
     }
   } catch (e) {
     console.error('initSubstanceModule error:', e);
@@ -162,8 +224,8 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 }
 
 async function fetchSupabaseSubstanceLightAll() {
-  const pageSize = 5000, pageCount = 5;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name_imds,name_alt,gadsl_svhc,has_gadsl_detail,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+  const pageSize = 5000, pageCount = 6;
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,gadsl,echa,prop65,kreach_pops,substance_group,emerging,tags,has_detail,updated_at&order=row_no.asc`;
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
@@ -183,13 +245,21 @@ async function fetchSupabaseSubstanceLightAll() {
   const mappedData = chunks.flat().map(item => {
     if (item.updated_at && item.updated_at > latestIso) latestIso = item.updated_at;
     return [
-      item.cas || '', item.name_imds || '', item.name_alt || '', item.gadsl_svhc || '',
-      item.has_gadsl_detail ? 'Y' : '', item.substance_group || '', item.emerging || '', item.tags || ''
+      item.cas || '',
+      item.name || '',
+      item.gadsl || '',
+      item.echa || '',
+      item.prop65 || '',
+      item.kreach_pops || '',
+      item.substance_group || '',
+      item.has_detail ? 'Y' : '',
+      item.emerging || '',
+      item.tags || ''
     ];
   });
 
   return {
-    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL/SVHC', 'Additional Info', 'Substance Group', 'Emerging', 'Tags'],
+    headers: ['CAS', 'Name', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Details', 'Emerging', 'Tags'],
     data: mappedData,
     lastUpdated: latestIso ? formatKstDateTime(latestIso) : ''
   };
@@ -201,11 +271,18 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
 
   try {
     const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
-    const isUpToDate = Boolean(substanceDataset.length > 0 && remoteLatestTs && substCurrentLastUpdated === remoteLatestTs);
+    const isUpToDate = Boolean(
+      substanceDataset.length > 0 &&
+      substRawHeaders.length === 10 &&
+      remoteLatestTs &&
+      substCurrentLastUpdated === remoteLatestTs
+    );
 
     if (isUpToDate && !forceReload) {
       window.substanceDataset = substanceDataset;
       renderSubstCurrentPage();
+      updateSubstHeaderHintTooltips();
+      updateCheckerHeaderHintTooltips();
     } else {
       if (countBadge && !substanceDataset.length) countBadge.textContent = 'Syncing...';
       const sbRes = await fetchSupabaseSubstanceLightAll();
@@ -220,6 +297,8 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
         setupSubstHeadersAndBuildTable();
         filterSubstTableRows();
         updateSubstTopTags();
+        updateSubstHeaderHintTooltips();
+        updateCheckerHeaderHintTooltips();
       }
     }
 
@@ -239,11 +318,20 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
 // =========================================================================
 // 3. SUBSTANCE MASTER TABLE & INTELLIGENCE TAGS
 // =========================================================================
-const SUBST_COL_CLASSES = ['col-cas', 'col-name', 'col-name-short', 'col-gadsl', 'col-gadsl-detail', 'col-imds-groups'];
+const SUBST_COL_CLASSES = [
+  'col-cas',          // 0: CAS
+  'col-name',         // 1: Name
+  'col-gadsl',        // 2: GADSL
+  'col-echa',         // 3: ECHA
+  'col-prop65',       // 4: Prop65
+  'col-kreach',       // 5: K-REACH/POPs
+  'col-group',        // 6: Group
+  'col-details'       // 7: Details
+];
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 6);
+  substDisplayHeaders = substRawHeaders.slice(0, 8);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -257,13 +345,26 @@ function setupSubstHeadersAndBuildTable() {
   headRow.innerHTML = '';
   filterRow.innerHTML = '';
 
+  const hintCols = new Set([
+    substIndicesConfig.echaIdx,
+    substIndicesConfig.prop65Idx,
+    substIndicesConfig.kreachIdx
+  ]);
+  const dropdownCols = new Set([
+    substIndicesConfig.gadslIdx,
+    substIndicesConfig.groupIdx
+  ]);
+
   substDisplayHeaders.forEach((colName, idx) => {
     const colClass = SUBST_COL_CLASSES[idx] || '';
-    const title = idx === 4 ? 'Additional Info' : colName;
     colgroup.innerHTML += `<col class="${colClass}">`;
-    headRow.innerHTML += `<th class="data-table-th ${colClass}" title="${escapeHtmlAttr(title)}">${escapeHtml(title)}</th>`;
 
-    if (idx === 3) {
+    const hintHtml = hintCols.has(idx)
+      ? ` <span class="header-hint-badge" id="substColHint_${idx}" data-tooltip="Loading values...">?</span>`
+      : '';
+    headRow.innerHTML += `<th class="data-table-th ${colClass}">${escapeHtml(colName)}${hintHtml}</th>`;
+
+    if (dropdownCols.has(idx)) {
       substMultiSelectFilters[idx] = new Set();
       filterRow.innerHTML += `
         <th class="filter-cell ${colClass}">
@@ -275,6 +376,8 @@ function setupSubstHeadersAndBuildTable() {
             <div class="multiselect-dropdown" id="substMsDropdown_${idx}"></div>
           </div>
         </th>`;
+    } else if (idx === substIndicesConfig.detailsIdx) {
+      filterRow.innerHTML += `<th class="filter-cell ${colClass}"></th>`;
     } else {
       filterRow.innerHTML += `
         <th class="filter-cell ${colClass}">
@@ -284,13 +387,14 @@ function setupSubstHeadersAndBuildTable() {
   });
 
   table.insertBefore(colgroup, table.firstChild);
+  updateSubstHeaderHintTooltips();
 }
 
-function matchesSubstMultiToken(rawVal, selectedSet, isGroup = false) {
+function matchesSubstMultiToken(rawVal, selectedSet, isPipeSplit = false) {
   if (!selectedSet?.size) return true;
   const val = trimVal(rawVal);
   if (!val) return selectedSet.has('(blank)');
-  const tokens = val.split(isGroup ? /[,;|\r\n]+/ : /[,;\r\n]+/).map(t => t.trim()).filter(Boolean);
+  const tokens = val.split(isPipeSplit ? /[|\r\n]+/ : /[,;|\r\n]+/).map(t => t.trim()).filter(Boolean);
   return Array.from(selectedSet).some(sel => tokens.includes(sel) || val === sel);
 }
 
@@ -303,15 +407,15 @@ function getSubstAvailableRows(excludeIdx = -1) {
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
       if (i === excludeIdx || !selectedSet.size) continue;
-      if (!matchesSubstMultiToken(row[i], selectedSet, i === substIndicesConfig.imdsGroupsIdx)) return false;
+      if (!matchesSubstMultiToken(row[i], selectedSet, i === substIndicesConfig.groupIdx)) return false;
     }
     return true;
   });
 }
 
 function updateSubstTopTags() {
-  const { emergingIdx, tagsIdx, imdsGroupsIdx } = substIndicesConfig;
-  const emergingCounts = {}, funcCounts = {}, imdsGroupCounts = {};
+  const { emergingIdx, tagsIdx, groupIdx } = substIndicesConfig;
+  const emergingCounts = {}, funcCounts = {}, groupCounts = {};
 
   const baseFiltered = substanceDataset.filter(row => {
     for (let i = 0; i < substTableFilters.length; i++) {
@@ -319,7 +423,7 @@ function updateSubstTopTags() {
     }
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
-      if (i === emergingIdx || i === tagsIdx || i === imdsGroupsIdx || !selectedSet.size) continue;
+      if (i === emergingIdx || i === tagsIdx || i === groupIdx || !selectedSet.size) continue;
       if (!matchesSubstMultiToken(row[i], selectedSet, false)) return false;
     }
     return true;
@@ -327,7 +431,7 @@ function updateSubstTopTags() {
 
   const emSel = substMultiSelectFilters[emergingIdx];
   const tgSel = substMultiSelectFilters[tagsIdx];
-  const grSel = substMultiSelectFilters[imdsGroupsIdx];
+  const grSel = substMultiSelectFilters[groupIdx];
 
   const tally = (val, map, regex) => {
     const s = cleanVal(val);
@@ -336,14 +440,14 @@ function updateSubstTopTags() {
   };
 
   baseFiltered.forEach(row => {
-    if (matchesSubstMultiToken(row[tagsIdx], tgSel) && matchesSubstMultiToken(row[imdsGroupsIdx], grSel, true)) {
+    if (matchesSubstMultiToken(row[tagsIdx], tgSel) && matchesSubstMultiToken(row[groupIdx], grSel, true)) {
       tally(row[emergingIdx], emergingCounts, /[,;\r\n]+/);
     }
-    if (matchesSubstMultiToken(row[emergingIdx], emSel) && matchesSubstMultiToken(row[imdsGroupsIdx], grSel, true)) {
+    if (matchesSubstMultiToken(row[emergingIdx], emSel) && matchesSubstMultiToken(row[groupIdx], grSel, true)) {
       tally(row[tagsIdx], funcCounts, /[,;\r\n]+/);
     }
     if (matchesSubstMultiToken(row[emergingIdx], emSel) && matchesSubstMultiToken(row[tagsIdx], tgSel)) {
-      tally(row[imdsGroupsIdx], imdsGroupCounts, /[,;|\r\n]+/);
+      tally(row[groupIdx], groupCounts, /[|\r\n]+/);
     }
   });
 
@@ -361,7 +465,7 @@ function updateSubstTopTags() {
 
   renderChips('emergingTagsContainer', 'emergingCountBadge', emergingCounts, emergingIdx, 'emerging');
   renderChips('functionalTagsContainer', 'functionalCountBadge', funcCounts, tagsIdx, 'tag');
-  renderChips('imdsGroupsTagsContainer', 'imdsGroupsCountBadge', imdsGroupCounts, imdsGroupsIdx, 'tag');
+  renderChips('imdsGroupsTagsContainer', 'imdsGroupsCountBadge', groupCounts, groupIdx, 'tag');
 }
 
 function onSubstTagChipClick(el) {
@@ -372,6 +476,9 @@ function onSubstTagChipClick(el) {
 
   if (!substMultiSelectFilters[colIdx]) substMultiSelectFilters[colIdx] = new Set();
   substMultiSelectFilters[colIdx].has(tagVal) ? substMultiSelectFilters[colIdx].delete(tagVal) : substMultiSelectFilters[colIdx].add(tagVal);
+  if (colIdx === substIndicesConfig.groupIdx) {
+    WsDropdown.syncLabel(`substMsText_${colIdx}`, substMultiSelectFilters[colIdx], `substChkAll_${colIdx}`);
+  }
   substCurrentPage = 1;
   filterSubstTableRows();
 }
@@ -382,11 +489,12 @@ function toggleSubstDropdown(idx) {
     const currentSet = substMultiSelectFilters[idx];
     const uniqueSet = new Set();
     let hasBlank = false;
+    const splitRegex = idx === substIndicesConfig.groupIdx ? /[|\r\n]+/ : /[,;|\r\n]+/;
 
     getSubstAvailableRows(idx).forEach(row => {
       const val = trimVal(row[idx]);
       if (!val) hasBlank = true;
-      else val.split(/[,;\r\n]+/).map(t => t.trim()).filter(Boolean).forEach(tok => uniqueSet.add(tok));
+      else val.split(splitRegex).map(t => t.trim()).filter(Boolean).forEach(tok => uniqueSet.add(tok));
     });
 
     const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -434,7 +542,7 @@ function filterSubstTableRows() {
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       if (!selectedSet.size) continue;
       const colIdx = parseInt(idxStr, 10);
-      if (!matchesSubstMultiToken(row[colIdx], selectedSet, colIdx === substIndicesConfig.imdsGroupsIdx)) return;
+      if (!matchesSubstMultiToken(row[colIdx], selectedSet, colIdx === substIndicesConfig.groupIdx)) return;
     }
     substFilteredIndices.push(rIdx);
   });
@@ -462,18 +570,21 @@ function renderSubstCurrentPage() {
       const safeAttr = escapeHtmlAttr(val);
       const colClass = SUBST_COL_CLASSES[cIdx] || '';
 
-      if (cIdx === 0) {
+      if (cIdx === substIndicesConfig.casIdx) {
         const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(val);
         return `<td class="data-cell ${colClass}"><div class="flex-between gap-1" style="width:100%; min-width:0;">${val ? `<span class="clickable-cid" data-cas="${safeAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeVal}</span>` : ''}${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${safeAttr}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}</div></td>`;
       }
-      if (cIdx === 1 || cIdx === 2) return `<td class="data-cell text-left ${colClass}" title="${safeAttr}">${safeVal}</td>`;
-      if (cIdx === 3) return `<td class="data-cell text-center ${colClass}">${renderGadslBadge(val)}</td>`;
-      if (cIdx === 4) return `<td class="data-cell text-center ${colClass}"><button type="button" class="btn-action-soft text-xs" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑 View</button></td>`;
+      if (cIdx === substIndicesConfig.gadslIdx) {
+        return `<td class="data-cell text-center ${colClass}">${renderGadslBadge(val)}</td>`;
+      }
+      if (cIdx === substIndicesConfig.detailsIdx) {
+        return `<td class="data-cell text-center ${colClass}"><button type="button" class="btn-action-soft text-xs" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑 View</button></td>`;
+      }
       return `<td class="data-cell text-left ${colClass}" title="${safeAttr}" style="padding-left:8px;">${safeVal}</td>`;
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="6" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="8" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
@@ -495,7 +606,7 @@ function resetSubstanceFilters() {
 }
 
 // =========================================================================
-// 4. ON-DEMAND SUBSTANCE DETAILS DRAWER
+// 4. ON-DEMAND SUBSTANCE DETAILS DRAWER (K~S Meta Data + J/R/S Details)
 // =========================================================================
 async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
   const resp = await fetch(`${SUBST_SUPABASE_URL}/rest/v1/rpc/get_substance_detail`, {
@@ -511,8 +622,9 @@ async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
 
-  const casVal = trimVal(row[0]), nameImdsVal = trimVal(row[1]), nameShortVal = trimVal(row[2]), gadslVal = trimVal(row[3]);
-  const cacheKey = `${casVal}___${nameImdsVal}`;
+  const casVal = trimVal(row[0]);
+  const nameVal = trimVal(row[1]);
+  const cacheKey = `${casVal}___${nameVal}`;
 
   const titleEl = document.getElementById('drawerSubstanceTitle');
   if (titleEl) {
@@ -528,14 +640,14 @@ async function openSubstDetailsDrawer(realIdx) {
   const infoCard = document.getElementById('drawerInfoCard');
   const extContainer = document.getElementById('drawerExtendedContainer');
   if (infoCard) infoCard.innerHTML = '<div class="drawer-info-row empty-state-row text-sm" style="grid-column:1/-1;"><span>Loading metadata...</span></div>';
-  if (extContainer) extContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px;"><span>Loading regulatory details on-demand...</span></div>';
+  if (extContainer) extContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px;"><span>Loading details on-demand...</span></div>';
   document.getElementById('drawerOverlay')?.style.setProperty('display', 'flex');
 
   let detail = substDetailCache.get(cacheKey);
   let rateLimitMsg = '';
   if (!detail) {
     try {
-      const res = await fetchSupabaseSubstanceDetailRpc(casVal, nameImdsVal);
+      const res = await fetchSupabaseSubstanceDetailRpc(casVal, nameVal);
       if (res?.status === 'rate_limited') rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
       else if (res?.status === 'success' && res.detail) { detail = res.detail; substDetailCache.set(cacheKey, detail); }
     } catch (e) { console.error(e); }
@@ -551,43 +663,34 @@ async function openSubstDetailsDrawer(realIdx) {
   }
 
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
-  const cleanNameImds = cleanD(detail.nameImds || nameImdsVal);
-  const cleanGadsl = cleanD(gadslVal);
-  let reachSvhcVal = cleanD(detail.reachSvhc || detail.svhc || detail['REACH SVHC']);
-  if (!reachSvhcVal && Array.isArray(substRawHeaders)) {
-    const svhcIdx = substRawHeaders.findIndex(h => ['reachsvhc', 'svhc'].includes(cleanSubstStr(h)));
-    if (svhcIdx >= 0 && row[svhcIdx]) reachSvhcVal = cleanD(row[svhcIdx]);
-  }
+  const resolvedName = cleanD(detail.name || nameVal);
 
+  // Meta Data fields aligned with changed K~Q column titles
   const metaGridFields = [
-    { label: 'GADSL', valHtml: cleanGadsl ? `<span style="font-weight:700 !important;" class="${cleanGadsl.toUpperCase().includes('P') ? 'badge-status-p' : (cleanGadsl.toUpperCase().includes('D') ? 'badge-status-d' : '')}">${escapeHtml(cleanGadsl)}</span>` : '' },
-    { label: 'Name (Alt)', valHtml: escapeHtml(cleanD(detail.nameShort || nameShortVal)) },
-    { label: 'REACH SVHC', valHtml: escapeHtml(reachSvhcVal) },
-    { label: 'REACH XIV', valHtml: escapeHtml(cleanD(detail.reachXivE)) },
-    { label: 'REACH XIV Sunset', valHtml: escapeHtml(formatSubstDateStr(detail.reachXivS)) },
-    { label: 'REACH XVII', valHtml: escapeHtml(cleanD(detail.reachXvii)) },
-    { label: 'SC POPs', valHtml: escapeHtml(cleanD(detail.scPops)) },
-    { label: 'Emerging', valHtml: escapeHtml(cleanD(detail.emerging)) }
+    { label: 'Name (Alt)', val: cleanD(detail.name_alt) },
+    { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail.reach_svhc_detail) },
+    { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail.reach_xiv_detail) },
+    { label: 'REACH XVII Entry', val: cleanD(detail.reach_xvii_detail) },
+    { label: 'SC POPs', val: cleanD(detail.sc_pops) },
+    { label: 'Emerging', val: cleanD(detail.emerging) }
   ];
 
   const fullRows = [
-    { label: 'Name', val: cleanNameImds, bold: true, topBorder: true },
-    { label: 'Substance Group', val: cleanD(detail.imdsGroups) },
-    { label: 'KREACH & POPs', val: cleanD(detail.kreachPops) },
-    { label: 'ECHACHEM', val: cleanD(detail.echachem) },
+    { label: 'Name', val: resolvedName, bold: true, topBorder: true },
     { label: 'Tags', val: cleanD(detail.tags) }
   ];
 
   if (infoCard) {
     infoCard.innerHTML =
-      metaGridFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.valHtml.replace(/<[^>]+>/g, ''))}">${f.valHtml}</span></div>`).join('') +
+      metaGridFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('') +
       fullRows.map(f => `<div class="drawer-info-row" style="grid-column:1/-1; align-items:flex-start; line-height:1.45; ${f.topBorder ? 'border-top:1px dashed var(--border-gray); padding-top:8px; margin-top:6px;' : 'margin-top:4px;'}"><span class="drawer-info-label" style="margin-top:1px;">${escapeHtml(f.label)}</span><span class="drawer-info-val ${f.bold ? 'font-semibold' : ''}" style="white-space:normal; word-break:break-word;" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('');
   }
 
+  // J column (GADSL Details) placed right after Tags, followed by R & S columns
   const detailRows = [
-    { label: 'GADSL Details', val: detail.gadsl2026 },
-    { label: 'Applications / Remarks', val: detail.remarks },
-    { label: 'Additional Notes', val: detail.notes }
+    { label: 'GADSL Details', val: detail.gadsl_details },
+    { label: 'Generic Applications / Remarks', val: detail.remarks },
+    { label: 'Regulatory Notes', val: detail.regulatory_notes }
   ];
 
   if (extContainer) {
@@ -599,6 +702,7 @@ const closeDrawer = () => document.getElementById('drawerOverlay')?.style.setPro
 
 // =========================================================================
 // 5. SUBSTANCE CHECKER ENGINE
+// Columns: No. | CAS | Name | GADSL | ECHA | Prop65 | K-REACH/POPs | Group | Emerging | Details
 // =========================================================================
 function parseSubstInputItems(text) {
   if (!text) return [];
@@ -653,17 +757,27 @@ function runSubstChecker() {
     return matched
       ? {
           cas: matched[0] || rawCas,
-          name: trimVal(matched[1]) || trimVal(matched[2]) || rawName || '',
-          gadsl: trimVal(matched[3]),
-          gadslDetail: trimVal(matched[4]),
-          imdsGroups: trimVal(matched[5]),
-          emerging: trimVal(matched[6]),
+          name: trimVal(matched[1]) || rawName || '',
+          gadsl: trimVal(matched[2]),
+          echa: trimVal(matched[3]),
+          prop65: trimVal(matched[4]),
+          kreachPops: trimVal(matched[5]),
+          group: trimVal(matched[6]),
+          hasDetail: trimVal(matched[7]),
+          emerging: trimVal(matched[8]),
           unmatched: ''
         }
       : {
           cas: rawCas || '',
           name: rawName || 'Unknown / Not in Master DB',
-          gadsl: '', gadslDetail: '', imdsGroups: '', emerging: '', unmatched: 'O'
+          gadsl: '',
+          echa: '',
+          prop65: '',
+          kreachPops: '',
+          group: '',
+          hasDetail: '',
+          emerging: '',
+          unmatched: 'O'
         };
   });
 
@@ -675,8 +789,9 @@ function runSubstChecker() {
   document.getElementById('substCheckerResultCard')?.style.setProperty('display', 'block');
 
   substCheckerFilters = {};
-  substCheckerMultiFilters = { gadsl: new Set(), imdsGroups: new Set(), emerging: new Set() };
+  substCheckerMultiFilters = { gadsl: new Set(), group: new Set(), emerging: new Set() };
   resetSubstCheckerFilterInputs();
+  updateCheckerHeaderHintTooltips();
   filterSubstCheckerRows();
 }
 
@@ -688,7 +803,7 @@ function renderSubstCheckerKpiBar() {
   let gadslPCount = 0, unmatchedCount = 0;
   substCheckerRawRows.forEach(r => {
     const g = trimVal(r.gadsl).toUpperCase();
-    if (g === 'P' || g === 'P/SVHC' || (g.startsWith('P') && !g.includes('D'))) gadslPCount++;
+    if (g === 'P' || g === 'DP' || g.includes('P')) gadslPCount++;
     if (r.unmatched === 'O') unmatchedCount++;
   });
 
@@ -713,10 +828,10 @@ function toggleSubstCheckerKpiFilter(type) {
 }
 
 function resetSubstCheckerFilterInputs() {
-  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterRemarks'].forEach(id => {
+  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterEcha', 'checkerFilterProp65', 'checkerFilterKreach'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
-  ['gadsl', 'imdsGroups', 'emerging'].forEach(k => {
+  ['gadsl', 'group', 'emerging'].forEach(k => {
     substCheckerMultiFilters[k]?.clear();
     WsDropdown.syncLabel(`checkerMsText_${k}`, substCheckerMultiFilters[k], `checkerChkAll_${k}`);
   });
@@ -742,11 +857,12 @@ function toggleSubstCheckerDropdown(key) {
     const currentSet = substCheckerMultiFilters[key];
     const uniqueSet = new Set();
     let hasBlank = false;
+    const splitRegex = key === 'group' ? /[|\r\n]+/ : /[,;|\r\n]+/;
 
     substCheckerRawRows.forEach(r => {
       const val = cleanVal(r[key]);
       if (!val) hasBlank = true;
-      else uniqueSet.add(val);
+      else val.split(splitRegex).map(t => t.trim()).filter(Boolean).forEach(tok => uniqueSet.add(tok));
     });
 
     const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -781,7 +897,7 @@ function filterSubstCheckerRows() {
     if (activeSubstCheckerKpiFilterSet.size) {
       let ok = false;
       const g = trimVal(r.gadsl).toUpperCase();
-      if (activeSubstCheckerKpiFilterSet.has('GADSL_P') && (g === 'P' || g === 'P/SVHC' || (g.startsWith('P') && !g.includes('D')))) ok = true;
+      if (activeSubstCheckerKpiFilterSet.has('GADSL_P') && (g === 'P' || g === 'DP' || g.includes('P'))) ok = true;
       if (activeSubstCheckerKpiFilterSet.has('UNMATCHED') && r.unmatched === 'O') ok = true;
       if (!ok) return false;
     }
@@ -790,8 +906,7 @@ function filterSubstCheckerRows() {
     }
     for (const [key, set] of Object.entries(substCheckerMultiFilters)) {
       if (!set?.size) continue;
-      const cellVal = cleanVal(r[key]);
-      if (!cellVal ? !set.has('(blank)') : !set.has(cellVal)) return false;
+      if (!matchesSubstMultiToken(r[key], set, key === 'group')) return false;
     }
     return true;
   });
@@ -806,15 +921,14 @@ function renderSubstCheckerTable() {
   if (badge) badge.textContent = `Showing ${substCheckerFilteredRows.length} of ${substCheckerRawRows.length} records`;
 
   if (!substCheckerFilteredRows.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
     return;
   }
 
   tbody.innerHTML = substCheckerFilteredRows.map((r, i) => {
-    const cachedDetail = r.unmatched !== 'O' ? substDetailCache.get(`${r.cas}___${r.name}`) : null;
-    const hasGadslDetail = Boolean(cleanVal(r.gadslDetail));
-    const shouldShowBtn = r.unmatched !== 'O' && (cachedDetail ? (hasGadslDetail || Boolean(cleanVal(cachedDetail.remarks)) || Boolean(cleanVal(cachedDetail.notes))) : hasGadslDetail);
-    const remarksCellHtml = shouldShowBtn ? `<button type="button" class="btn-action-soft text-xs" onclick="openSubstRemarksModal(${i})" data-tooltip="Click to view details">📝 View</button>` : '';
+    const detailsCellHtml = r.unmatched !== 'O'
+      ? `<button type="button" class="btn-action-soft text-xs" onclick="openSubstRemarksModal(${i})" data-tooltip="Click to view details">📑 View</button>`
+      : '';
     const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(r.cas || '');
 
     return `
@@ -828,9 +942,12 @@ function renderSubstCheckerTable() {
         </td>
         <td class="data-cell text-sm cell-ellipsis" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</td>
         <td class="data-cell text-center">${renderGadslBadge(r.gadsl)}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.imdsGroups))}">${escapeHtml(cleanVal(r.imdsGroups))}</td>
+        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.echa))}">${escapeHtml(cleanVal(r.echa))}</td>
+        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.prop65))}">${escapeHtml(cleanVal(r.prop65))}</td>
+        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.kreachPops))}">${escapeHtml(cleanVal(r.kreachPops))}</td>
+        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.group))}">${escapeHtml(cleanVal(r.group))}</td>
         <td class="data-cell text-center text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.emerging))}">${escapeHtml(cleanVal(r.emerging))}</td>
-        <td class="data-cell text-center">${remarksCellHtml}</td>
+        <td class="data-cell text-center">${detailsCellHtml}</td>
       </tr>`;
   }).join('');
 }
@@ -844,11 +961,11 @@ async function openSubstRemarksModal(filteredIdx) {
   if (dialog) { dialog.style.maxWidth = '860px'; dialog.style.width = '92%'; }
 
   const titleEl = document.getElementById('substRemarksModalTitle');
-  if (titleEl) titleEl.textContent = `📝 Additional Info (CAS: ${row.cas})`;
+  if (titleEl) titleEl.textContent = `📑 Details (CAS: ${row.cas})`;
 
   const bodyContainer = document.getElementById('substRemarksModalBody') || modal?.querySelector('.modal-scroll-body');
   if (bodyContainer) {
-    bodyContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px; border:1px solid #e2e8f0;"><span>Loading Additional Info on-demand...</span></div>';
+    bodyContainer.innerHTML = '<div class="empty-state-row text-sm bg-slate" style="border-radius:8px; border:1px solid #e2e8f0;"><span>Loading Details on-demand...</span></div>';
   }
   modal?.style.setProperty('display', 'flex');
 
@@ -859,7 +976,7 @@ async function openSubstRemarksModal(filteredIdx) {
     try {
       const res = await fetchSupabaseSubstanceDetailRpc(row.cas, row.name);
       if (res?.status === 'rate_limited') rateLimitMsg = res.message || 'Detail view rate limit exceeded. Please try again later.';
-      else if (res?.status === 'success' && res.detail) { detail = res.detail; substDetailCache.set(cacheKey, detail); renderSubstCheckerTable(); }
+      else if (res?.status === 'success' && res.detail) { detail = res.detail; substDetailCache.set(cacheKey, detail); }
     } catch (e) { console.error(e); }
   }
 
@@ -868,14 +985,30 @@ async function openSubstRemarksModal(filteredIdx) {
     return;
   }
 
+  const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
+  const metaFields = [
+    { label: 'Name (Alt)', val: cleanD(detail?.name_alt) },
+    { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail?.reach_svhc_detail) },
+    { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail?.reach_xiv_detail) },
+    { label: 'REACH XVII Entry', val: cleanD(detail?.reach_xvii_detail) },
+    { label: 'SC POPs', val: cleanD(detail?.sc_pops) },
+    { label: 'Emerging', val: cleanD(detail?.emerging || row.emerging) },
+    { label: 'Tags', val: cleanD(detail?.tags) }
+  ];
+
+  const metaHtml = `
+    <div class="drawer-card-info" style="margin-bottom:10px;">
+      ${metaFields.map(f => `<div class="drawer-info-row"><span class="drawer-info-label">${escapeHtml(f.label)}</span><span class="drawer-info-val" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`).join('')}
+    </div>`;
+
   const cards = [
-    { title: 'GADSL Details', icon: '📦', val: detail?.gadsl2026 || row.gadslDetail || '' },
-    { title: 'Applications / Remarks', icon: '📝', val: detail?.remarks || '' },
-    { title: 'Additional Notes', icon: '📝', val: detail?.notes || '' }
+    { title: 'GADSL Details', icon: '📦', val: detail?.gadsl_details || '' },
+    { title: 'Generic Applications / Remarks', icon: '📝', val: detail?.remarks || '' },
+    { title: 'Regulatory Notes', icon: '📝', val: detail?.regulatory_notes || '' }
   ];
 
   if (bodyContainer) {
-    bodyContainer.innerHTML = cards.map(c => `
+    bodyContainer.innerHTML = metaHtml + cards.map(c => `
       <div class="bg-slate p-2 mb-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
         <div class="flex-start gap-1 mb-1 font-bold text-main"><span>${c.icon}</span> <span>${escapeHtml(c.title)}</span></div>
         <div class="text-body text-base" style="white-space:pre-wrap; word-break:break-word; line-height:1.5;">${renderClickableContent(c.val)}</div>
@@ -888,8 +1021,10 @@ const closeSubstRemarksModal = () => document.getElementById('substRemarksModal'
 async function copySubstCheckerTable() {
   if (!substCheckerFilteredRows.length) return alert('No substance analysis records available to copy.');
   const btn = document.getElementById('btnCopySubstChecker');
-  const headers = ['No.', 'CAS', 'Name', 'GADSL/SVHC', 'Substance Group', 'Emerging'];
-  const rowsData = substCheckerFilteredRows.map((r, i) => [i + 1, r.cas, r.name, r.gadsl, r.imdsGroups, r.emerging]);
+  const headers = ['No.', 'CAS', 'Name', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Emerging'];
+  const rowsData = substCheckerFilteredRows.map((r, i) => [
+    i + 1, r.cas, r.name, r.gadsl, r.echa, r.prop65, r.kreachPops, r.group, r.emerging
+  ]);
   const ok = await copyFormattedTableToClipboard(headers, rowsData, btn, btn?.innerHTML || '📋 Copy');
   if (!ok) alert('Failed to copy table.');
 }

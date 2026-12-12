@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=5.5">
+  <link rel="stylesheet" href="style.css?v=5.6">
 </head>
 <body>
 
@@ -412,21 +412,25 @@
   </div>
 </div>
 
-<!-- Substance: Remarks & Notes View Modal (Checker 전용 팝업) -->
+<!-- Substance: Details View Modal (Checker 전용 팝업) -->
 <div id="substRemarksModal" class="modal-overlay">
   <div class="modal-card modal-card-flex" style="max-width:650px; width:92%;">
     <div class="modal-header-row">
-      <h3 class="modal-title-text" id="substRemarksModalTitle">📝 Remarks &amp; Notes</h3>
+      <h3 class="modal-title-text" id="substRemarksModalTitle">📑 Details</h3>
       <button type="button" class="drawer-close" onclick="closeSubstRemarksModal()">&times;</button>
     </div>
 
     <div id="substRemarksModalBody" class="modal-scroll-body" style="overflow-y:auto; gap:14px; font-size:0.85rem; line-height:1.6;">
       <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📌</span> Applications / Remarks</div>
+        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📦</span> GADSL Details</div>
+        <div class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
+      </div>
+      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
+        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Generic Applications / Remarks</div>
         <div id="modalContentRemarks" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
       </div>
       <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Additional Notes</div>
+        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Regulatory Notes</div>
         <div id="modalContentNotes" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
       </div>
     </div>
@@ -1032,26 +1036,32 @@
 
         <div class="smelter-analysis-kpi-bar" id="substCheckerKpiBar"></div>
 
-        <div class="table-wrapper" style="overflow-x:hidden;">
+        <div class="table-wrapper">
           <table class="data-table" id="substCheckerTable">
             <colgroup>
               <col class="col-sc-no">
               <col class="col-sc-cas">
               <col class="col-sc-name">
               <col class="col-sc-gadsl">
+              <col class="col-sc-echa">
+              <col class="col-sc-prop65">
+              <col class="col-sc-kreach">
               <col class="col-sc-group">
               <col class="col-sc-emerging">
-              <col class="col-sc-info">
+              <col class="col-sc-details">
             </colgroup>
             <thead>
               <tr>
                 <th class="data-table-th">No.</th>
                 <th class="data-table-th">CAS</th>
                 <th class="data-table-th">Name</th>
-                <th class="data-table-th">GADSL/SVHC</th>
-                <th class="data-table-th">Substance Group</th>
+                <th class="data-table-th">GADSL</th>
+                <th class="data-table-th">ECHA <span class="header-hint-badge" id="checkerColHint_echa" data-tooltip="Loading values...">?</span></th>
+                <th class="data-table-th">Prop65 <span class="header-hint-badge" id="checkerColHint_prop65" data-tooltip="Loading values...">?</span></th>
+                <th class="data-table-th">K-REACH/POPs <span class="header-hint-badge" id="checkerColHint_kreachPops" data-tooltip="Loading values...">?</span></th>
+                <th class="data-table-th">Group</th>
                 <th class="data-table-th">Emerging</th>
-                <th class="data-table-th">Additional Info</th>
+                <th class="data-table-th">Details</th>
               </tr>
               <tr id="substCheckerFilterRow">
                 <th class="filter-th"></th>
@@ -1066,13 +1076,16 @@
                     <div class="multiselect-dropdown" id="checkerMsDropdown_gadsl"></div>
                   </div>
                 </th>
+                <th class="filter-th"><input type="text" id="checkerFilterEcha" class="filter-input" placeholder="ECHA..." oninput="onSubstCheckerFilterChange('echa', this.value)"></th>
+                <th class="filter-th"><input type="text" id="checkerFilterProp65" class="filter-input" placeholder="Prop65..." oninput="onSubstCheckerFilterChange('prop65', this.value)"></th>
+                <th class="filter-th"><input type="text" id="checkerFilterKreach" class="filter-input" placeholder="K-REACH..." oninput="onSubstCheckerFilterChange('kreachPops', this.value)"></th>
                 <th class="filter-th">
                   <div class="multiselect-container">
-                    <button type="button" class="multiselect-btn" id="checkerMsBtn_imdsGroups" onclick="toggleSubstCheckerDropdown('imdsGroups')">
-                      <span class="multiselect-btn-text" id="checkerMsText_imdsGroups">All</span>
+                    <button type="button" class="multiselect-btn" id="checkerMsBtn_group" onclick="toggleSubstCheckerDropdown('group')">
+                      <span class="multiselect-btn-text" id="checkerMsText_group">All</span>
                       <span class="text-xs text-muted">▼</span>
                     </button>
-                    <div class="multiselect-dropdown" id="checkerMsDropdown_imdsGroups"></div>
+                    <div class="multiselect-dropdown" id="checkerMsDropdown_group"></div>
                   </div>
                 </th>
                 <th class="filter-th">
@@ -1084,7 +1097,7 @@
                     <div class="multiselect-dropdown" id="checkerMsDropdown_emerging"></div>
                   </div>
                 </th>
-                <th class="filter-th"><input type="text" id="checkerFilterRemarks" class="filter-input" placeholder="Search Remarks..." oninput="onSubstCheckerFilterChange('remarksCombined', this.value)"></th>
+                <th class="filter-th"></th>
               </tr>
             </thead>
             <tbody id="substCheckerTableBody"></tbody>
@@ -2362,7 +2375,7 @@
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=4.5"></script>
-<script src="js/chemhub.js?v=3.1"></script>
+<script src="js/chemhub.js?v=3.2"></script>
 <script src="js/imds_application.js?v=4.0"></script>
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
