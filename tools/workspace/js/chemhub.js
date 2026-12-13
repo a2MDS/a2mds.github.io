@@ -479,12 +479,32 @@ function onSubstTagChipClick(el) {
 function syncSubstGroupButtonLabel() {
   const idx = substIndicesConfig.groupIdx;
   const selectedSet = substMultiSelectFilters[idx] || new Set();
+  const selectedArr = Array.from(selectedSet);
+  const btnEl = document.getElementById(`substMsBtn_${idx}`);
   const labelEl = document.getElementById(`substMsText_${idx}`);
+
   if (labelEl) {
-    labelEl.textContent = selectedSet.size ? `Substance Group (${selectedSet.size})` : 'Substance Group: All';
+    if (selectedArr.length === 0) {
+      labelEl.textContent = 'Substance Group: All';
+    } else if (selectedArr.length === 1) {
+      labelEl.textContent = `Substance Group: ${selectedArr[0]}`;
+    } else {
+      labelEl.textContent = `Substance Group: ${selectedArr[0]} (+${selectedArr.length - 1})`;
+    }
   }
+
+  if (btnEl) {
+    if (selectedArr.length === 0) {
+      btnEl.removeAttribute('data-tooltip');
+    } else if (selectedArr.length === 1) {
+      btnEl.setAttribute('data-tooltip', `Selected Group:\n• ${selectedArr[0]}`);
+    } else {
+      btnEl.setAttribute('data-tooltip', `Selected Groups (${selectedArr.length}):\n${selectedArr.map(v => `• ${v}`).join('\n')}`);
+    }
+  }
+
   const chkAll = document.getElementById(`substChkAll_${idx}`);
-  if (chkAll) chkAll.checked = selectedSet.size === 0;
+  if (chkAll) chkAll.checked = selectedArr.length === 0;
 }
 
 function renderSubstGroupOptionsList() {
@@ -521,6 +541,21 @@ function renderSubstGroupOptionsList() {
 
 function filterSubstGroupDropdownOptions(val) {
   substGroupSearchQuery = String(val || '');
+  const clearBtn = document.getElementById('substGroupSearchClearBtn');
+  if (clearBtn) clearBtn.style.display = substGroupSearchQuery ? 'inline-flex' : 'none';
+  renderSubstGroupOptionsList();
+}
+
+function clearSubstGroupSearch(ev) {
+  if (ev) ev.stopPropagation();
+  substGroupSearchQuery = '';
+  const inp = document.getElementById('substGroupSearchInput');
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+  const clearBtn = document.getElementById('substGroupSearchClearBtn');
+  if (clearBtn) clearBtn.style.display = 'none';
   renderSubstGroupOptionsList();
 }
 
@@ -577,15 +612,22 @@ function toggleSubstGroupDropdown() {
     syncSubstGroupButtonLabel();
 
     dd.innerHTML = `
-      <div style="position:sticky; top:0; background:#fff; padding-bottom:4px; z-index:2;">
-        <input type="text" id="substGroupSearchInput" class="filter-input" placeholder="Search group..." value="${escapeHtmlAttr(substGroupSearchQuery)}" oninput="filterSubstGroupDropdownOptions(this.value)" onclick="event.stopPropagation()">
-        <label class="multiselect-item" style="margin-top:4px;">
+      <div style="flex-shrink:0; background:#fff; padding:8px 8px 4px; border-bottom:1px solid var(--border-gray);">
+        <div style="position:relative; display:flex; align-items:center; width:100%;">
+          <input type="text" id="substGroupSearchInput" placeholder="Search substance group..." value="${escapeHtmlAttr(substGroupSearchQuery)}"
+            style="width:100%; height:31px; padding:4px 26px 4px 10px; font-size:0.80rem; border:1px solid var(--border-darker); border-radius:5px; outline:none; background:#fff; color:var(--text-main); font-family:inherit; box-sizing:border-box;"
+            onfocus="this.style.borderColor='var(--primary-green)'; this.style.boxShadow='0 0 0 2px rgba(22, 163, 74, 0.15)';"
+            onblur="this.style.borderColor='var(--border-darker)'; this.style.boxShadow='none';"
+            oninput="filterSubstGroupDropdownOptions(this.value)" onclick="event.stopPropagation()">
+          <button type="button" id="substGroupSearchClearBtn" onclick="clearSubstGroupSearch(event)" title="Clear search"
+            style="display:${substGroupSearchQuery ? 'inline-flex' : 'none'}; position:absolute; right:6px; align-items:center; justify-content:center; width:18px; height:18px; border:none; border-radius:50%; background:#e2e8f0; color:#475569; font-size:0.72rem; line-height:1; cursor:pointer; padding:0;">&times;</button>
+        </div>
+        <label class="multiselect-item" style="margin-top:6px; padding:4px 4px;">
           <input type="checkbox" id="substChkAll_${idx}" ${currentSet.size === 0 ? 'checked' : ''} onchange="onSubstGroupSelectAll(this)">
           <span>(Select All)</span>
         </label>
-        <hr class="multiselect-divider">
       </div>
-      <div id="substGroupOptionsList" style="display:flex; flex-direction:column; gap:2px;"></div>`;
+      <div id="substGroupOptionsList" style="flex:1; min-height:0; overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:2px;"></div>`;
 
     renderSubstGroupOptionsList();
     requestAnimationFrame(() => document.getElementById('substGroupSearchInput')?.focus());
@@ -1950,9 +1992,10 @@ Object.assign(window, {
   toggleSubstSummarySection,
   switchSubstSubTab,
   openEchaChemSearch,
-onSubstTagChipClick,
+  onSubstTagChipClick,
   toggleSubstGroupDropdown,
   filterSubstGroupDropdownOptions,
+  clearSubstGroupSearch,
   onSubstGroupSelectAll,
   onSubstGroupOptionToggle,
   toggleSubstDropdown,
