@@ -162,6 +162,8 @@ body {
 .gnb-role-pill.user, .gnb-role-pill.viewer { background: #f1f5f9; color: #475569; border: 1px solid var(--border-darker); }
 .btn-gnb-pw { background: #fff; border: 1px solid var(--border-darker); font-size: 0.80rem; padding: 5px 9px; transition: all 0.2s ease; }
 .btn-gnb-pw:hover { background: #f1f5f9; border-color: var(--text-muted); color: var(--text-main); }
+.btn-gnb-logout { background: #fff; border: 1px solid var(--border-darker); font-size: 0.80rem; padding: 5px 10px; color: var(--text-body); transition: all 0.2s ease; }
+.btn-gnb-logout:hover { background: var(--danger-bg); border-color: #fecaca; color: var(--danger-red); }
 .gnb-account-profile-box { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
 .gnb-account-name { font-size: 0.82rem; font-weight: 600; color: var(--text-main); line-height: 1.35; }
 .gnb-account-meta { font-size: 0.73rem; color: var(--text-muted); line-height: 1.35; word-break: break-all; }
