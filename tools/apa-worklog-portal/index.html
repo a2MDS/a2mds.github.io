@@ -14,521 +14,116 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- Shared Workspace Stylesheet -->
-  <link rel="stylesheet" href="../workspace/style.css?v=3.6">
+  <!-- Portal Standalone Stylesheet -->
+  <link rel="stylesheet" href="portal.css?v=1.0">
 
-  <style>
-    /* APA Portal Specific Layout & Multiline Rules */
-    .apa-login-card {
-      max-width: 440px;
-    }
-    .header-top-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .apa-brand-logo-img {
-      max-height: 120px;
-      width: auto;
-      object-fit: contain;
-      display: block;
-      margin-top: -30px;
-    }
-    .apa-role-pill {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 12px;
-      font-size: 0.72rem;
-      font-weight: 600;
-      margin-left: 6px;
-    }
-    .apa-role-pill.admin {
-      background: var(--primary-green-light);
-      color: var(--primary-green-hover);
-      border: 1px solid #86efac;
-    }
-    .apa-role-pill.viewer {
-      background: #f1f5f9;
-      color: #475569;
-      border: 1px solid var(--border-darker);
-    }
-
-    /* Multiline Cell Enforcement for Log, Minutes & GreenCheck */
-    #apaLogTable td,
-    #apaMinutesTable td,
-    #apaGreenCheckTable td {
-      white-space: pre-wrap !important;
-      word-break: break-word !important;
-      overflow: visible !important;
-      text-overflow: clip !important;
-      line-height: 1.48 !important;
-      vertical-align: top !important;
-      padding: 8px 10px !important;
-      font-weight: normal !important;
-      font-style: normal !important;
-    }
-
-    /* Target Month Selector Highlight */
-    .apa-month-select {
-      font-size: 0.80rem !important;
-      font-weight: 600 !important;
-      padding: 4px 10px !important;
-      background-color: var(--primary-green-subtle) !important;
-      border: 1.5px solid var(--primary-green) !important;
-      color: var(--primary-green-hover) !important;
-      border-radius: 6px !important;
-      cursor: pointer;
-      box-shadow: 0 1px 3px rgba(22, 163, 74, 0.12);
-    }
-    .apa-month-select:hover,
-    .apa-month-select:focus {
-      background-color: var(--primary-green-light) !important;
-    }
-
-    /* Prevent Dropdown Clipping & Stacking Overlap */
-    #apaLogFilterRow th.filter-th,
-    #apaMinutesFilterRow th.filter-th,
-    #apaGreenCheckFilterRow th.filter-th {
-      overflow: visible !important;
-    }
-    .multiselect-dropdown {
-      position: fixed !important;
-      bottom: auto !important;
-      z-index: 99999 !important;
-    }
-
-    /* Calendar Grid Table */
-    #apaCalendarTable {
-      table-layout: fixed;
-      width: 100%;
-    }
-    #apaCalendarTable th,
-    #apaCalendarTable td {
-      text-align: center !important;
-      vertical-align: middle !important;
-      padding: 8px 6px !important;
-      font-weight: normal !important;
-    }
-    #apaCalendarTable td.cal-day-clickable {
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-    #apaCalendarTable td.cal-day-clickable:hover,
-    #apaCalendarTable tr.cal-month-clickable:hover td {
-      background-color: var(--primary-green-subtle) !important;
-    }
-    #apaCalendarTable tr.cal-month-clickable {
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-    #apaCalendarTable tr.cal-total-row td {
-      background: var(--bg-slate);
-      border-top: 2px solid var(--border-darker);
-      color: var(--text-main);
-    }
-
-    /* Action Items Item Bold & Inline Details Editor */
-    #apaMinutesTable td.col-min-item {
-      font-weight: 700 !important;
-      color: var(--text-main);
-    }
-    #apaMinutesTable td.col-min-details-edit,
-    #apaGreenCheckTable td.col-gc-findings-edit {
-      position: relative;
-      white-space: normal !important;
-      padding: 4px 6px !important;
-    }
-    .apa-inline-details {
-      width: 100% !important;
-      max-width: 100% !important;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      background: transparent;
-      font-family: inherit;
-      font-size: 0.85rem;
-      line-height: 1.48;
-      color: var(--text-body);
-      padding: 3px 6px;
-      margin: 0 !important;
-      resize: none;
-      overflow: hidden;
-      outline: none;
-      display: block;
-      box-sizing: border-box;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-    .apa-inline-details:hover {
-      border-color: var(--border-darker);
-      background: #ffffff;
-    }
-    .apa-inline-details:focus {
-      border-color: var(--primary-green);
-      background: #ffffff;
-      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
-    }
-    .apa-inline-save-badge {
-      position: absolute;
-      right: 10px;
-      bottom: 4px;
-      font-size: 0.70rem;
-      color: var(--primary-green);
-      background: rgba(255, 255, 255, 0.9);
-      padding: 0 4px;
-      border-radius: 3px;
-      pointer-events: none;
-    }
-    .apa-inline-save-badge:empty {
-      display: none;
-    }
-
-    /* GreenCheck Findings Display & [APA Feedback] Highlight */
-    .apa-gc-findings-display {
-      white-space: pre-wrap;
-      word-break: break-word;
-      font-size: 0.85rem;
-      line-height: 1.48;
-      color: var(--text-body);
-      padding: 3px 6px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      min-height: 24px;
-    }
-    body.role-admin .apa-gc-findings-display {
-      cursor: text;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-    body.role-admin .apa-gc-findings-display:hover {
-      border-color: var(--border-darker);
-      background: #ffffff;
-    }
-    .apa-gc-inline-cell {
-      display: inline-block;
-      min-width: 54px;
-      min-height: 22px;
-      padding: 2px 5px;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      vertical-align: middle;
-    }
-    body.role-admin .apa-gc-inline-cell {
-      cursor: pointer;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-    body.role-admin .apa-gc-inline-cell:hover {
-      border-color: var(--border-darker);
-      background: #ffffff;
-    }
-    .apa-gc-inline-control {
-      width: 100%;
-      max-width: 100%;
-      padding: 2px 3px;
-      border: 1px solid var(--primary-green);
-      border-radius: 4px;
-      background: #ffffff;
-      font-family: inherit;
-      font-size: 0.78rem;
-      color: var(--text-main);
-      outline: none;
-      box-sizing: border-box;
-      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
-    }
-    .apa-feedback-tag {
-      color: #0284c7;
-    }
-    #apaGreenCheckTable td {
-      padding: 8px 6px !important;
-      overflow-wrap: anywhere !important;
-    }
-    #apaGreenCheckTable td.col-gc-compact {
-      white-space: pre-wrap !important;
-      word-break: break-word !important;
-      overflow-wrap: anywhere !important;
-    }
-
-    /* GreenCheck Status Filter Cards Bar */
-    .apa-status-card-bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      align-items: center;
-      gap: 6px;
-      margin-top: 10px;
-      margin-bottom: 12px;
-    }
-    .apa-status-card-bar:empty {
-      display: none;
-    }
-    .apa-status-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
-      font-family: inherit;
-      font-size: 0.80rem;
-      font-weight: 500;
-      color: var(--text-body);
-      background: #ffffff;
-      border: 1px solid var(--border-darker);
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .apa-status-chip:hover {
-      background: var(--bg-slate);
-    }
-    .apa-status-chip.active {
-      background: var(--primary-green-subtle);
-      border-color: var(--primary-green);
-      color: var(--primary-green-hover);
-      font-weight: 600;
-    }
-    .apa-status-chip-count {
-      font-size: 0.74rem;
-      color: var(--text-muted);
-    }
-    .apa-status-chip.active .apa-status-chip-count {
-      color: var(--primary-green-hover);
-    }
-
-    /* Summary Editor Box (Expanded Height) */
-    .apa-summary-card {
-      display: flex;
-      flex-direction: column;
-    }
-    .apa-summary-note {
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin: 0 0 8px 0;
-    }
-    .apa-summary-textarea {
-      width: 100%;
-      flex: 1;
-      min-height: 220px;
-      padding: 10px 12px;
-      border: 1px solid var(--border-darker);
-      border-radius: 6px;
-      font-family: inherit;
-      font-size: 0.85rem;
-      line-height: 1.55;
-      color: var(--text-main);
-      background: #ffffff;
-      resize: vertical;
-      outline: none;
-    }
-    .apa-summary-textarea:focus {
-      border-color: var(--primary-green);
-      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
-    }
-
-    /* Viewer Mode: Full-width Category Breakdown when Key Activities is hidden */
-    body.role-viewer #apaMonthlyBottomGrid {
-      grid-template-columns: 1fr;
-    }
-
-    /* Modal Form Controls */
-    .apa-form-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    .apa-select,
-    .apa-textarea {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid var(--border-darker);
-      border-radius: 4px;
-      font-family: inherit;
-      font-size: 0.85rem;
-      color: var(--text-main);
-      background: #ffffff;
-      outline: none;
-    }
-    .apa-textarea {
-      min-height: 120px;
-      resize: vertical;
-      line-height: 1.5;
-    }
-    .apa-select:focus,
-    .apa-textarea:focus {
-      border-color: var(--primary-green);
-      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
-    }
-
-    /* Status Color Rule: ONLY 'In progress' uses Primary Green */
-    .status-in-progress {
-      color: var(--primary-green) !important;
-      font-weight: normal !important;
-    }
-    .status-plain {
-      color: var(--text-body) !important;
-      font-weight: normal !important;
-    }
-
-    /* Admin-Only Visibility Helper */
-    body.role-viewer .admin-only {
-      display: none !important;
-    }
-
-    /* Custom Delete Confirm Modal Button */
-    .btn-danger-solid {
-      background: #dc2626 !important;
-      border-color: #dc2626 !important;
-      color: #ffffff !important;
-      font-weight: 600;
-    }
-    .btn-danger-solid:hover:not(:disabled) {
-      background: #b91c1c !important;
-      border-color: #b91c1c !important;
-    }
-    .btn-danger-solid:disabled {
-      opacity: 0.65;
-      cursor: not-allowed;
-    }
-
-    /* Progress Bar Wrapper */
-    .apa-progress-track {
-      width: 100%;
-      height: 8px;
-      background: #e2e8f0;
-      border-radius: 4px;
-      overflow: hidden;
-      margin-top: 6px;
-    }
-    .apa-progress-fill {
-      height: 100%;
-      background: var(--primary-green);
-      border-radius: 4px;
-      transition: width 0.25s ease;
-    }
-    .apa-progress-fill.over {
-      background: #d97706;
-    }
-
-    /* Unified Table Pagination Bar */
-    .apa-pagination-bar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-top: 12px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border-color);
-      font-size: 0.80rem;
-      color: var(--text-muted);
-    }
-    .apa-pagination-left,
-    .apa-pagination-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-    }
-    .apa-page-size-select {
-      padding: 3px 8px;
-      border: 1px solid var(--border-darker);
-      border-radius: 5px;
-      font-family: inherit;
-      font-size: 0.78rem;
-      color: var(--text-main);
-      background: #ffffff;
-      cursor: pointer;
-      outline: none;
-    }
-    .apa-page-size-select:focus {
-      border-color: var(--primary-green);
-    }
-    .apa-page-btn {
-      min-width: 28px;
-      height: 28px;
-      padding: 0 8px;
-      border: 1px solid var(--border-darker);
-      border-radius: 5px;
-      background: #ffffff;
-      color: var(--text-body);
-      font-family: inherit;
-      font-size: 0.78rem;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.15s ease;
-    }
-    .apa-page-btn:hover:not(:disabled):not(.active) {
-      background: var(--bg-slate);
-      border-color: #94a3b8;
-    }
-    .apa-page-btn.active {
-      background: var(--primary-green);
-      border-color: var(--primary-green);
-      color: #ffffff;
-      font-weight: 600;
-    }
-    .apa-page-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-    .apa-page-ellipsis {
-      padding: 0 4px;
-      color: var(--text-muted);
-      user-select: none;
-    }
-  </style>
 </head>
 <body class="role-viewer">
 
 <!-- ==================== UNIFIED AUTH OVERLAY ==================== -->
-<div id="apaAuthOverlay" style="position:fixed; inset:0; background:rgba(15,23,42,0.85); backdrop-filter:blur(8px); z-index:999999; display:flex; align-items:center; justify-content:center; padding:20px;">
-  <div class="auth-card apa-login-card">
-    <div class="flex-center mb-1">
-      <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box" style="text-decoration:none;">
-        <span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span>
-      </a>
-    </div>
-    <div class="auth-slogan">a2MDS x APA | Collaboration Portal</div>
+<div id="apaAuthOverlay">
+  <div class="auth-unified-card">
+    <!-- Left Panel: a2MDS x APA Portal Overview -->
+    <div class="auth-split-left">
+      <div>
+        <div class="auth-hero-badge">
+          <span class="auth-hero-badge-box">a2</span>
+          <span>MDS x APA Portal</span>
+        </div>
+        <p class="auth-hero-slogan">
+          <strong>Track</strong> worklogs. <strong>Align</strong> priorities. <strong>Accelerate</strong> advisory delivery.
+        </p>
 
-    <!-- Step 1: User ID & Password -->
-    <div id="apaAuthStepCredentials">
-      <div class="text-left mb-3">
-        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">User ID</label>
-        <input type="text" id="apaLoginId" class="auth-input-field" placeholder="Enter email address (e.g. a2mds@a2mds.com)" autofocus onkeydown="if(event.key==='Enter') document.getElementById('apaLoginPw').focus()">
+        <ul class="auth-feature-list">
+          <li class="auth-feature-item">
+            <span class="auth-feature-check">✓</span>
+            <div>
+              <div class="auth-feature-title">Hours Overview</div>
+              <div class="auth-feature-desc">Monitor monthly logged hours, weekly breakdowns, and category allocations against targets.</div>
+            </div>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-check">✓</span>
+            <div>
+              <div class="auth-feature-title">Activity Log</div>
+              <div class="auth-feature-desc">Record and review detailed daily technical advisory and consulting worklogs.</div>
+            </div>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-check">✓</span>
+            <div>
+              <div class="auth-feature-title">Action Items</div>
+              <div class="auth-feature-desc">Track meeting agendas, shared references, and deliverable progress in real time.</div>
+            </div>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-check">✓</span>
+            <div>
+              <div class="auth-feature-title">GreenCheck</div>
+              <div class="auth-feature-desc">Manage regulatory QA findings, delivery statuses, and APA feedback loops.</div>
+            </div>
+          </li>
+        </ul>
       </div>
 
-      <div class="text-left mb-4">
-        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
-        <input type="password" id="apaLoginPw" class="auth-input-field" placeholder="Enter Password" onkeydown="if(event.key==='Enter') executeApaLogin()">
+      <div class="auth-split-footer">
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer">a2mds.com</a>
+        <span>|</span>
+        <a href="https://blog.naver.com/a2mds" target="_blank" rel="noopener noreferrer">blog.naver.com/a2mds</a>
       </div>
-
-      <button type="button" class="auth-btn" id="btnApaLoginSubmit" onclick="executeApaLogin()">Sign In &amp; Sync</button>
     </div>
 
-    <!-- Step 2: 6-Digit Email OTP Verification -->
-    <div id="apaAuthStepOtp" style="display:none;">
-      <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
-        <div class="text-sm font-semibold text-main mb-1">Two-Step Verification</div>
-        <div class="text-xs text-muted" style="line-height:1.45;">
-          A 6-digit verification code has been sent to <strong id="apaOtpTargetEmail" class="text-main"></strong>. Once verified, this device remains trusted for 24 hours.
+    <!-- Right Panel: Login & Verification Form -->
+    <div class="auth-split-right">
+      <div class="text-left" style="margin-bottom:20px;">
+        <div style="font-size:0.85rem; font-weight:700; letter-spacing:0.08em; color:var(--primary-green); text-transform:uppercase;">Member Access</div>
+      </div>
+
+      <!-- Step 1: Email & Password -->
+      <form id="apaAuthStepCredentials" onsubmit="event.preventDefault(); executeApaLogin();">
+        <div class="text-left mb-3">
+          <label for="apaLoginId" class="text-sm font-semibold text-muted mb-1" style="display:block;">Email</label>
+          <input type="email" id="apaLoginId" name="email" autocomplete="username" class="auth-input-field" placeholder="Enter Email" autofocus onkeydown="if(event.key==='Enter'){ event.preventDefault(); document.getElementById('apaLoginPw').focus(); }">
+        </div>
+
+        <div class="text-left mb-4">
+          <label for="apaLoginPw" class="text-sm font-semibold text-muted mb-1" style="display:block;">Password</label>
+          <input type="password" id="apaLoginPw" name="password" autocomplete="current-password" class="auth-input-field" placeholder="Enter Password">
+        </div>
+
+        <button type="submit" class="auth-btn" id="btnApaLoginSubmit">Sign In &amp; Sync</button>
+      </form>
+
+      <!-- Step 2: 6-Digit Email OTP Verification -->
+      <div id="apaAuthStepOtp" style="display:none;">
+        <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
+          <div class="text-sm font-semibold text-main mb-1">Two-Step Verification</div>
+          <div class="text-xs text-muted" style="line-height:1.45;">
+            A 6-digit verification code has been sent to <strong id="apaOtpTargetEmail" class="text-main"></strong>. Once verified, this device remains trusted for 24 hours.
+          </div>
+        </div>
+
+        <div class="text-left mb-4">
+          <label for="apaOtpInput" class="text-sm font-semibold text-muted mb-1" style="display:block;">Verification Code (6 Digits)</label>
+          <input type="text" id="apaOtpInput" class="auth-input-field font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="text-align:center; font-size:1.15rem; letter-spacing:6px;" onkeydown="if(event.key==='Enter') executeApaOtpVerify()">
+        </div>
+
+        <button type="button" class="auth-btn mb-2" id="btnApaVerifyOtp" onclick="executeApaOtpVerify()">Verify &amp; Sign In</button>
+
+        <div class="flex-between gap-2" style="margin-top:8px;">
+          <button type="button" class="auth-support-btn" id="btnApaResendOtp" onclick="resendApaAuthOtp()">Resend Code</button>
+          <button type="button" class="auth-support-btn" onclick="resetApaAuthToCredentials()">Back to Login</button>
         </div>
       </div>
 
-      <div class="text-left mb-4">
-        <label class="text-sm font-semibold text-muted mb-1" style="display:block;">Verification Code (6 Digits)</label>
-        <input type="text" id="apaOtpInput" class="auth-input-field font-mono" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="text-align:center; font-size:1.15rem; letter-spacing:6px;" onkeydown="if(event.key==='Enter') executeApaOtpVerify()">
-      </div>
+      <p id="apaLoginError" class="auth-error">Invalid credentials.</p>
 
-      <button type="button" class="auth-btn mb-2" id="btnApaVerifyOtp" onclick="executeApaOtpVerify()">Verify &amp; Sign In</button>
-
-      <div class="flex-between gap-2" style="margin-top:8px;">
-        <button type="button" class="auth-support-btn" id="btnApaResendOtp" onclick="resendApaAuthOtp()">Resend Code</button>
-        <button type="button" class="auth-support-btn" onclick="resetApaAuthToCredentials()">Back to Login</button>
+      <div class="auth-support-row" style="justify-content:center; align-items:center; gap:12px; font-size:0.82rem; color:var(--text-muted);">
+        <a href="https://a2mds.com/en/contact" target="_blank" rel="noopener noreferrer" style="color:var(--text-muted); text-decoration:none; font-weight:500;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">Support (ENG)</a>
+        <span>|</span>
+        <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:var(--text-muted); text-decoration:none; font-weight:500;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">Support (KOR)</a>
       </div>
     </div>
-
-    <p id="apaLoginError" class="auth-error">Invalid credentials.</p>
   </div>
 </div>
 
