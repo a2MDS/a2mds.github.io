@@ -11,6 +11,7 @@ let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
 let substCurrentLastUpdated = '', substFilterDebounceTimer = null;
+let substGroupSearchQuery = '', substGroupOptionItems = [];
 
 // On-demand Cache & Index Maps
 const substDetailCache = new Map();
@@ -385,6 +386,7 @@ function setupSubstHeadersAndBuildTable() {
   });
 
   table.insertBefore(colgroup, table.firstChild);
+  syncSubstGroupButtonLabel();
   updateSubstHeaderHintTooltips();
 }
 
@@ -413,7 +415,7 @@ function getSubstAvailableRows(excludeIdx = -1) {
 
 function updateSubstTopTags() {
   const { emergingIdx, tagsIdx, groupIdx } = substIndicesConfig;
-  const emergingCounts = {}, funcCounts = {}, groupCounts = {};
+  const emergingCounts = {}, funcCounts = {};
 
   const baseFiltered = substanceDataset.filter(row => {
     for (let i = 0; i < substTableFilters.length; i++) {
@@ -444,9 +446,6 @@ function updateSubstTopTags() {
     if (matchesSubstMultiToken(row[emergingIdx], emSel) && matchesSubstMultiToken(row[groupIdx], grSel, true)) {
       tally(row[tagsIdx], funcCounts, /[,;\r\n]+/);
     }
-    if (matchesSubstMultiToken(row[emergingIdx], emSel) && matchesSubstMultiToken(row[tagsIdx], tgSel)) {
-      tally(row[groupIdx], groupCounts, /[|\r\n]+/);
-    }
   });
 
   const renderChips = (containerId, badgeId, counts, colIdx, typeCls) => {
@@ -463,7 +462,6 @@ function updateSubstTopTags() {
 
   renderChips('emergingTagsContainer', 'emergingCountBadge', emergingCounts, emergingIdx, 'emerging');
   renderChips('functionalTagsContainer', 'functionalCountBadge', funcCounts, tagsIdx, 'tag');
-  renderChips('imdsGroupsTagsContainer', 'imdsGroupsCountBadge', groupCounts, groupIdx, 'tag');
 }
 
 function onSubstTagChipClick(el) {
@@ -474,11 +472,124 @@ function onSubstTagChipClick(el) {
 
   if (!substMultiSelectFilters[colIdx]) substMultiSelectFilters[colIdx] = new Set();
   substMultiSelectFilters[colIdx].has(tagVal) ? substMultiSelectFilters[colIdx].delete(tagVal) : substMultiSelectFilters[colIdx].add(tagVal);
-  if (colIdx === substIndicesConfig.groupIdx) {
-    WsDropdown.syncLabel(`substMsText_${colIdx}`, substMultiSelectFilters[colIdx], `substChkAll_${colIdx}`);
-  }
   substCurrentPage = 1;
   filterSubstTableRows();
+}
+
+function syncSubstGroupButtonLabel() {
+  const idx = substIndicesConfig.groupIdx;
+  const selectedSet = substMultiSelectFilters[idx] || new Set();
+  const labelEl = document.getElementById(`substMsText_${idx}`);
+  if (labelEl) {
+    labelEl.textContent = selectedSet.size ? `Substance Group (${selectedSet.size})` : 'Substance Group: All';
+  }
+  const chkAll = document.getElementById(`substChkAll_${idx}`);
+  if (chkAll) chkAll.checked = selectedSet.size === 0;
+}
+
+function renderSubstGroupOptionsList() {
+  const listEl = document.getElementById('substGroupOptionsList');
+  if (!listEl) return;
+
+  const idx = substIndicesConfig.groupIdx;
+  const currentSet = substMultiSelectFilters[idx] || new Set();
+  const kw = substGroupSearchQuery.toLowerCase().trim();
+  const filteredItems = kw
+    ? substGroupOptionItems.filter(item => item.value.toLowerCase().includes(kw))
+    : substGroupOptionItems;
+
+  if (!filteredItems.length) {
+    listEl.innerHTML = '<div class="text-xs text-muted p-2 text-center">No matching groups</div>';
+    return;
+  }
+
+  listEl.innerHTML = filteredItems.map(item => {
+    const isChecked = currentSet.has(item.value);
+    const labelHtml = item.value === '(blank)'
+      ? '<span class="dropdown-blank">(blank)</span>'
+      : `<span>${escapeHtml(item.value)}</span>`;
+    return `
+      <label class="multiselect-item" style="justify-content:space-between; gap:10px;" title="${escapeHtmlAttr(item.value)}">
+        <span class="flex-start gap-2" style="min-width:0; overflow:hidden; text-overflow:ellipsis;">
+          <input type="checkbox" value="${escapeHtmlAttr(item.value)}" ${isChecked ? 'checked' : ''} onchange="onSubstGroupOptionToggle(this)">
+          <span style="overflow:hidden; text-overflow:ellipsis;">${labelHtml}</span>
+        </span>
+        <span class="text-xs text-muted" style="flex-shrink:0;">(${item.count.toLocaleString()})</span>
+      </label>`;
+  }).join('');
+}
+
+function filterSubstGroupDropdownOptions(val) {
+  substGroupSearchQuery = String(val || '');
+  renderSubstGroupOptionsList();
+}
+
+function onSubstGroupSelectAll(chk) {
+  const idx = substIndicesConfig.groupIdx;
+  if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
+  substMultiSelectFilters[idx].clear();
+  chk.checked = true;
+  document.querySelectorAll('#substGroupOptionsList input[type="checkbox"]').forEach(c => { c.checked = false; });
+  syncSubstGroupButtonLabel();
+  substCurrentPage = 1;
+  filterSubstTableRows();
+}
+
+function onSubstGroupOptionToggle(chk) {
+  const idx = substIndicesConfig.groupIdx;
+  if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
+  const val = chk.value;
+  chk.checked ? substMultiSelectFilters[idx].add(val) : substMultiSelectFilters[idx].delete(val);
+  syncSubstGroupButtonLabel();
+  substCurrentPage = 1;
+  filterSubstTableRows();
+}
+
+function toggleSubstGroupDropdown() {
+  const idx = substIndicesConfig.groupIdx;
+  WsDropdown.toggle(`substMsDropdown_${idx}`, `substMsBtn_${idx}`, dd => {
+    if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
+    const currentSet = substMultiSelectFilters[idx];
+    const countsMap = new Map();
+    let blankCount = 0;
+
+    getSubstAvailableRows(idx).forEach(row => {
+      const val = trimVal(row[idx]);
+      if (!val) {
+        blankCount++;
+      } else {
+        const rowTokens = new Set(val.split(/[|\r\n]+/).map(t => t.trim()).filter(Boolean));
+        rowTokens.forEach(tok => countsMap.set(tok, (countsMap.get(tok) || 0) + 1));
+      }
+    });
+
+    const sortedItems = Array.from(countsMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true, sensitivity: 'base' }))
+      .map(([value, count]) => ({ value, count }));
+
+    if (blankCount > 0) {
+      sortedItems.unshift({ value: '(blank)', count: blankCount });
+    }
+    substGroupOptionItems = sortedItems;
+
+    const validSet = new Set(sortedItems.map(it => it.value));
+    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+    syncSubstGroupButtonLabel();
+
+    dd.innerHTML = `
+      <div style="position:sticky; top:0; background:#fff; padding-bottom:4px; z-index:2;">
+        <input type="text" id="substGroupSearchInput" class="filter-input" placeholder="Search group..." value="${escapeHtmlAttr(substGroupSearchQuery)}" oninput="filterSubstGroupDropdownOptions(this.value)" onclick="event.stopPropagation()">
+        <label class="multiselect-item" style="margin-top:4px;">
+          <input type="checkbox" id="substChkAll_${idx}" ${currentSet.size === 0 ? 'checked' : ''} onchange="onSubstGroupSelectAll(this)">
+          <span>(Select All)</span>
+        </label>
+        <hr class="multiselect-divider">
+      </div>
+      <div id="substGroupOptionsList" style="display:flex; flex-direction:column; gap:2px;"></div>`;
+
+    renderSubstGroupOptionsList();
+    requestAnimationFrame(() => document.getElementById('substGroupSearchInput')?.focus());
+  });
 }
 
 function toggleSubstDropdown(idx) {
@@ -593,10 +704,16 @@ const changeSubstPageSize = s => { substPageSize = parseInt(s, 10) || 100; subst
 function resetSubstanceFilters() {
   document.querySelectorAll('#substTableFilterRow .filter-input').forEach(i => { i.value = ''; });
   substTableFilters = Array(substDisplayHeaders.length).fill('');
+  substGroupSearchQuery = '';
   Object.keys(substMultiSelectFilters).forEach(idx => {
     substMultiSelectFilters[idx].clear();
-    WsDropdown.syncLabel(`substMsText_${idx}`, substMultiSelectFilters[idx], `substChkAll_${idx}`);
+    if (parseInt(idx, 10) === substIndicesConfig.groupIdx) {
+      syncSubstGroupButtonLabel();
+    } else {
+      WsDropdown.syncLabel(`substMsText_${idx}`, substMultiSelectFilters[idx], `substChkAll_${idx}`);
+    }
   });
+  syncSubstGroupButtonLabel();
   substCurrentPage = 1;
   filterSubstTableRows();
 }
@@ -614,7 +731,7 @@ async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
   return await resp.json();
 }
 
-async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging = '') {
+async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging = '', fallbackExtra = {}) {
   const casVal = trimVal(rawCas);
   const nameVal = trimVal(rawName);
   const cacheKey = `${casVal}___${nameVal}`;
@@ -671,13 +788,27 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
     { label: 'SC POPs', val: cleanD(detail.sc_pops) }
   ];
 
+  const fullWidthRegFields = [
+    { label: 'ECHA', val: cleanD(detail.echa || fallbackExtra.echa) },
+    { label: 'Prop65', val: cleanD(detail.prop65 || fallbackExtra.prop65) },
+    { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) }
+  ];
+
   if (infoCard) {
-    infoCard.innerHTML = metaGridFields.map(f => {
+    const topGridHtml = metaGridFields.map(f => {
       const rowStyle = f.wrap ? ' style="align-items:flex-start; line-height:1.45;"' : '';
       const labelStyle = f.wrap ? ' style="margin-top:1px;"' : '';
       const valStyle = f.wrap ? ' style="white-space:normal; word-break:break-word;"' : '';
       return `<div class="drawer-info-row"${rowStyle}><span class="drawer-info-label"${labelStyle}>${escapeHtml(f.label)}</span><span class="drawer-info-val"${valStyle} title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`;
     }).join('');
+
+    const dividerHtml = '<div style="grid-column:1/-1; border-top:1px dashed #cbd5e1; margin:4px 0;"></div>';
+
+    const bottomRowsHtml = fullWidthRegFields.map(f =>
+      `<div class="drawer-info-row" style="grid-column:1/-1; align-items:flex-start; line-height:1.45;"><span class="drawer-info-label" style="margin-top:1px;">${escapeHtml(f.label)}</span><span class="drawer-info-val" style="white-space:normal; word-break:break-word;" title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`
+    ).join('');
+
+    infoCard.innerHTML = topGridHtml + dividerHtml + bottomRowsHtml;
   }
   // J column (GADSL Details) placed right after Tags, followed by R & S columns
   const detailRows = [
@@ -694,7 +825,11 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
-  await openSubstDetailsDrawerByCasName(row[0], row[1], row[8]);
+  await openSubstDetailsDrawerByCasName(row[0], row[1], row[8], {
+    echa: row[4],
+    prop65: row[5],
+    kreach_pops: row[6]
+  });
 }
 
 const closeDrawer = () => document.getElementById('drawerOverlay')?.style.setProperty('display', 'none');
@@ -954,7 +1089,11 @@ function renderSubstCheckerTable() {
 async function openSubstRemarksModal(filteredIdx) {
   const row = substCheckerFilteredRows[filteredIdx];
   if (!row) return;
-  await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging);
+  await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging, {
+    echa: row.echa,
+    prop65: row.prop65,
+    kreach_pops: row.kreachPops
+  });
 }
 
 const closeSubstRemarksModal = () => document.getElementById('substRemarksModal')?.style.setProperty('display', 'none');
@@ -1811,7 +1950,11 @@ Object.assign(window, {
   toggleSubstSummarySection,
   switchSubstSubTab,
   openEchaChemSearch,
-  onSubstTagChipClick,
+onSubstTagChipClick,
+  toggleSubstGroupDropdown,
+  filterSubstGroupDropdownOptions,
+  onSubstGroupSelectAll,
+  onSubstGroupOptionToggle,
   toggleSubstDropdown,
   onSubstFilterChange,
   filterSubstTableRows,
