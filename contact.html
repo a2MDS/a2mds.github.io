@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>상담 신청 - a2MDS Consulting</title>
+    <title>상담 신청 | Inquiry - a2MDS Consulting</title>
     <link rel="icon" href="/images/favicon.png?v=2" type="image/png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,7 @@
         }
 
         body {
-            font-family: 'Noto Sans KR', sans-serif;
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
             margin: 0;
             padding: 0;
             line-height: 1.75;
@@ -100,8 +100,9 @@
         .container { max-width: 780px; margin: 3.5rem auto; padding: 0 1rem; box-sizing: border-box; }
 
         .page-header-box { border-left: 5px solid var(--primary-green); padding-left: 1.2rem; margin-bottom: 2.5rem; }
-        .page-title { font-size: 2.3rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.5rem 0; letter-spacing: -0.02em; }
-        .page-subtitle { font-size: 1.15rem; color: #4b5563; margin: 0; }
+        .page-title { font-size: 2.2rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.55rem 0; letter-spacing: -0.02em; }
+        .page-subtitle { font-size: 1.05rem; color: #4b5563; margin: 0; line-height: 1.6; }
+        .page-subtitle .en-sub { display: block; font-size: 0.96rem; color: #64748b; margin-top: 0.15rem; }
 
         /* 상담 폼 박스 */
         .contact-box {
@@ -130,10 +131,15 @@
 
         label {
             display: block;
-            font-size: 1rem;
+            font-size: 0.98rem;
             font-weight: 700;
             color: var(--dark-gray);
             margin-bottom: 0.45rem;
+        }
+        label span.en-label {
+            font-weight: 600;
+            color: #4b5563;
+            font-size: 0.92rem;
         }
         label span.req {
             color: #dc2626;
@@ -147,7 +153,7 @@
             border: 1px solid #cbd5e1;
             border-radius: 5px;
             padding: 0.72rem 0.85rem;
-            font-size: 1rem;
+            font-size: 0.98rem;
             font-family: inherit;
             color: var(--dark-gray);
             box-sizing: border-box;
@@ -160,7 +166,7 @@
         }
         .form-textarea {
             resize: vertical;
-            min-height: 150px;
+            min-height: 155px;
             line-height: 1.6;
         }
 
@@ -173,25 +179,30 @@
             margin-bottom: 1.5rem;
         }
         .optional-section-title {
-            font-size: 0.88rem;
+            font-size: 0.9rem;
             font-weight: 700;
-            color: #64748b;
-            margin-bottom: 0.75rem;
+            color: #475569;
+            margin-bottom: 0.8rem;
         }
         .optional-section label {
-            font-size: 0.92rem;
-            font-weight: 500;
+            font-size: 0.9rem;
+            font-weight: 600;
             color: #374151;
         }
+        .optional-section label span.en-label {
+            font-weight: 500;
+            color: #64748b;
+            font-size: 0.85rem;
+        }
 
-        /* 인라인 알림 메시지 */
+        /* 인라인 오류 알림 메시지 */
         .form-feedback {
             display: none;
             padding: 0.85rem 1rem;
             border-radius: 5px;
-            font-size: 0.98rem;
+            font-size: 0.95rem;
             font-weight: 500;
-            line-height: 1.5;
+            line-height: 1.55;
             margin-bottom: 1.25rem;
         }
         .form-feedback.error {
@@ -199,13 +210,8 @@
             border: 1px solid #fecaca;
             color: #b91c1c;
         }
-        .form-feedback.success {
-            background-color: #f0fdf4;
-            border: 1px solid #bbf7d0;
-            color: #15803d;
-        }
 
-        /* 제출 버튼 */
+        /* 제출 및 확인 버튼 */
         .btn-submit {
             display: inline-block;
             width: 100%;
@@ -214,16 +220,67 @@
             text-align: center;
             text-decoration: none;
             padding: 0.9rem 0;
-            font-size: 1.1rem;
+            font-size: 1.06rem;
             font-weight: 700;
             border-radius: 5px;
             transition: background-color 0.2s;
             border: none;
             cursor: pointer;
-            letter-spacing: 0.03em;
+            letter-spacing: 0.02em;
+            font-family: inherit;
         }
         .btn-submit:hover:not(:disabled) { background-color: var(--hover-green); }
         .btn-submit:disabled { background-color: #9ca3af; cursor: not-allowed; }
+
+        /* 접수 완료 화면 (방식 A) */
+        .success-view {
+            display: none;
+            background-color: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 6px;
+            padding: 2rem 1.75rem;
+            text-align: center;
+        }
+        .success-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background-color: var(--primary-green);
+            color: #ffffff;
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+        .success-title-ko {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--dark-gray);
+            margin: 0 0 0.35rem 0;
+        }
+        .success-title-en {
+            font-size: 1.02rem;
+            font-weight: 600;
+            color: #15803d;
+            margin: 0 0 1rem 0;
+        }
+        .success-desc {
+            font-size: 0.96rem;
+            color: #374151;
+            line-height: 1.65;
+            margin: 0 0 1.6rem 0;
+        }
+        .success-desc .en-desc {
+            display: block;
+            color: #4b5563;
+            font-size: 0.92rem;
+            margin-top: 0.25rem;
+        }
+        .btn-confirm {
+            max-width: 240px;
+        }
 
         /* 개인정보 안내 박스 */
         .info-notice-box {
@@ -232,11 +289,12 @@
             border-radius: 5px;
             padding: 1.2rem;
             margin-top: 2rem;
-            font-size: 0.95rem;
+            font-size: 0.94rem;
             color: #4b5563;
             line-height: 1.6;
         }
-        .info-notice-box h4 { font-size: 1.02rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.5rem 0; }
+        .info-notice-box h4 { font-size: 1rem; font-weight: 700; color: var(--dark-gray); margin: 0 0 0.45rem 0; }
+        .info-notice-box p { margin: 0; }
         .info-notice-box hr { border: 0; border-top: 1px dashed #cbd5e1; margin: 1rem 0; }
 
         /* 하단 사업자 정보 */
@@ -244,9 +302,9 @@
             margin-top: 2rem;
             padding-top: 1.2rem;
             border-top: 1px solid #e5e7eb;
-            font-size: 0.92rem;
+            font-size: 0.9rem;
             color: #6b7280;
-            line-height: 1.7;
+            line-height: 1.75;
             text-align: left;
         }
 
@@ -258,9 +316,11 @@
             .brand-logo-box { position: static; }
             .main-content { margin-top: 4.5rem; }
             .container { margin-top: 2rem; }
+            .page-title { font-size: 1.85rem; }
             .contact-box { padding: 1.5rem; }
             .form-group-row-2,
             .form-group-row-3 { grid-template-columns: 1fr; gap: 1rem; }
+            .btn-confirm { max-width: 100%; }
         }
     </style>
 </head>
@@ -277,11 +337,15 @@
     <main class="main-content">
         <div class="container">
             <div class="page-header-box">
-                <h1 class="page-title">상담 신청</h1>
-                <p class="page-subtitle">필수 항목만 입력하시면 확인 후 신속하게 답변드리겠습니다.</p>
+                <h1 class="page-title">상담 신청 | Inquiry</h1>
+                <p class="page-subtitle">
+                    필수 항목만 입력하시면 확인 후 신속하게 답변드리겠습니다.
+                    <span class="en-sub">Fill out the mandatory fields below, and we will get back to you shortly.</span>
+                </p>
             </div>
 
             <div class="contact-box">
+                <!-- 입력 폼 영역 -->
                 <form id="contact-form" novalidate>
                     <!-- 스팸 봇 차단용 허니팟 필드 -->
                     <div style="position: absolute; left: -9999px; opacity: 0; height: 0; overflow: hidden;" aria-hidden="true">
@@ -292,63 +356,75 @@
                     <!-- 필수 입력 3종 -->
                     <div class="form-group-row-2">
                         <div>
-                            <label for="company-name">회사명 <span class="req">*</span></label>
-                            <input type="text" id="company-name" name="company" class="form-control" placeholder="예: 에이투엠디에스컨설팅" maxlength="200" required>
+                            <label for="company-name">회사명 <span class="en-label">(Company)</span> <span class="req">*</span></label>
+                            <input type="text" id="company-name" name="company" class="form-control" placeholder="예: 에이투엠디에스컨설팅 / e.g., a2MDS Consulting" maxlength="200" required>
                         </div>
                         <div>
-                            <label for="business-email">업무 이메일 <span class="req">*</span></label>
+                            <label for="business-email">업무 이메일 <span class="en-label">(Business Email)</span> <span class="req">*</span></label>
                             <input type="email" id="business-email" name="email" class="form-control" placeholder="example@company.com" maxlength="200" required>
                         </div>
                     </div>
 
                     <div class="form-group-full">
-                        <label for="inquiry-details">문의 내용 <span class="req">*</span></label>
-                        <textarea id="inquiry-details" name="message" class="form-control form-textarea" maxlength="5000" placeholder="교육 과정, 컨설팅, 업무대행 또는 AI·소프트웨어 솔루션 관련 문의 사항을 자유롭게 남겨주세요." required></textarea>
+                        <label for="inquiry-details">문의 내용 <span class="en-label">(Inquiry Details)</span> <span class="req">*</span></label>
+                        <textarea id="inquiry-details" name="message" class="form-control form-textarea" maxlength="5000" placeholder="교육 과정, 컨설팅, 업무대행 또는 AI·소프트웨어 솔루션 관련 문의 사항을 자유롭게 남겨주세요.&#10;Please feel free to leave your inquiry regarding training, consulting, outsourcing, or AI/software solutions." required></textarea>
                     </div>
 
                     <!-- 선택 입력 3종 -->
                     <div class="optional-section">
-                        <div class="optional-section-title">추가 정보 (선택)</div>
+                        <div class="optional-section-title">추가 정보 (선택) | Additional Information (Optional)</div>
                         <div class="form-group-row-3">
                             <div>
-                                <label for="contact-name">이름</label>
-                                <input type="text" id="contact-name" name="name" class="form-control" placeholder="홍길동" maxlength="100">
+                                <label for="contact-name">이름 <span class="en-label">(Name)</span></label>
+                                <input type="text" id="contact-name" name="name" class="form-control" placeholder="홍길동 / John Doe" maxlength="100">
                             </div>
                             <div>
-                                <label for="job-title">직책</label>
-                                <input type="text" id="job-title" name="job_title" class="form-control" placeholder="과장 / 팀장" maxlength="100">
+                                <label for="job-title">직책 <span class="en-label">(Job Title)</span></label>
+                                <input type="text" id="job-title" name="job_title" class="form-control" placeholder="팀장 / Manager" maxlength="100">
                             </div>
                             <div>
-                                <label for="phone-no">연락처</label>
-                                <input type="tel" id="phone-no" name="phone" class="form-control" placeholder="010-0000-0000" maxlength="50">
+                                <label for="phone-no">연락처 <span class="en-label">(Phone)</span></label>
+                                <input type="tel" id="phone-no" name="phone" class="form-control" placeholder="+82-10-0000-0000" maxlength="50">
                             </div>
                         </div>
                     </div>
 
-                    <!-- 인라인 상태 알림 -->
+                    <!-- 인라인 오류 알림 -->
                     <div id="contact-feedback" class="form-feedback"></div>
 
                     <!-- 제출하기 버튼 -->
-                    <button type="submit" id="contact-submit" class="btn-submit">상담 신청하기</button>
-
-                    <!-- 개인정보 수집 및 이용 안내 -->
-                    <div class="info-notice-box">
-                        <h4>개인정보 수집 및 이용 안내</h4>
-                        <p>본 문의를 통해 수집된 정보는 귀하의 상담 응대 및 서비스 안내 목적으로만 사용됩니다. 관련 정보는 전문적인 서비스 제공을 위해 제휴 기관에 전달될 수 있으나, 그 외 타 기관 제공 및 마케팅 용도로는 사용되지 않습니다.</p>
-
-                        <hr>
-
-                        <h4>Notice on the Collection and Use of Personal Information</h4>
-                        <p>The information collected through this inquiry will be used exclusively to respond to your request and assess your service needs. Information may be shared with partner organizations solely to provide specialized services and will not be used for marketing purposes.</p>
-                    </div>
-
-                    <!-- 하단 사업자 정보 -->
-                    <div class="form-footer-info">
-                        상호명: 에이투엠디에스컨설팅<br>
-                        사업자등록번호: 412-09-29348<br>
-                        Copyright &copy; 2026 a2MDS Consulting. All Rights Reserved.
-                    </div>
+                    <button type="submit" id="contact-submit" class="btn-submit">상담 신청하기 | Submit Inquiry</button>
                 </form>
+
+                <!-- 접수 완료 화면 (방식 A) -->
+                <div id="contact-success-view" class="success-view" role="status" aria-live="polite">
+                    <div class="success-icon">✓</div>
+                    <h2 class="success-title-ko">상담 신청이 정상 접수되었습니다.</h2>
+                    <p class="success-title-en">Your inquiry has been successfully submitted.</p>
+                    <p class="success-desc">
+                        확인 후 신속하게 회신드리겠습니다.
+                        <span class="en-desc">We will review your message and get back to you shortly.</span>
+                    </p>
+                    <button type="button" id="contact-confirm-btn" class="btn-submit btn-confirm">확인 | OK</button>
+                </div>
+
+                <!-- 개인정보 수집 및 이용 안내 -->
+                <div class="info-notice-box">
+                    <h4>개인정보 수집 및 이용 안내</h4>
+                    <p>본 문의를 통해 수집된 정보는 귀하의 상담 응대 및 서비스 안내 목적으로만 사용됩니다. 관련 정보는 전문적인 서비스 제공을 위해 제휴 기관에 전달될 수 있으나, 그 외 타 기관 제공 및 마케팅 용도로는 사용되지 않습니다.</p>
+
+                    <hr>
+
+                    <h4>Notice on the Collection and Use of Personal Information</h4>
+                    <p>The information collected through this inquiry will be used exclusively to respond to your request and assess your service needs. Information may be shared with partner organizations solely to provide specialized services and will not be used for marketing purposes.</p>
+                </div>
+
+                <!-- 하단 사업자 정보 -->
+                <div class="form-footer-info">
+                    상호명 (Company): 에이투엠디에스컨설팅 (a2MDS Consulting)<br>
+                    사업자등록번호 (Business Registration No.): 412-09-29348<br>
+                    Copyright &copy; 2026 a2MDS Consulting. All Rights Reserved.
+                </div>
             </div>
         </div>
     </main>
@@ -362,17 +438,31 @@
             const form = document.getElementById("contact-form");
             const submitBtn = document.getElementById("contact-submit");
             const feedbackBox = document.getElementById("contact-feedback");
+            const successView = document.getElementById("contact-success-view");
+            const confirmBtn = document.getElementById("contact-confirm-btn");
 
-            function showFeedback(type, text) {
-                feedbackBox.className = "form-feedback " + type;
-                feedbackBox.textContent = text;
+            function showError(koMsg, enMsg) {
+                feedbackBox.className = "form-feedback error";
+                feedbackBox.innerHTML = koMsg + "<br>" + enMsg;
                 feedbackBox.style.display = "block";
             }
 
             function clearFeedback() {
                 feedbackBox.style.display = "none";
-                feedbackBox.textContent = "";
+                feedbackBox.innerHTML = "";
             }
+
+            function switchToSuccessView() {
+                form.reset();
+                form.style.display = "none";
+                successView.style.display = "block";
+                window.scrollTo({ top: 0, behavior: "smooth" });
+                confirmBtn.focus();
+            }
+
+            confirmBtn.addEventListener("click", function() {
+                window.location.href = "/";
+            });
 
             form.addEventListener("submit", async function(e) {
                 e.preventDefault();
@@ -381,8 +471,7 @@
                 // 허니팟 스팸 봇 차단
                 const honeypot = document.getElementById("hp-website").value;
                 if (honeypot && honeypot.trim() !== "") {
-                    showFeedback("success", "상담 신청이 정상 접수되었습니다.");
-                    form.reset();
+                    switchToSuccessView();
                     return;
                 }
 
@@ -394,17 +483,17 @@
                 const phone = document.getElementById("phone-no").value.trim();
 
                 if (!company) {
-                    showFeedback("error", "회사명을 입력해 주세요.");
+                    showError("회사명을 입력해 주세요.", "Please enter your company name.");
                     document.getElementById("company-name").focus();
                     return;
                 }
                 if (!email || !EMAIL_REGEX.test(email)) {
-                    showFeedback("error", "유효한 업무 이메일 주소를 입력해 주세요.");
+                    showError("유효한 업무 이메일 주소를 입력해 주세요.", "Please enter a valid business email address.");
                     document.getElementById("business-email").focus();
                     return;
                 }
                 if (!message) {
-                    showFeedback("error", "문의 내용을 입력해 주세요.");
+                    showError("문의 내용을 입력해 주세요.", "Please enter your inquiry details.");
                     document.getElementById("inquiry-details").focus();
                     return;
                 }
@@ -420,7 +509,7 @@
                 };
 
                 submitBtn.disabled = true;
-                submitBtn.textContent = "접수 중...";
+                submitBtn.textContent = "접수 중... | Submitting...";
 
                 try {
                     const response = await fetch(SUPABASE_URL + "/rest/v1/ws_admin_inquiry", {
@@ -438,16 +527,15 @@
                         throw new Error("HTTP " + response.status);
                     }
 
-                    form.reset();
-                    showFeedback("success", "상담 신청이 정상 접수되었습니다. 확인 후 신속하게 회신드리겠습니다.");
-                    setTimeout(function() {
-                        window.location.href = "/";
-                    }, 1800);
+                    switchToSuccessView();
                 } catch (err) {
                     console.error("Contact submit failed:", err);
-                    showFeedback("error", "전송 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+                    showError(
+                        "전송 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+                        "A temporary error occurred while submitting. Please try again shortly."
+                    );
                     submitBtn.disabled = false;
-                    submitBtn.textContent = "상담 신청하기";
+                    submitBtn.textContent = "상담 신청하기 | Submit Inquiry";
                 }
             });
         });

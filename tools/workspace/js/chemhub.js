@@ -833,7 +833,8 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   const fullWidthRegFields = [
     { label: 'ECHA', val: cleanD(detail.echa || fallbackExtra.echa) },
     { label: 'Prop65', val: cleanD(detail.prop65 || fallbackExtra.prop65) },
-    { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) }
+    { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) },
+    { label: 'Substance Group', val: cleanD(detail.substance_group || fallbackExtra.substance_group) }
   ];
 
   if (infoCard) {
@@ -870,7 +871,8 @@ async function openSubstDetailsDrawer(realIdx) {
   await openSubstDetailsDrawerByCasName(row[0], row[1], row[8], {
     echa: row[4],
     prop65: row[5],
-    kreach_pops: row[6]
+    kreach_pops: row[6],
+    substance_group: row[7]
   });
 }
 
@@ -939,6 +941,7 @@ function runSubstChecker() {
           echa: trimVal(matched[4]),
           prop65: trimVal(matched[5]),
           kreachPops: trimVal(matched[6]),
+          substanceGroup: trimVal(matched[7]),
           emerging: trimVal(matched[8]),
           unmatched: ''
         }
@@ -950,6 +953,7 @@ function runSubstChecker() {
           echa: '',
           prop65: '',
           kreachPops: '',
+          substanceGroup: '',
           emerging: '',
           unmatched: 'O'
         };
@@ -1134,7 +1138,8 @@ async function openSubstRemarksModal(filteredIdx) {
   await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging, {
     echa: row.echa,
     prop65: row.prop65,
-    kreach_pops: row.kreachPops
+    kreach_pops: row.kreachPops,
+    substance_group: row.substanceGroup
   });
 }
 
