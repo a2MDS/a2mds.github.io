@@ -291,18 +291,21 @@ body.role-viewer #apaMonthlyBottomGrid { grid-template-columns: 1fr; }
 .gnb-user-badge {
   display: none;
   align-items: center;
+  height: 32px;
+  line-height: 1;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-main);
   background: #fff;
   border: 1px solid var(--border-darker);
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 0 10px;
 }
 .apa-role-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  line-height: 1;
+  padding: 3px 8px;
   border-radius: 12px;
   font-size: 0.72rem;
   font-weight: 600;
@@ -430,8 +433,10 @@ body.role-viewer #apaMonthlyBottomGrid { grid-template-columns: 1fr; }
   background: #fff5f5;
   color: var(--danger-red);
   border: 1px solid #fecaca;
-  padding: 6px 10px;
-  border-radius: 5px;
+  height: 32px;
+  line-height: 1;
+  padding: 0 11px;
+  border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
