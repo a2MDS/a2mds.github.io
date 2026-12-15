@@ -49,11 +49,6 @@ let substRegNewsCurrentPage = 1, substRegNewsPageSize = 50;
 let substMilestonesRawData = [];
 let substMilestonesInitialScrolled = false;
 
-// Monitoring Channels States (Supabase: ws_monitoring_channels - Admin Only)
-let chemhubChannelsRows = [];
-let chemhubChannelsFilters = {};
-let chemhubChannelsMultiFilters = { region: new Set(), status: new Set() };
-
 // =========================================================================
 // 1. HELPERS & NAVIGATION
 // =========================================================================
@@ -78,20 +73,15 @@ function getChemhubSupabase() {
 
 function updateChemhubAdminUI(userObj = null) {
   const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin(userObj);
-  ['btnSubstTabChannels', 'btnRegNewsAdminAdd', 'btnMilestonesAddDomain', 'btnMilestonesDeleteDomain'].forEach(id => {
+  ['btnRegNewsAdminAdd', 'btnMilestonesAddDomain', 'btnMilestonesDeleteDomain'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isAdmin ? 'inline-flex' : 'none';
   });
-  if (!isAdmin && document.getElementById('substSubPaneChannels')?.classList.contains('active')) {
-    switchSubstSubTab('master');
-  }
 }
 
 const toggleSubstSummarySection = () => toggleSection('substSummaryBody', 'substSummaryToggleIcon', 'flex');
 
 function switchSubstSubTab(tab, btnElem) {
-  if (tab === 'channels' && typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
-
   document.querySelectorAll('#viewChemhub .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('#viewChemhub .smelter-sub-pane').forEach(p => p.classList.remove('active'));
 
@@ -104,7 +94,6 @@ function switchSubstSubTab(tab, btnElem) {
     document.getElementById('substCheckerInput')?.focus();
   } else if (tab === 'regNews') loadAndRenderIndustryUpdates();
   else if (tab === 'milestones') loadAndRenderMilestones();
-  else if (tab === 'channels') loadAndRenderChemhubChannels();
 }
 
 function renderGadslBadge(val) {
@@ -306,8 +295,7 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
 
     await Promise.allSettled([
       fetchIndustryUpdatesFromSupabase(),
-      fetchMilestonesFromSupabase(),
-      (typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin()) ? fetchChannelsFromSupabase() : Promise.resolve()
+      fetchMilestonesFromSupabase()
     ]);
 
     return { status: 'success', lastUpdated: substCurrentLastUpdated };
@@ -1802,183 +1790,7 @@ async function executeDeleteDomain() {
 }
 
 // =========================================================================
-// 8. MONITORING CHANNELS ENGINE (Admin Only)
-// =========================================================================
-async function fetchChannelsFromSupabase() {
-  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return [];
-  const sb = getChemhubSupabase();
-  if (!sb) return [];
-
-  const { data, error } = await sb
-    .from('ws_monitoring_channels')
-    .select('id, region, source_endpoint, source_url, last_verified_at, status, sort_order')
-    .order('region', { ascending: true })
-    .order('sort_order', { ascending: true })
-    .order('id', { ascending: true });
-
-  if (error) { console.error('fetchChannelsFromSupabase error:', error); return []; }
-  chemhubChannelsRows = Array.isArray(data) ? data : [];
-  if (document.getElementById('substSubPaneChannels')?.classList.contains('active')) renderChemhubChannelsTable();
-  return chemhubChannelsRows;
-}
-
-async function loadAndRenderChemhubChannels(forceRefresh = false) {
-  if (typeof isWorkspaceAdmin === 'function' && !isWorkspaceAdmin()) return;
-  if (forceRefresh || !chemhubChannelsRows.length) await fetchChannelsFromSupabase();
-  renderChemhubChannelsTable();
-}
-
-function renderChemhubChannelsTable() {
-  const table = document.getElementById('chemhubChannelsTable');
-  const headRow = document.getElementById('chemhubChannelsHeadRow');
-  const filterRow = document.getElementById('chemhubChannelsFilterRow');
-  const tbody = document.getElementById('chemhubChannelsTableBody');
-  const badge = document.getElementById('chemhubChannelsBadge');
-  const verifiedBadge = document.getElementById('chemhubChannelsLastVerifiedBadge');
-  if (!table || !headRow || !filterRow || !tbody) return;
-
-  let latestVerified = '';
-  chemhubChannelsRows.forEach(r => { const ts = trimVal(r.last_verified_at); if (ts && ts > latestVerified) latestVerified = ts; });
-  if (verifiedBadge) verifiedBadge.textContent = latestVerified ? `Last Verified: ${latestVerified} KST(UTC+9)` : 'Last Verified: -';
-
-  const columns = [
-    { label: 'No.', colClass: 'col-ch-no', filterType: 'none' },
-    { label: 'Region', colClass: 'col-ch-region', filterType: 'dropdown', key: 'region' },
-    { label: 'Source / Endpoint', colClass: 'col-ch-source', filterType: 'text', key: 'source', ph: 'Search Source...' },
-    { label: 'Last Verified (KST)', colClass: 'col-ch-verified', filterType: 'text', key: 'verified', ph: 'Search Date...' },
-    { label: 'Status', colClass: 'col-ch-status', filterType: 'dropdown', key: 'status' }
-  ];
-
-  table.querySelector('colgroup')?.remove();
-  const colgroup = document.createElement('colgroup');
-  colgroup.innerHTML = columns.map(c => `<col class="${c.colClass}">`).join('');
-  table.insertBefore(colgroup, table.firstChild);
-
-  headRow.innerHTML = columns.map(c => `<th class="data-table-th text-sm ${c.colClass}">${escapeHtml(c.label)}</th>`).join('');
-  filterRow.innerHTML = columns.map(c => {
-    if (c.filterType === 'none') return `<th class="filter-th ${c.colClass}"></th>`;
-    if (c.filterType === 'dropdown') {
-      const curSet = chemhubChannelsMultiFilters[c.key] || new Set();
-      return `
-        <th class="filter-th ${c.colClass}">
-          <div class="multiselect-container">
-            <button type="button" class="multiselect-btn" id="chChannelsMsBtn_${c.key}" onclick="toggleChemhubChannelsDropdown('${c.key}')">
-              <span class="multiselect-btn-text" id="chChannelsMsText_${c.key}">${curSet.size ? `${curSet.size} selected` : 'All'}</span>
-              <span class="text-xs text-muted">▼</span>
-            </button>
-            <div class="multiselect-dropdown" id="chChannelsMsDropdown_${c.key}"></div>
-          </div>
-        </th>`;
-    }
-    return `<th class="filter-th ${c.colClass}"><input type="text" id="filterChChannels_${c.key}" class="filter-input" placeholder="${c.ph}" value="${escapeHtmlAttr(chemhubChannelsFilters[c.key] || '')}" oninput="onChemhubChannelsFilterChange('${c.key}', this.value)"></th>`;
-  }).join('');
-
-  if (!chemhubChannelsRows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No Channels Data Synchronized Yet.</td></tr>';
-    if (badge) badge.textContent = '0 channels';
-    return;
-  }
-  filterChemhubChannelsRows();
-}
-
-function getChemhubChannelsAvailableRows(excludeKey = '') {
-  return chemhubChannelsRows.filter(r => {
-    if (excludeKey !== 'region' && chemhubChannelsMultiFilters.region?.size && !chemhubChannelsMultiFilters.region.has(trimVal(r.region) || '(blank)')) return false;
-    if (excludeKey !== 'status' && chemhubChannelsMultiFilters.status?.size && !chemhubChannelsMultiFilters.status.has(trimVal(r.status) || '(blank)')) return false;
-    if (chemhubChannelsFilters.source && !trimVal(r.source_endpoint).toLowerCase().includes(chemhubChannelsFilters.source.toLowerCase())) return false;
-    if (chemhubChannelsFilters.verified && !trimVal(r.last_verified_at).toLowerCase().includes(chemhubChannelsFilters.verified.toLowerCase())) return false;
-    return true;
-  });
-}
-
-function toggleChemhubChannelsDropdown(key) {
-  WsDropdown.toggle(`chChannelsMsDropdown_${key}`, `chChannelsMsBtn_${key}`, dd => {
-    if (!chemhubChannelsMultiFilters[key]) chemhubChannelsMultiFilters[key] = new Set();
-    const currentSet = chemhubChannelsMultiFilters[key];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    getChemhubChannelsAvailableRows(key).forEach(r => {
-      const val = trimVal(r[key]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`chChannelsMsText_${key}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
-      chkAllId: `chChannelsChkAll_${key}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`chChannelsMsText_${key}`, currentSet, `chChannelsChkAll_${key}`);
-        filterChemhubChannelsRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`chChannelsMsText_${key}`, currentSet, `chChannelsChkAll_${key}`);
-        filterChemhubChannelsRows();
-      }
-    });
-  });
-}
-
-function filterChemhubChannelsRows() {
-  const tbody = document.getElementById('chemhubChannelsTableBody');
-  const badge = document.getElementById('chemhubChannelsBadge');
-  if (!tbody) return;
-
-  const filtered = getChemhubChannelsAvailableRows('');
-  if (badge) badge.textContent = `${filtered.length} of ${chemhubChannelsRows.length} channels`;
-
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No matching channels found.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered.map((r, idx) => {
-    const source = trimVal(r.source_endpoint) || '-';
-    const sourceUrl = trimVal(r.source_url);
-    const status = trimVal(r.status) || '-';
-    const sourceHtml = /^https?:\/\//i.test(sourceUrl)
-      ? `<a href="${escapeHtmlAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;">${escapeHtml(source)}</a>`
-      : escapeHtml(source);
-    const statusBadge = status.toLowerCase() === 'active'
-      ? '<span class="text-xs text-muted" style="display:inline-block; padding:2px 8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:4px;">Active</span>'
-      : `<span class="text-xs text-danger" style="display:inline-block; padding:2px 8px; background:#fef2f2; border:1px solid #fecaca; border-radius:4px;">${escapeHtml(status)}</span>`;
-
-    return `
-      <tr>
-        <td class="data-cell text-center text-muted text-sm">${idx + 1}</td>
-        <td class="data-cell text-center text-sm text-body">${escapeHtml(trimVal(r.region) || '-')}</td>
-        <td class="data-cell text-sm cell-ellipsis" style="padding-left:10px;" title="${escapeHtmlAttr(source)}">${sourceHtml}</td>
-        <td class="data-cell text-center font-mono text-sm text-muted">${escapeHtml(trimVal(r.last_verified_at) || '-')}</td>
-        <td class="data-cell text-center">${statusBadge}</td>
-      </tr>`;
-  }).join('');
-}
-
-const onChemhubChannelsFilterChange = (colKey, val) => { chemhubChannelsFilters[colKey] = val.trim(); filterChemhubChannelsRows(); };
-
-function resetChemhubChannelsFilters() {
-  chemhubChannelsFilters = {};
-  ['region', 'status'].forEach(k => {
-    chemhubChannelsMultiFilters[k].clear();
-    WsDropdown.syncLabel(`chChannelsMsText_${k}`, chemhubChannelsMultiFilters[k], `chChannelsChkAll_${k}`);
-  });
-  ['filterChChannels_source', 'filterChChannels_verified'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-  filterChemhubChannelsRows();
-}
-
-// =========================================================================
-// 9. DOM READY & GLOBAL EXPORTS
+// 8. DOM READY & GLOBAL EXPORTS
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('substCheckerInput')?.addEventListener('input', e => {
@@ -2046,10 +1858,5 @@ Object.assign(window, {
   deleteMilestoneRecord,
   openDeleteDomainModal,
   closeDeleteDomainModal,
-  executeDeleteDomain,
-  renderChemhubChannelsTable,
-  toggleChemhubChannelsDropdown,
-  filterChemhubChannelsRows,
-  onChemhubChannelsFilterChange,
-  resetChemhubChannelsFilters
+  executeDeleteDomain
 });

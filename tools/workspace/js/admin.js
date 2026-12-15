@@ -1,6 +1,6 @@
 /**
  * a2MDS Workspace Admin Module (Admin Only)
- * 3 Domains: Users (ws_profiles: WS + APA) | Contacts (ws_admin_contact) | Inquiry (ws_admin_inquiry)
+ * 4 Domains: Users (ws_profiles: WS + APA) | Contacts (ws_admin_contact) | Inquiry (ws_admin_inquiry) | Channels (ws_monitoring_channels)
  */
 
 const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
@@ -8,7 +8,8 @@ const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
 const ADMIN_TAB_META = {
   wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount', unit: 'users' },
   contacts: { pfx: 'con', filterRowId: 'conTableFilterRow', badgeId: 'conBadgeCount', unit: 'contacts' },
-  inquiry: { pfx: 'inq', filterRowId: 'inqTableFilterRow', badgeId: 'inqBadgeCount', unit: 'inquiries' }
+  inquiry: { pfx: 'inq', filterRowId: 'inqTableFilterRow', badgeId: 'inqBadgeCount', unit: 'inquiries' },
+  channels: { pfx: 'ch', filterRowId: 'chTableFilterRow', badgeId: 'chBadgeCount', unit: 'channels' }
 };
 
 const WS_AVAILABLE_TABS = [
@@ -25,13 +26,15 @@ let adminState = {
   wsUsers: [],
   contacts: [],
   inquiries: [],
+  channels: [],
   currentTab: 'wsUsers',
   isLoaded: false,
-  textFilters: { wsUsers: {}, contacts: {}, inquiry: {} },
+  textFilters: { wsUsers: {}, contacts: {}, inquiry: {}, channels: {} },
   multiFilters: {
     wsUsers: { companyId: new Set(), status: new Set(), wsRole: new Set(), apaRole: new Set() },
     contacts: { imds: new Set(), regRm: new Set(), supplyChain: new Set(), channel: new Set() },
-    inquiry: { status: new Set(), sourcePage: new Set(), syncStatus: new Set() }
+    inquiry: { status: new Set(), sourcePage: new Set(), syncStatus: new Set() },
+    channels: { region: new Set(), status: new Set() }
   },
   pagination: {
     wsUsers: { page: 1, pageSize: 50 },
@@ -312,6 +315,7 @@ function initAdminModule(forceReload = false) {
     loadWsUsersData();
     loadAdminContactsData();
     loadAdminInquiriesData();
+    loadAdminChannelsData();
   }
 }
 
@@ -322,6 +326,7 @@ function renderAdminBase(container) {
         <button type="button" class="smelter-sub-tab-btn active" id="btnAdminTab_wsUsers" onclick="switchAdminSubTab('wsUsers')">👥 Users</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnAdminTab_contacts" onclick="switchAdminSubTab('contacts')">📇 Contacts</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnAdminTab_inquiry" onclick="switchAdminSubTab('inquiry')">📩 Inquiry <span class="viewer-badge" id="inqNewSubTabBadge" style="display:none;">0</span></button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnAdminTab_channels" onclick="switchAdminSubTab('channels')">📡 Channels</button>
       </div>
     </div>
 
@@ -465,6 +470,40 @@ function renderAdminBase(container) {
         ${buildAdminPaginationBar('inquiry')}
       </div>
     </div>
+
+    <!-- SUB-PANE 4: Channels -->
+    <div id="adminPane_channels" class="smelter-sub-pane" style="display:none;">
+      <div class="viewer-box">
+        <div class="viewer-header">
+          <div class="viewer-title">Monitoring Channels <span class="viewer-badge" id="chBadgeCount">0 channels</span></div>
+          <div class="viewer-actions flex-start gap-2">
+            <span id="adminChannelsLastVerifiedBadge" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Last Verified: Checking...</span>
+            <button type="button" class="btn-action-soft" onclick="resetAdminFilters('channels')" data-tooltip="Clear all filters">🧹 Clear</button>
+          </div>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="adminChannelsTable">
+            <thead>
+              <tr>
+                <th class="data-table-th col-ch-no">No.</th>
+                <th class="data-table-th col-ch-region">Region</th>
+                <th class="data-table-th col-ch-source">Source / Endpoint</th>
+                <th class="data-table-th col-ch-verified">Last Verified (KST)</th>
+                <th class="data-table-th col-ch-status">Status</th>
+              </tr>
+              <tr id="chTableFilterRow">
+                <th class="filter-th"></th>
+                ${buildAdminMsFilterTh('channels', 'region')}
+                ${buildAdminTextFilterTh('channels', 'sourceEndpoint', 'Search Source...')}
+                ${buildAdminTextFilterTh('channels', 'lastVerifiedAt', 'Search Date...')}
+                ${buildAdminMsFilterTh('channels', 'status')}
+              </tr>
+            </thead>
+            <tbody id="adminChannelsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   `;
 }
 
@@ -474,15 +513,13 @@ function renderAdminBase(container) {
 function switchAdminSubTab(tab) {
   if (!ensureAdminAccess()) return;
   adminState.currentTab = tab;
-  ['wsUsers', 'contacts', 'inquiry'].forEach(t => {
+  ['wsUsers', 'contacts', 'inquiry', 'channels'].forEach(t => {
     document.getElementById(`btnAdminTab_${t}`)?.classList.toggle('active', t === tab);
     const pane = document.getElementById(`adminPane_${t}`);
     if (pane) pane.style.display = (t === tab) ? 'block' : 'none';
   });
 
-  if (tab === 'wsUsers') renderWsUsersTable();
-  if (tab === 'contacts') renderAdminContactsTable();
-  if (tab === 'inquiry') renderAdminInquiriesTable();
+  renderAdminTab(tab);
 }
 
 function checkAdminMultiMatch(cellVal, set) {
@@ -537,7 +574,7 @@ function toggleAdminDropdown(tab, key) {
 }
 
 function triggerAdminTableRender(tab) {
-  adminState.pagination[tab].page = 1;
+  if (adminState.pagination[tab]) adminState.pagination[tab].page = 1;
   renderAdminTab(tab);
 }
 
@@ -545,6 +582,7 @@ function renderAdminTab(tab) {
   if (tab === 'wsUsers') renderWsUsersTable();
   else if (tab === 'contacts') renderAdminContactsTable();
   else if (tab === 'inquiry') renderAdminInquiriesTable();
+  else if (tab === 'channels') renderAdminChannelsTable();
 }
 
 function onAdminTextFilter(tab, col, val) {
@@ -1779,6 +1817,98 @@ async function syncInquiryToContact(inquiryId, fromModal = false) {
   });
 }
 
+// =========================================================================
+// 6. TAB 4: MONITORING CHANNELS (Supabase ws_monitoring_channels)
+// =========================================================================
+async function loadAdminChannelsData() {
+  if (!ensureAdminAccess() || !window.supabaseClient) return;
+  try {
+    const { data, error } = await window.supabaseClient
+      .from('ws_monitoring_channels')
+      .select('id, region, source_endpoint, source_url, last_verified_at, status, sort_order')
+      .order('region', { ascending: true })
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+
+    adminState.channels = (data || []).map(r => ({
+      raw: r,
+      id: r.id,
+      region: cleanVal(r.region),
+      sourceEndpoint: cleanVal(r.source_endpoint),
+      sourceUrl: cleanVal(r.source_url),
+      lastVerifiedAt: cleanVal(r.last_verified_at),
+      status: cleanVal(r.status)
+    }));
+
+    const verifiedBadge = document.getElementById('adminChannelsLastVerifiedBadge');
+    if (verifiedBadge) {
+      let latestVerified = '';
+      adminState.channels.forEach(r => {
+        if (r.lastVerifiedAt && r.lastVerifiedAt > latestVerified) latestVerified = r.lastVerifiedAt;
+      });
+      verifiedBadge.textContent = latestVerified ? `Last Verified: ${latestVerified} KST(UTC+9)` : 'Last Verified: -';
+    }
+
+    renderAdminChannelsTable();
+  } catch (err) {
+    console.error('Failed to load ws_monitoring_channels:', err);
+  }
+}
+
+function getFilteredAdminChannels() {
+  const f = adminState.textFilters.channels;
+  const mf = adminState.multiFilters.channels;
+
+  return adminState.channels.filter(row => {
+    if (!checkAdminMultiMatch(row.region, mf.region)) return false;
+    if (!checkAdminMultiMatch(row.status, mf.status)) return false;
+    if (f.sourceEndpoint && !row.sourceEndpoint.toLowerCase().includes(f.sourceEndpoint.toLowerCase())) return false;
+    if (f.lastVerifiedAt && !row.lastVerifiedAt.toLowerCase().includes(f.lastVerifiedAt.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function renderAdminChannelsTable() {
+  const tbody = document.getElementById('adminChannelsTableBody');
+  const badge = document.getElementById('chBadgeCount');
+  if (!tbody) return;
+
+  if (!adminState.channels.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No Channels Data Synchronized Yet.</td></tr>';
+    if (badge) badge.textContent = '0 channels';
+    return;
+  }
+
+  const filtered = getFilteredAdminChannels();
+  if (badge) badge.textContent = `${filtered.length} of ${adminState.channels.length} channels`;
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No matching channels found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map((r, idx) => {
+    const source = r.sourceEndpoint || '-';
+    const status = r.status || '-';
+    const sourceHtml = /^https?:\/\//i.test(r.sourceUrl)
+      ? `<a href="${escapeHtmlAttr(r.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;">${escapeHtml(source)}</a>`
+      : escapeHtml(source);
+    const statusBadge = status.toLowerCase() === 'active'
+      ? '<span class="text-xs text-muted" style="display:inline-block; padding:2px 8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:4px;">Active</span>'
+      : `<span class="text-xs text-danger" style="display:inline-block; padding:2px 8px; background:#fef2f2; border:1px solid #fecaca; border-radius:4px;">${escapeHtml(status)}</span>`;
+
+    return `
+      <tr>
+        <td class="data-cell cell-center text-muted text-sm">${idx + 1}</td>
+        <td class="data-cell cell-center text-sm text-body">${escapeHtml(r.region || '-')}</td>
+        <td class="data-cell text-sm cell-ellipsis" style="padding-left:10px;" title="${escapeHtmlAttr(source)}">${sourceHtml}</td>
+        <td class="data-cell cell-center font-mono text-sm text-muted">${escapeHtml(r.lastVerifiedAt || '-')}</td>
+        <td class="data-cell cell-center">${statusBadge}</td>
+      </tr>`;
+  }).join('');
+}
+
 Object.assign(window, {
   initAdminModule,
   switchAdminSubTab,
@@ -1806,5 +1936,6 @@ Object.assign(window, {
   openAdminInquiryModal,
   submitAdminInquiryModal,
   syncInquiryToContact,
-  executeAdminSyncConfirm
+  executeAdminSyncConfirm,
+  loadAdminChannelsData
 });

@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=5.9">
+  <link rel="stylesheet" href="style.css?v=6.0">
 </head>
 <body>
 
@@ -934,7 +934,6 @@
         <button type="button" class="smelter-sub-tab-btn" id="btnSubstTabChecker" onclick="switchSubstSubTab('checker', this)">🔍 Substance Checker <span class="viewer-badge" id="substCheckerBadge" style="display:none;">0</span></button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSubstTabRegNews" onclick="switchSubstSubTab('regNews', this)">📰 Industry Updates</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSubstTabMilestones" onclick="switchSubstSubTab('milestones', this)">🏷️ Compliance Milestones</button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnSubstTabChannels" style="display:none;" onclick="switchSubstSubTab('channels', this)">📡 Channels</button>
       </div>
     </div>
 
@@ -1152,31 +1151,7 @@
       </div>
     </div>
 
-    <!-- SUB-PANE 5: Channels (Admin Only) -->
-    <div id="substSubPaneChannels" class="smelter-sub-pane">
-      <div class="viewer-box">
-        <div class="viewer-header">
-          <div class="viewer-title">
-            <span>Monitoring Channels</span>
-            <span class="viewer-badge" id="chemhubChannelsBadge">0 channels</span>
-          </div>
-          <div class="viewer-actions flex-start gap-2">
-            <span id="chemhubChannelsLastVerifiedBadge" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Last Verified: Checking...</span>
-            <button type="button" class="btn-action-soft" onclick="resetChemhubChannelsFilters()" data-tooltip="Clear Channels keyword filters">🧹 Clear</button>
-          </div>
-        </div>
-        <div class="table-wrapper">
-          <table class="data-table" id="chemhubChannelsTable">
-            <thead>
-              <tr id="chemhubChannelsHeadRow"></tr>
-              <tr id="chemhubChannelsFilterRow"></tr>
-            </thead>
-            <tbody id="chemhubChannelsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </section>
+    </section>
 
   <!-- ==================== 3. IMDS HUB VIEW ==================== -->
   <section id="viewImds" class="tab-view-panel">
@@ -2350,7 +2325,7 @@
       <div class="header-top-row">
         <div class="header-text-group">
           <h2><span class="highlight-green">Workspace Admin</span></h2>
-          <p class="header-desc">Where Workspace Users, Contacts &amp; Inquiries Are Managed.</p>
+          <p class="header-desc">Where Essential Workspace Operations &amp; Management Data Come Together.</p>
         </div>
         <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
       </div>
@@ -2363,7 +2338,7 @@
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=4.7"></script>
-<script src="js/chemhub.js?v=3.5"></script>
+<script src="js/chemhub.js?v=3.6"></script>
 <script src="js/imds_application.js?v=4.0"></script>
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
@@ -2371,7 +2346,7 @@
 <script src="js/smelter.js?v=4.1"></script>
 <script src="js/minerals_parser.js?v=3.0"></script>
 <script src="js/minerals_suite.js?v=4.0"></script>
-<script src="js/admin.js?v=1.3"></script>
+<script src="js/admin.js?v=1.4"></script>
 
 </body>
 </html>

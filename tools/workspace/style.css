@@ -920,13 +920,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #substRegNewsTable .col-iu-summary      { width: auto; } /* Summary */
 #substRegNewsTable .col-iu-action       { width: 4.5%; } /* Action (Admin) */
 
-/* --- [CHEMHUB] 4. Channels (#chemhubChannelsTable) --- */
-#chemhubChannelsTable .col-ch-no       { width: 4%; }   /* No. */
-#chemhubChannelsTable .col-ch-region   { width: 8%; }   /* Region */
-#chemhubChannelsTable .col-ch-source   { width: auto; } /* Source / Endpoint */
-#chemhubChannelsTable .col-ch-verified { width: 17%; }  /* Last Verified (KST) */
-#chemhubChannelsTable .col-ch-status   { width: 10%; }  /* Status */
-
 /* --- [IMDS] 1. Application (#appDataTable) --- */
 #appDataTable .col-app-id          { width: 5%; }   /* App ID */
 #appDataTable .col-app-group       { width: 10%; }  /* Substance Group */
@@ -1147,6 +1140,13 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #adminInquiryTable .col-inq-sync    { width: 5%; } /* Sync */
 #adminInquiryTable .col-inq-memo    { width: 14%; }  /* Admin Memo */
 #adminInquiryTable .col-inq-actions { width: 5%; }   /* Actions */
+
+/* --- [ADMIN] 4. Channels (#adminChannelsTable) --- */
+#adminChannelsTable .col-ch-no       { width: 4%; }   /* No. */
+#adminChannelsTable .col-ch-region   { width: 8%; }   /* Region */
+#adminChannelsTable .col-ch-source   { width: auto; } /* Source / Endpoint */
+#adminChannelsTable .col-ch-verified { width: 17%; }  /* Last Verified (KST) */
+#adminChannelsTable .col-ch-status   { width: 10%; }  /* Status */
 
 #adminWsUsersTable td.col-multiline,
 #adminContactsTable td.col-multiline,
