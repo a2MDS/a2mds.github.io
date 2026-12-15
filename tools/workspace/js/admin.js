@@ -31,7 +31,7 @@ let adminState = {
   isLoaded: false,
   textFilters: { wsUsers: {}, contacts: {}, inquiry: {}, channels: {} },
   multiFilters: {
-    wsUsers: { companyId: new Set(), status: new Set(), wsRole: new Set(), apaRole: new Set() },
+    wsUsers: { companyId: new Set(), status: new Set(), wsRole: new Set() },
     contacts: { imds: new Set(), regRm: new Set(), supplyChain: new Set(), channel: new Set() },
     inquiry: { status: new Set(), sourcePage: new Set(), syncStatus: new Set() },
     channels: { region: new Set(), status: new Set() }
@@ -353,7 +353,6 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
                 <th class="data-table-th col-wsu-status">Status</th>
                 <th class="data-table-th col-wsu-role">WS Role</th>
-                <th class="data-table-th col-wsu-aparole">APA Role</th>
                 <th class="data-table-th col-wsu-expires">Expires At</th>
                 <th class="data-table-th col-wsu-actions">Actions</th>
               </tr>
@@ -366,7 +365,6 @@ function renderAdminBase(container) {
                 ${buildAdminTextFilterTh('wsUsers', 'allowedTabsText', 'Tabs...')}
                 ${buildAdminMsFilterTh('wsUsers', 'status')}
                 ${buildAdminMsFilterTh('wsUsers', 'wsRole')}
-                ${buildAdminMsFilterTh('wsUsers', 'apaRole')}
                 ${buildAdminTextFilterTh('wsUsers', 'expiresAt', 'YYYY-MM-DD')}
                 <th class="filter-th"></th>
               </tr>
@@ -687,7 +685,6 @@ async function loadWsUsersData() {
         status: u.status || 'Active',
         failedAttempts: Number(u.failed_attempts) || 0,
         wsRole: u.role || '',
-        apaRole: u.apa_role || '',
         lastLoginAt: u.last_login_at ? formatKstTimestampDetailed(u.last_login_at) : '',
         expiresAt: u.expires_at || '',
         remarks: u.remarks || ''
@@ -718,7 +715,6 @@ function getFilteredWsUsers() {
     if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText.toLowerCase())) return false;
     if (!checkAdminMultiMatch(row.status, mf.status)) return false;
     if (!checkAdminMultiMatch(row.wsRole, mf.wsRole)) return false;
-    if (!checkAdminMultiMatch(row.apaRole, mf.apaRole)) return false;
     if (f.expiresAt && !row.expiresAt.includes(f.expiresAt)) return false;
     return true;
   });
@@ -731,7 +727,7 @@ function renderWsUsersTable() {
   const filtered = getFilteredWsUsers();
   const { pagedRows, startIdx } = paginateAndSyncAdmin('wsUsers', filtered);
   if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">No users found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No users found.</td></tr>';
     return;
   }
 
@@ -740,7 +736,6 @@ function renderWsUsersTable() {
     const statusColor = isLocked ? '#dc2626' : (r.status === 'Active' ? 'var(--primary-green)' : '#94a3b8');
     const statusLabel = (isLocked || r.failedAttempts > 0) ? `${r.status} (${r.failedAttempts})` : r.status;
     const wsRoleColor = r.wsRole === 'Admin' ? '#0284c7' : 'var(--text-body)';
-    const apaRoleColor = r.apaRole === 'Admin' ? '#0284c7' : 'var(--text-body)';
     const isProtected = isProtectedSuperAdmin(r.email);
     const delBtnHtml = isProtected
       ? `<button type="button" class="btn-row-action btn-del" disabled style="opacity:0.35; cursor:not-allowed;" title="Protected Admin Account">🗑️</button>`
@@ -756,7 +751,6 @@ function renderWsUsersTable() {
         <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.allowedTabsText)}">${escapeHtml(r.allowedTabsText)}</td>
         <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(statusLabel)}</td>
         <td class="data-cell cell-center" style="color:${wsRoleColor};">${escapeHtml(r.wsRole)}</td>
-        <td class="data-cell cell-center" style="color:${apaRoleColor};">${escapeHtml(r.apaRole)}</td>
         <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
@@ -782,28 +776,6 @@ async function downloadWsUsersExcel() {
     filename: `a2MDS_Users_${getKstDateOnly()}.xlsx`,
     rawRows: list.map(r => r.raw)
   });
-}
-
-function onWsuRoleChange() {
-  const selWsRole = document.getElementById('selWsuRole');
-  const wrapTabs = document.getElementById('wrapWsuAllowedTabs');
-  if (!selWsRole || !wrapTabs) return;
-
-  const hasWsAccess = Boolean(selWsRole.value);
-  const checkboxes = wrapTabs.querySelectorAll('.chk-wsu-tab');
-  wrapTabs.style.opacity = hasWsAccess ? '1' : '0.5';
-
-  checkboxes.forEach(chk => {
-    chk.disabled = !hasWsAccess;
-    if (!hasWsAccess) chk.checked = false;
-  });
-
-  if (hasWsAccess && !Array.from(checkboxes).some(c => c.checked)) {
-    const defaults = new Set(['chemhub', 'imds', 'smelter', 'minerals']);
-    checkboxes.forEach(chk => {
-      chk.checked = defaults.has(chk.value);
-    });
-  }
 }
 
 function openWsUserFormModal(userId = null) {
@@ -847,23 +819,12 @@ function openWsUserFormModal(userId = null) {
           </div>
           <div class="modal-grid-2">
             <div class="modal-field">
-              <label class="text-sm font-medium text-muted">WS Role</label>
-              <select id="selWsuRole" class="page-select" onchange="onWsuRoleChange()">
-                <option value="">None</option>
+              <label class="text-sm font-medium text-muted">WS Role *</label>
+              <select id="selWsuRole" class="page-select">
                 <option value="User">User</option>
                 <option value="Admin">Admin</option>
               </select>
             </div>
-            <div class="modal-field">
-              <label class="text-sm font-medium text-muted">APA Role</label>
-              <select id="selWsuApaRole" class="page-select">
-                <option value="">None</option>
-                <option value="Viewer">Viewer</option>
-                <option value="Admin">Admin</option>
-              </select>
-            </div>
-          </div>
-          <div class="modal-grid-2">
             <div class="modal-field">
               <label class="text-sm font-medium text-muted">Status</label>
               <select id="selWsuStatus" class="page-select">
@@ -872,16 +833,21 @@ function openWsUserFormModal(userId = null) {
                 <option value="Locked">Locked</option>
               </select>
             </div>
-            <div class="modal-field">
+          </div>
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted">Allowed Tabs</label>
+            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;"></div>
+          </div>
+          <div class="flex-start gap-2">
+            <div class="modal-field" style="flex:4;">
               <label class="text-sm font-medium text-muted">Expires At</label>
               <input type="date" id="inpWsuExpiresAt">
             </div>
+            <div class="modal-field" style="flex:6;">
+              <label class="text-sm font-medium text-muted">Remarks</label>
+              <input type="text" id="inpWsuRemarks">
+            </div>
           </div>
-          <div class="modal-field">
-            <label class="text-sm font-medium text-muted">Allowed Tabs (Workspace Only)</label>
-            <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;"></div>
-          </div>
-          <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks</label><input type="text" id="inpWsuRemarks"></div>
           <p id="lblWsuFormError" class="modal-err-msg"></p>
         </div>
         <div class="modal-footer-row">
@@ -924,11 +890,9 @@ function openWsUserFormModal(userId = null) {
   document.getElementById('inpWsuCompanyId').value = target ? target.companyId : '';
 
   const selRole = document.getElementById('selWsuRole');
-  const selApaRole = document.getElementById('selWsuApaRole');
   const selStatus = document.getElementById('selWsuStatus');
 
-  selRole.value = isProtected ? 'Admin' : (target ? target.wsRole : 'User');
-  selApaRole.value = target ? target.apaRole : '';
+  selRole.value = isProtected ? 'Admin' : (target && target.wsRole ? target.wsRole : 'User');
   selStatus.value = isProtected ? 'Active' : (target ? target.status : 'Active');
 
   selRole.disabled = isProtected;
@@ -939,9 +903,7 @@ function openWsUserFormModal(userId = null) {
   document.getElementById('inpWsuExpiresAt').value = target ? target.expiresAt : '';
   document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
 
-  const initialTabs = target
-    ? target.allowedTabs
-    : (selRole.value ? ['chemhub', 'imds', 'smelter', 'minerals'] : []);
+  const initialTabs = target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals'];
   const selectedTabs = new Set(initialTabs.map(t => t.toLowerCase()));
 
   document.getElementById('wrapWsuAllowedTabs').innerHTML = WS_AVAILABLE_TABS.map(t => `
@@ -950,7 +912,6 @@ function openWsUserFormModal(userId = null) {
       <span>${t.label}</span>
     </label>`).join('');
 
-  onWsuRoleChange();
   modal.style.display = 'flex';
 }
 
@@ -968,19 +929,16 @@ async function submitWsUserFormModal() {
   const company_name = document.getElementById('inpWsuCompanyName').value.trim();
   const company_id = document.getElementById('inpWsuCompanyId').value.trim();
   const ws_role = isProtected ? 'Admin' : (document.getElementById('selWsuRole').value || null);
-  const apa_role = document.getElementById('selWsuApaRole').value || null;
   const status = isProtected ? 'Active' : document.getElementById('selWsuStatus').value;
   const expires_at = document.getElementById('inpWsuExpiresAt').value || null;
   const remarks = document.getElementById('inpWsuRemarks').value.trim();
-  const allowed_tabs = ws_role
-    ? Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value)
-    : [];
+  const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
 
   if (!email || !company_name || !company_id) {
     return showErr('Email, Company Name, and Company ID are required.');
   }
-  if (!ws_role && !apa_role) {
-    return showErr('At least one role (WS Role or APA Role) must be assigned.');
+  if (!ws_role) {
+    return showErr('WS Role (Admin or User) is required.');
   }
   if (!editingWsUserId && password.length < 6) {
     return showErr('Initial password must be at least 6 characters.');
@@ -991,8 +949,8 @@ async function submitWsUserFormModal() {
 
   try {
     await callAdminUsersFunction(editingWsUserId
-      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, apa_role, expires_at, remarks }
-      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, apa_role, expires_at, remarks }
+      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks }
+      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks }
     );
     document.getElementById('modalAdminWsUserForm').style.display = 'none';
     await loadWsUsersData();
@@ -1919,7 +1877,6 @@ Object.assign(window, {
   changeAdminPageSize,
   loadWsUsersData,
   downloadWsUsersExcel,
-  onWsuRoleChange,
   openWsUserFormModal,
   submitWsUserFormModal,
   openWsUserResetPwModal,

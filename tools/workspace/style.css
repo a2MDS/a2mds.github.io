@@ -1109,7 +1109,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #adminWsUsersTable .col-wsu-tabs    { width: auto; } /* Allowed Tabs */
 #adminWsUsersTable .col-wsu-status  { width: 6.5%; } /* Status */
 #adminWsUsersTable .col-wsu-role    { width: 6%; }   /* WS Role */
-#adminWsUsersTable .col-wsu-aparole { width: 6%; }   /* APA Role */
 #adminWsUsersTable .col-wsu-expires { width: 8%; }   /* Expires At */
 #adminWsUsersTable .col-wsu-actions { width: 7%; }   /* Actions */
 
