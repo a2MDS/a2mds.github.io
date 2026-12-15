@@ -422,8 +422,8 @@ async function executeApaLogin() {
     const res = await resp.json();
 
     if (resp.ok && res?.access_token && res?.user) {
-      const apaRole = res.user.app_metadata?.apa_role;
-      if (apaRole !== 'admin' && apaRole !== 'viewer') {
+      const apaRole = String(res.user.app_metadata?.ws_role || '').toLowerCase();
+      if (apaRole !== 'admin') {
         showLoginError('Access denied. This account is not authorized for a2MDS x APA Portal.');
         return;
       }
