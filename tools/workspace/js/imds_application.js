@@ -1,14 +1,14 @@
 /* =========================================================================
    a2MDS WORKSPACE - IMDS APPLICATION MODULE
-   - Columns A~J (0~9): Lightweight Index in-memory loaded
-   - Columns K~Q (10+): Proprietary Regulatory Conditions On-Demand per Click
+   - Columns A~I (0~8): Lightweight Index in-memory loaded
+   - Columns J~Q (9+): Risk Level & Proprietary Regulatory Conditions On-Demand per Click
    - Admin CRUD Drawer + 17-Column Bulk Excel Download & Full Refresh Upload
    ========================================================================= */
-const appIdb = createIdbStore('a2MDS_ApplicationLog_DB', 5, 'applications');
+const appIdb = createIdbStore('a2MDS_ApplicationLog_DB', 6, 'applications');
 
 const APP_LIGHT_HEADERS = [
   'App ID', 'Substance Group', 'Application', 'Status', 'Reg. Reference',
-  'Limit', 'After', 'Before', 'K-ELV_Before', 'Risk Level'
+  'Limit', 'After', 'Before', 'K-ELV_Before'
 ];
 const APP_EXTENDED_HEADERS = [
   'ELV Annex II (Conditions)',
@@ -19,14 +19,14 @@ const APP_EXTENDED_HEADERS = [
   'ELV OJ date',
   'Amended by'
 ];
-const APP_FULL_EXCEL_HEADERS = [...APP_LIGHT_HEADERS, ...APP_EXTENDED_HEADERS];
+const APP_FULL_EXCEL_HEADERS = [...APP_LIGHT_HEADERS, 'Risk Level', ...APP_EXTENDED_HEADERS];
 const APP_RELEASE_EXCEL_HEADERS = [
   'Release ID', 'Date', 'Description', 'ELV(R) Amendment', 'Link', 'Amendment Summary'
 ];
 
 let appRawHeaders = [], appDisplayHeaders = [], applicationDataset = [], appRowIds = [];
 let appTableFilters = [], appMultiSelectFilters = {}, appSelectedInsightCodes = new Set();
-let appShiftGroupsMap = {}, appKelvDiffList = [];
+let appShiftGroupsMap = {};
 let appCurrentPage = 1, appPageSize = 100, appFilteredIndices = [];
 let appCurrentLastUpdated = '', appFilterDebounceTimer = null;
 
@@ -161,7 +161,7 @@ async function fetchApplicationData(_authOverride = '', forceReload = false) {
 
     const { data: rowsData, error: rowsErr } = await sb
       .from('ws_imds_applications_light')
-      .select('id, app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before, risk_level')
+      .select('id, app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before')
       .order('sort_order', { ascending: true })
       .order('id', { ascending: true });
     if (rowsErr) throw rowsErr;
@@ -172,7 +172,7 @@ async function fetchApplicationData(_authOverride = '', forceReload = false) {
       mappedRows.push([
         trimVal(r.app_id), trimVal(r.substance_group), trimVal(r.application), trimVal(r.status),
         trimVal(r.reg_reference), trimVal(r.limit_val), trimVal(r.after_date), trimVal(r.before_date),
-        trimVal(r.k_elv_before), trimVal(r.risk_level)
+        trimVal(r.k_elv_before)
       ]);
     });
 
@@ -203,14 +203,13 @@ function getAppColumnClass(colName, idx) {
   if (c.includes('after')) return 'col-app-after';
   if (c.includes('before')) return 'col-app-before';
   if (c.includes('limit')) return 'col-app-limit';
-  if (c.includes('risk')) return 'col-app-risk';
   if (c.includes('reference') || c.includes('ref')) return 'col-app-ref';
   return 'col-app-elvr';
 }
 
 function setupAppHeadersAndBuildTable() {
   if (!appRawHeaders?.length) return;
-  appDisplayHeaders = appRawHeaders.slice(0, 10);
+  appDisplayHeaders = appRawHeaders.slice(0, 9);
   appTableFilters = Array(appDisplayHeaders.length).fill('');
   appMultiSelectFilters = {};
   appSelectedInsightCodes.clear();
@@ -227,7 +226,7 @@ function setupAppHeadersAndBuildTable() {
 
   appDisplayHeaders.forEach((colName, idx) => {
     const cls = getAppColumnClass(colName, idx);
-    const isMulti = /status|substan|limit|risk/.test(cleanAppStr(colName));
+    const isMulti = /status|substan|limit/.test(cleanAppStr(colName));
     colgroup.innerHTML += `<col class="${cls}">`;
     headRow.innerHTML += `<th class="data-table-th ${cls}">${escapeHtml(colName)}</th>`;
 
@@ -332,7 +331,6 @@ function populateAppDropdownFiltersAndWatchlist() {
   const findIdx = str => appDisplayHeaders.findIndex(h => h.toLowerCase().includes(str));
   renderAppChips(findIdx('status'), 'appStatusTagsContainer', 'appStatusCountBadge', 'status', uniqueCounts);
   renderAppChips(findIdx('limit'), 'appLimitTagsContainer', 'appLimitCountBadge', 'limit', uniqueCounts);
-  renderAppChips(findIdx('risk'), 'appRiskTagsContainer', 'appRiskCountBadge', 'risk', uniqueCounts);
 }
 
 function renderAppChips(colIdx, containerId, badgeId, typeCategory, uniqueCounts) {
@@ -355,7 +353,7 @@ function classifyShiftCategory(text, appId = '') {
   const raw = trimVal(text), idStr = trimVal(appId).toLowerCase();
   if (!raw || /^https?:\/\//i.test(raw)) return null;
   const lines = raw.split(/[\r\n]+/).map(s => s.trim()).filter(s => s && !/^https?:\/\//i.test(s));
-  if (lines.every(s => /^(\d+(\([a-z0-9]+\))*[\s,\/-]*)+$/i.test(s)) && idStr !== 'new') return null;
+  if (lines.every(s => /^(\d+(\([a-z0-9]+\))*[\s,\/&-]*)+$/i.test(s)) && idStr !== 'new') return null;
 
   const phrase = lines.map(s => s.replace(/^(\d+(\([a-z0-9]+\))*[\s\:\.\-–—]+)/i, '').trim()).filter(Boolean).join(' ');
   if (!phrase && idStr !== 'new') return null;
@@ -373,16 +371,14 @@ function classifyShiftCategory(text, appId = '') {
 function renderAppDynamicInsights() {
   const fContainer = document.getElementById('appFutureTagsContainer');
   const sContainer = document.getElementById('appShiftTagsContainer');
-  const kContainer = document.getElementById('appKelvDiffTagsContainer');
   if (!fContainer || !sContainer) return;
 
   const appIdIdx = Math.max(0, getAppHeaderIdx('appid'));
   const beforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('before') && !cleanAppStr(h).includes('kelv'));
-  const kelvBeforeIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('kelv') && cleanAppStr(h).includes('before'));
   const refColIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('reference') || cleanAppStr(h).includes('ref'));
 
   const todayStr = getKstDateOnly();
-  const futureCodes = [], kelvDiffCodes = [], recordedShiftIds = new Set();
+  const futureCodes = [], recordedShiftIds = new Set();
   appShiftGroupsMap = {};
 
   applicationDataset.forEach(row => {
@@ -400,14 +396,6 @@ function renderAppDynamicInsights() {
       if (!appShiftGroupsMap[catKey]) appShiftGroupsMap[catKey] = [];
       if (!appShiftGroupsMap[catKey].includes(appId)) appShiftGroupsMap[catKey].push(appId);
       recordedShiftIds.add(appId);
-    }
-
-    if (beforeIdx !== -1 && kelvBeforeIdx !== -1) {
-      const normBefore = formatAppDateStr(row[beforeIdx]) || cleanVal(row[beforeIdx]);
-      const normKelv = formatAppDateStr(row[kelvBeforeIdx]) || cleanVal(row[kelvBeforeIdx]);
-      if ((normBefore || normKelv) && normBefore !== normKelv && !kelvDiffCodes.some(k => k.id === appId)) {
-        kelvDiffCodes.push({ id: appId, ref: cleanVal(refVal) || `ID ${appId}`, euDate: normBefore || '-', kelvDate: normKelv || '-' });
-      }
     }
   });
 
@@ -427,14 +415,6 @@ function renderAppDynamicInsights() {
         return `<span class="insight-chip tag ${isAll ? 'active' : ''}" data-shift-group="${escapeHtmlAttr(grp)}" title="Filter IDs: ${escapeHtmlAttr(list.join(', '))}" onclick="toggleAppKeywordGroupFilter(this.getAttribute('data-shift-group'))">${escapeHtml(grp)} <span class="insight-chip-badge">${list.length}</span></span>`;
       }).join('')
     : '<span class="text-sm text-muted">No regulatory changes recorded.</span>';
-
-  appKelvDiffList = kelvDiffCodes;
-  if (kContainer) {
-    document.getElementById('appKelvDiffCountBadge').textContent = `${kelvDiffCodes.length.toLocaleString()} codes`;
-    kContainer.innerHTML = kelvDiffCodes.length
-      ? kelvDiffCodes.map(k => `<span class="insight-chip tag ${appSelectedInsightCodes.has(k.id) ? 'active' : ''}" data-appid="${escapeHtmlAttr(k.id)}" title="EU: ${k.euDate} vs K-ELV: ${k.kelvDate}" onclick="toggleAppSingleInsightCode(this.getAttribute('data-appid'))">${escapeHtml(k.ref)} <span class="insight-chip-badge" style="background:#fee2e2; color:#dc2626;">${escapeHtml(k.kelvDate)}</span></span>`).join('')
-      : '<span class="text-sm text-muted">No differences identified.</span>';
-  }
 }
 
 function toggleAppKeywordGroupFilter(grp) {
@@ -453,32 +433,12 @@ function toggleAppSingleInsightCode(id) {
   filterAppTableRows();
 }
 
-function toggleKelvDiffAll() {
-  if (!appKelvDiffList.length) return;
-  const allIds = appKelvDiffList.map(k => k.id);
-  const isAll = allIds.every(id => appSelectedInsightCodes.has(id));
-  allIds.forEach(id => isAll ? appSelectedInsightCodes.delete(id) : appSelectedInsightCodes.add(id));
-  syncAllInsightUIStates();
-  appCurrentPage = 1;
-  filterAppTableRows();
-}
-
 function syncAllInsightUIStates() {
   document.querySelectorAll('.insight-chip[data-appid]').forEach(c => c.classList.toggle('active', appSelectedInsightCodes.has(c.getAttribute('data-appid'))));
   document.querySelectorAll('.insight-chip[data-shift-group]').forEach(c => {
     const ids = appShiftGroupsMap[c.getAttribute('data-shift-group')] || [];
     c.classList.toggle('active', ids.length > 0 && ids.every(id => appSelectedInsightCodes.has(id)));
   });
-
-  const btnAll = document.getElementById('btnKelvDiffAll');
-  if (btnAll) {
-    const allIds = appKelvDiffList.map(k => k.id);
-    const isAll = allIds.length > 0 && allIds.every(id => appSelectedInsightCodes.has(id));
-    btnAll.classList.toggle('active', isAll);
-    btnAll.style.background = isAll ? '#1e293b' : '';
-    btnAll.style.color = isAll ? '#ffffff' : '';
-    btnAll.style.borderColor = isAll ? '#0f172a' : '';
-  }
 }
 
 function applyAppSingleTagFilter(colIdx, val) {
@@ -549,16 +509,13 @@ function renderAppCurrentPage() {
       if (c.includes('status')) {
         return val ? `<td class="data-cell text-center ${cls}" style="${getStatusStyleInfo(val).style}" title="${safeAttr}">${safeVal}</td>` : `<td class="data-cell text-center ${cls}"></td>`;
       }
-      if (c.includes('risk')) {
-        return val ? `<td class="data-cell text-center ${cls}" style="${getRiskStyleInfo(val).style}" title="${safeAttr}">${safeVal}</td>` : `<td class="data-cell text-center ${cls}"></td>`;
-      }
 
       const isSubstGroup = cls === 'col-app-group' || c.includes('substan');
       return `<td class="data-cell ${isSubstGroup ? 'text-left' : 'text-center'} ${cls}" ${isSubstGroup ? 'style="padding-left:8px;"' : ''} title="${safeAttr}">${safeVal}</td>`;
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="10" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('appViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${total.toLocaleString()} of ${applicationDataset.length.toLocaleString()} applications`;
   syncPaginationUI({ infoId: 'appPageInfoDisplay', prevId: 'btnAppPrevPage', nextId: 'btnAppNextPage', page: appCurrentPage, totalPages });
@@ -674,23 +631,25 @@ async function openAppDetailsDrawer(realIdx) {
   const beforeDate = beforeIdx !== -1 ? formatAppDateStr(row[beforeIdx]) : '';
   const kelvBeforeDate = kelvBeforeIdx !== -1 ? formatAppDateStr(row[kelvBeforeIdx]) : '';
   const limitVal = findVal(['limit', 'mcv', 'threshold'], false, true);
-  const riskLevel = findVal(['risk', 'risklevel']);
   const regRef = findVal(['reference', 'ref', 'elvr', 'regref']);
 
   currentAppDrawerCtx = {
     mode: 'view', realIdx, dbId,
-    baseVals: { appId, substanceGroup, appName, status: statusVal, regRef, limitVal, afterDate, beforeDate, kelvBeforeDate, riskLevel },
+    baseVals: { appId, substanceGroup, appName, status: statusVal, regRef, limitVal, afterDate, beforeDate, kelvBeforeDate, riskLevel: '' },
     detailMap: null
   };
   syncAppDrawerFooterButtons('view', false);
 
-  const sInfo = getStatusStyleInfo(statusVal), rInfo = getRiskStyleInfo(riskLevel);
+  const sInfo = getStatusStyleInfo(statusVal);
   const titleEl = document.getElementById('appDrawerTitle');
-  if (titleEl) {
+  const renderDrawerTitle = rLevel => {
+    if (!titleEl) return;
+    const rInfo = getRiskStyleInfo(rLevel);
     titleEl.innerHTML = `📑 App ID: <strong>${escapeHtml(appId)}</strong>`
       + (statusVal ? `<span class="${sInfo.cls}" style="margin-left:8px; font-size:0.8rem; padding:2px 8px; ${sInfo.style}">Status: ${escapeHtml(statusVal)}</span>` : '')
-      + (riskLevel ? `<span class="${rInfo.cls}" style="margin-left:6px; font-size:0.8rem; padding:2px 8px; ${rInfo.style}">Risk: ${escapeHtml(riskLevel)}</span>` : '');
-  }
+      + (rLevel ? `<span class="${rInfo.cls}" style="margin-left:6px; font-size:0.8rem; padding:2px 8px; ${rInfo.style}">Risk: ${escapeHtml(rLevel)}</span>` : '');
+  };
+  renderDrawerTitle('');
 
   const metaFields = [
     { label: 'Substance Group', val: substanceGroup }, { label: 'Limit', val: limitVal },
@@ -736,7 +695,12 @@ async function openAppDetailsDrawer(realIdx) {
     return;
   }
 
-  if (currentAppDrawerCtx) currentAppDrawerCtx.detailMap = detailMap;
+  const loadedRiskLevel = trimVal(detailMap['Risk Level']);
+  if (currentAppDrawerCtx) {
+    currentAppDrawerCtx.baseVals.riskLevel = loadedRiskLevel;
+    currentAppDrawerCtx.detailMap = detailMap;
+  }
+  renderDrawerTitle(loadedRiskLevel);
   syncAppDrawerFooterButtons('view', true);
 
   if (extContainer) {
@@ -1324,7 +1288,6 @@ Object.assign(window, {
   resetAppFilters,
   toggleAppSingleInsightCode,
   toggleAppKeywordGroupFilter,
-  toggleKelvDiffAll,
   openAppDetailsDrawer,
   openNewAppDrawer,
   enterAppDrawerEditMode,

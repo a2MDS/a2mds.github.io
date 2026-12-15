@@ -931,7 +931,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #appDataTable .col-app-after       { width: 7%; }   /* After */
 #appDataTable .col-app-before      { width: 7%; }   /* Before */
 #appDataTable .col-app-kelv-before { width: 8%; }   /* K-ELV_Before */
-#appDataTable .col-app-risk        { width: 6%; }   /* Risk Level */
 
 /* --- [IMDS] 2. App. Guide (#appGuideTable) --- */
 #appGuideTable .col-ag-id     { width: 6%; }  /* App ID */

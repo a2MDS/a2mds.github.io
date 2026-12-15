@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=6.0">
+  <link rel="stylesheet" href="style.css?v=6.1">
 </head>
 <body>
 
@@ -1184,7 +1184,7 @@
           </h3>
         </div>
         <div class="dashboard-container" id="appSummaryBody" style="display:none; margin-top:14px;">
-          <div class="insights-grid-3col">
+          <div class="insights-grid">
             <div class="insight-card">
               <div class="insight-card-title"><span>⚡ Status</span><span class="insight-card-count" id="appStatusCountBadge">0 types</span></div>
               <div class="insight-tags-wrap" id="appStatusTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
@@ -1193,13 +1193,9 @@
               <div class="insight-card-title"><span>📏 Limit</span><span class="insight-card-count" id="appLimitCountBadge">0 types</span></div>
               <div class="insight-tags-wrap" id="appLimitTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
             </div>
-            <div class="insight-card">
-              <div class="insight-card-title"><span>⚖️ Risk Level</span><span class="insight-card-count" id="appRiskCountBadge">0 types</span></div>
-              <div class="insight-tags-wrap" id="appRiskTagsContainer"><span class="text-sm text-muted">Loading tags...</span></div>
-            </div>
           </div>
 
-          <div id="appDynamicInsightsWrapper" class="insights-grid-3col" style="border-top:1px dashed var(--border-darker); padding-top:14px;">
+          <div id="appDynamicInsightsWrapper" class="insights-grid" style="border-top:1px dashed var(--border-darker); padding-top:14px;">
             <div class="insight-card app-insight-special-card">
               <div class="insight-card-title"><span>⏳ Future Expiry Codes</span><span class="insight-card-count" id="appFutureCountBadge">0 codes</span></div>
               <div class="insight-tags-wrap" id="appFutureTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
@@ -1207,16 +1203,6 @@
             <div class="insight-card app-insight-special-card">
               <div class="insight-card-title"><span>⚖️ Codes of Concern</span><span class="insight-card-count" id="appShiftCountBadge">0 codes</span></div>
               <div class="insight-tags-wrap" id="appShiftTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
-            </div>
-            <div class="insight-card app-insight-special-card">
-              <div class="insight-card-title">
-                <span>K-ELV (vs EU ELVR)</span>
-                <div class="flex-start gap-1">
-                  <button type="button" class="btn-action-soft text-xs" id="btnKelvDiffAll" onclick="toggleKelvDiffAll()" style="padding:2px 8px; line-height:1.2;" title="Filter all K-ELV differences">All</button>
-                  <span class="insight-card-count" id="appKelvDiffCountBadge">0 codes</span>
-                </div>
-              </div>
-              <div class="insight-tags-wrap" id="appKelvDiffTagsContainer"><span class="text-sm text-muted">Calculating...</span></div>
             </div>
           </div>
         </div>
@@ -2339,7 +2325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=4.7"></script>
 <script src="js/chemhub.js?v=3.6"></script>
-<script src="js/imds_application.js?v=4.0"></script>
+<script src="js/imds_application.js?v=4.1"></script>
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
 <script src="js/imds_ew.js?v=2.0"></script>
