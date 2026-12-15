@@ -471,11 +471,10 @@
     }
 
     function isGuideHeaderRow(row) {
-      const cells = row.map(c => (c || '').trim());
-      const hasTitle = cells.includes('제목');
-      const hasDetailOrPrompt = cells.includes('상세') || cells.includes('예시 프롬프트');
-      const hasSeq = cells.some(c => c === '순서' || c.endsWith(' 순서'));
-      return hasTitle && hasDetailOrPrompt && hasSeq;
+      const c1 = (row[1] || '').trim();
+      const c2 = (row[2] || '').trim();
+      const c3 = (row[3] || '').trim();
+      return c1 === '제목' && (c2 === '상세' || c3 === '예시 프롬프트');
     }
 
     function parseAndRenderGuide(allRows) {
@@ -490,57 +489,35 @@
         const c3 = (row[3] || '').trim();
 
         if (isGuideHeaderRow(row)) {
-          let sectionTitle = pendingTitle;
-          if (!sectionTitle && c0.endsWith(' 순서')) {
-            sectionTitle = c0.slice(0, -' 순서'.length).trim();
-          }
-          pendingTitle = '';
-
-          const findCol = (name, fallback) => {
-            const idx = row.findIndex(h => {
-              const t = (h || '').trim();
-              return t === name || (name === '순서' && t.endsWith(' 순서'));
-            });
-            return idx !== -1 ? idx : fallback;
-          };
-
-          const seqIdx = findCol('순서', 0);
-          const titleIdx = findCol('제목', 1);
-          const detailIdx = findCol('상세', 2);
-          const promptIdx = findCol('예시 프롬프트', 3);
-
           currentSection = {
-            sectionTitle,
+            sectionTitle: pendingTitle,
             headers: [
               '순서',
-              (row[titleIdx] || '제목').trim(),
-              (row[detailIdx] || '상세').trim(),
-              (row[promptIdx] || '예시 프롬프트').trim()
+              c1 || '제목',
+              c2 || '상세',
+              c3 || '예시 프롬프트'
             ],
-            colMap: { seqIdx, titleIdx, detailIdx, promptIdx },
             items: []
           };
+          pendingTitle = '';
           sections.push(currentSection);
           return;
         }
 
-        // 섹션 제목 행 판별 (A열에만 값이 있고 B~D열이 비어 있는 경우)
-        if (c0 && !c1 && !c2 && !c3) {
-          pendingTitle = c0;
+        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식
+        if (!c0 && c1 && !c2 && !c3) {
+          pendingTitle = c1;
           currentSection = null;
           return;
         }
 
-        if (currentSection) {
-          const { seqIdx, titleIdx, detailIdx, promptIdx } = currentSection.colMap;
-          const seq = (row[seqIdx] || '').trim();
-          const title = (row[titleIdx] || '').trim();
-          const detail = (row[detailIdx] || '').trim();
-          const prompt = (row[promptIdx] || '').trim();
-
-          if (title || detail || prompt) {
-            currentSection.items.push({ seq, title, detail, prompt });
-          }
+        if (currentSection && (c1 || c2 || c3)) {
+          currentSection.items.push({
+            seq: c0,
+            title: c1,
+            detail: c2,
+            prompt: c3
+          });
         }
       });
 
@@ -607,7 +584,7 @@
 
     async function loadData() {
       try {
-        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(AI_GUIDE_SHEET_NAME)}&_=${Date.now()}`;
+        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(AI_GUIDE_SHEET_NAME)}&headers=0&_=${Date.now()}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const csv = await res.text();
