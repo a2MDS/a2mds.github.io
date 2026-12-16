@@ -471,10 +471,11 @@
     }
 
     function isGuideHeaderRow(row) {
+      const c0 = (row[0] || '').trim();
       const c1 = (row[1] || '').trim();
       const c2 = (row[2] || '').trim();
       const c3 = (row[3] || '').trim();
-      return c1 === '제목' && (c2 === '상세' || c3 === '예시 프롬프트');
+      return !c0 && Boolean(c1 && c2 && c3);
     }
 
     function parseAndRenderGuide(allRows) {
@@ -491,12 +492,7 @@
         if (isGuideHeaderRow(row)) {
           currentSection = {
             sectionTitle: pendingTitle,
-            headers: [
-              '순서',
-              c1 || '제목',
-              c2 || '상세',
-              c3 || '예시 프롬프트'
-            ],
+            headers: [c0 || '순서', c1, c2, c3],
             items: []
           };
           pendingTitle = '';
