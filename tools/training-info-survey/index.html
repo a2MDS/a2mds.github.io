@@ -241,6 +241,14 @@
       width: 30%;
       color: var(--slate-body);
     }
+    .detail-bullet-list {
+      margin: 0;
+      padding-left: 18px;
+      list-style-type: disc;
+    }
+    .detail-bullet-list li + li {
+      margin-top: 4px;
+    }
     .ai-guide-table td.col-prompt {
       width: auto;
     }
@@ -254,14 +262,10 @@
     .prompt-text-box {
       flex: 1;
       min-width: 0;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 13px;
-      font-size: 14px;
+      font-size: 15.5px;
       font-weight: 400;
-      color: var(--slate-sub);
-      line-height: 1.55;
+      color: var(--slate);
+      line-height: 1.6;
       white-space: pre-wrap;
       word-break: break-word;
     }
@@ -403,6 +407,16 @@
       return escapeHTML(str).replace(/\r?\n/g, '<br>');
     }
 
+    function formatDetailBullets(str) {
+      const lines = String(str || '')
+        .split(/\r?\n/)
+        .map(line => line.trim().replace(/^[-•·*]\s*/, ''))
+        .filter(Boolean);
+
+      if (lines.length === 0) return '';
+      return `<ul class="detail-bullet-list">${lines.map(line => `<li>${escapeHTML(line)}</li>`).join('')}</ul>`;
+    }
+
     function parseCSV(text) {
       const rows = [];
       let row = [], val = '', inQuotes = false;
@@ -492,7 +506,7 @@
         if (isGuideHeaderRow(row)) {
           currentSection = {
             sectionTitle: pendingTitle,
-            headers: [c0 || '순서', c1, c2, c3],
+            headers: [c0 || 'No.', c1, c2, c3],
             items: []
           };
           pendingTitle = '';
@@ -500,7 +514,7 @@
           return;
         }
 
-        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식
+        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식.
         if (!c0 && c1 && !c2 && !c3) {
           pendingTitle = c1;
           currentSection = null;
@@ -547,7 +561,7 @@
             <tr>
               <td class="col-seq">${escapeHTML(item.seq)}</td>
               <td class="col-title">${formatMultiline(item.title)}</td>
-              <td class="col-detail">${formatMultiline(item.detail)}</td>
+              <td class="col-detail">${formatDetailBullets(item.detail)}</td>
               <td class="col-prompt">${promptHTML}</td>
             </tr>
           `;
@@ -625,6 +639,6 @@
     }
 
     loadData();
-  </script>
+  </script> 
 </body>
 </html>
