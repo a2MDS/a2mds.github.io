@@ -264,6 +264,7 @@
       min-width: 0;
       font-size: 15.5px;
       font-weight: 400;
+      font-style: normal;
       color: var(--slate);
       line-height: 1.6;
       white-space: pre-wrap;
@@ -485,11 +486,10 @@
     }
 
     function isGuideHeaderRow(row) {
-      const c0 = (row[0] || '').trim();
       const c1 = (row[1] || '').trim();
       const c2 = (row[2] || '').trim();
       const c3 = (row[3] || '').trim();
-      return !c0 && Boolean(c1 && c2 && c3);
+      return c1 === '제목' && Boolean(c2 && c3);
     }
 
     function parseAndRenderGuide(allRows) {
@@ -514,7 +514,7 @@
           return;
         }
 
-        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식.
+        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식
         if (!c0 && c1 && !c2 && !c3) {
           pendingTitle = c1;
           currentSection = null;
@@ -639,6 +639,6 @@
     }
 
     loadData();
-  </script> 
+  </script>
 </body>
 </html>

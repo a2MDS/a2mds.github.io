@@ -240,7 +240,7 @@
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
     }
 
-    /* Guide & Training Info Tab Button (Brand Green Accent) */
+    /* Training Info Tab Button (Brand Green Accent) */
     .tab-btn.tab-info {
       background: var(--brand-soft);
       border-color: var(--brand-border);
@@ -320,134 +320,6 @@
       margin-bottom: 18px;
     }
     .error-banner.show { display: block; }
-
-    /* AI Guide Multi-Section Stack */
-    .guide-sections {
-      display: flex;
-      flex-direction: column;
-      gap: 28px;
-    }
-    .guide-section-block {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .guide-section-title {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--slate);
-      letter-spacing: -0.015em;
-      padding-left: 10px;
-      border-left: 3px solid var(--brand);
-      line-height: 1.35;
-      word-break: keep-all;
-    }
-    .guide-panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      overflow: hidden;
-      box-shadow: var(--shadow-sm);
-    }
-    .ai-guide-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .ai-guide-table th {
-      background: #f1f5f9;
-      color: var(--slate);
-      font-size: 15px;
-      font-weight: 700;
-      padding: 14px 18px;
-      text-align: center;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .ai-guide-table th + th,
-    .ai-guide-table td + td {
-      border-left: 1px solid var(--border);
-    }
-    .ai-guide-table tr + tr td {
-      border-top: 1px solid var(--border);
-    }
-    .ai-guide-table td {
-      padding: 16px 20px;
-      font-size: 15.5px;
-      font-weight: 400;
-      font-style: normal;
-      color: var(--slate);
-      vertical-align: middle;
-      word-break: keep-all;
-      line-height: 1.6;
-    }
-    .ai-guide-table td.col-seq {
-      width: 1%;
-      white-space: nowrap;
-      text-align: center;
-      color: var(--slate-sub);
-    }
-    .ai-guide-table td.col-title {
-      width: 22%;
-      color: var(--slate);
-    }
-    .ai-guide-table td.col-detail {
-      width: 30%;
-      color: var(--slate-body);
-    }
-    .ai-guide-table td.col-prompt {
-      width: auto;
-    }
-    .prompt-cell-wrap {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .prompt-text-box {
-      flex: 1;
-      min-width: 0;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 10px 13px;
-      font-size: 14px;
-      font-weight: 400;
-      color: var(--slate-sub);
-      line-height: 1.55;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .copy-btn {
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--brand-soft);
-      border: 1px solid var(--brand-border);
-      color: var(--brand-dark);
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
-    }
-    .copy-btn:hover {
-      background: var(--brand);
-      border-color: var(--brand);
-      color: #ffffff;
-    }
-    .copy-btn.copied {
-      background: var(--slate);
-      border-color: var(--slate);
-      color: #ffffff;
-    }
-    @media (max-width: 820px) {
-      .guide-panel { overflow-x: auto; }
-      .ai-guide-table { min-width: 680px; }
-    }
 
     /* Training Info 2-Column Layout */
     .info-grid {
@@ -963,7 +835,7 @@
     .footer-right {
       display: inline-flex;
       align-items: center;
-      gap: 14px;
+      gap: 18px;
       flex-wrap: wrap;
     }
     .footer-links {
@@ -976,9 +848,6 @@
       width: 1px;
       height: 14px;
       background: var(--border);
-    }
-    .footer-links.hidden + .footer-divider {
-      display: none;
     }
     .footer a {
       color: var(--slate-sub);
@@ -1011,7 +880,7 @@
     <header class="header">
       <div class="header-left">
         <span class="brand-tag">a2MDS Consulting · Training Info & Survey</span>
-        <h1 class="session-title" id="sessionTitle">AI 활용가이드</h1>
+        <h1 class="session-title" id="sessionTitle">교육 안내 및 진행 일정</h1>
       </div>
       <div class="header-right hidden" id="headerRight" onclick="openQrModal()" title="클릭하면 QR 코드를 크게 확대합니다">
         <div class="live-status-box">
@@ -1051,6 +920,7 @@
     <footer class="footer">
       <span><a href="https://a2mds.com" target="_blank" rel="noopener"><strong>a2MDS Consulting ↗</strong></a><br>IMDS | Responsible Minerals | Product Environment Compliance</span>
       <div class="footer-right">
+        <a href="/tools/training-info-survey/" target="_blank" rel="noopener">AI 활용가이드 ↗</a>
         <div class="footer-links hidden" id="footerLinks">
           <a href="https://docs.google.com/forms/u/0/" target="_blank" rel="noopener">Forms ↗</a>
           <a href="https://docs.google.com/spreadsheets/d/1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk/edit" target="_blank" rel="noopener">Sheet ↗</a>
@@ -1080,12 +950,6 @@
     const ADMIN_EMAILS = ['jpahn@a2mds.com'];
 
     const TAB_CONFIG = {
-      'ai-guide': {
-        type: 'guide',
-        label: 'AI 활용가이드',
-        subtitle: 'AI 활용가이드',
-        sheetName: 'AI Guide'
-      },
       'training-info': {
         type: 'info',
         label: '교육 안내',
@@ -1135,7 +999,6 @@
     let currentSession = 'training-info';
     let isEditingInfo = false;
     let refreshFeedbackTimer = null;
-    let promptStore = [];
 
     let infoState = {
       leftHeaders: ['시간', '출결방법'],
@@ -1239,7 +1102,7 @@
       }
 
       isAdmin = isRealAdmin;
-      currentSession = isAdmin ? 'ai-guide' : 'training-info';
+      currentSession = 'training-info';
       syncRoleUI();
     }
 
@@ -1269,7 +1132,7 @@
 
       tabsContainer.innerHTML = entries.map(([key, cfg]) => {
         const divider = isAdmin && key === 'imds-1st' ? '<span class="tab-divider" aria-hidden="true"></span>' : '';
-        const infoClass = (cfg.type === 'info' || cfg.type === 'guide') ? 'tab-info' : '';
+        const infoClass = cfg.type === 'info' ? 'tab-info' : '';
         return `
           ${divider}
           <button
@@ -1386,8 +1249,7 @@
       const requestedSession = currentSession;
       const cfg = TAB_CONFIG[requestedSession];
       try {
-        const headersParam = cfg.type === 'guide' ? '&headers=0' : '';
-        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(cfg.sheetName)}${headersParam}&_=${Date.now()}`;
+        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(cfg.sheetName)}&_=${Date.now()}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const csv = await res.text();
@@ -1400,9 +1262,7 @@
         }
 
         setError('');
-        if (cfg.type === 'guide') {
-          parseAndRenderAiGuide(rows);
-        } else if (cfg.type === 'info') {
+        if (cfg.type === 'info') {
           parseAndRenderTrainingInfo(rows[0], rows.slice(1));
         } else {
           renderDashboard(rows[0], rows.slice(1));
@@ -1414,144 +1274,6 @@
         }
         return false;
       }
-    }
-
-    async function copyPromptText(promptIdx, btnEl) {
-      const text = promptStore[promptIdx];
-      if (!text) return;
-
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch (e) {
-        const textarea = document.createElement('textarea');
-        textarea.value = text;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
-
-      const prevText = btnEl.textContent;
-      btnEl.classList.add('copied');
-      btnEl.textContent = '✓ 복사됨';
-      setTimeout(() => {
-        btnEl.classList.remove('copied');
-        btnEl.textContent = prevText;
-      }, 1600);
-    }
-
-    function isGuideHeaderRow(row) {
-      const c1 = (row[1] || '').trim();
-      const c2 = (row[2] || '').trim();
-      const c3 = (row[3] || '').trim();
-      return c1 === '제목' && (c2 === '상세' || c3 === '예시 프롬프트');
-    }
-
-    function parseAndRenderAiGuide(allRows) {
-      const sections = [];
-      let currentSection = null;
-      let pendingTitle = '';
-
-      allRows.forEach((row) => {
-        const c0 = (row[0] || '').trim();
-        const c1 = (row[1] || '').trim();
-        const c2 = (row[2] || '').trim();
-        const c3 = (row[3] || '').trim();
-
-        if (isGuideHeaderRow(row)) {
-          currentSection = {
-            sectionTitle: pendingTitle,
-            headers: [
-              '순서',
-              c1 || '제목',
-              c2 || '상세',
-              c3 || '예시 프롬프트'
-            ],
-            items: []
-          };
-          pendingTitle = '';
-          sections.push(currentSection);
-          return;
-        }
-
-        // B열에만 텍스트가 있고 나머지 열이 비어 있는 경우 섹션 제목으로 인식
-        if (!c0 && c1 && !c2 && !c3) {
-          pendingTitle = c1;
-          currentSection = null;
-          return;
-        }
-
-        if (currentSection && (c1 || c2 || c3)) {
-          currentSection.items.push({
-            seq: c0,
-            title: c1,
-            detail: c2,
-            prompt: c3
-          });
-        }
-      });
-
-      promptStore = [];
-      const main = document.getElementById('mainContent');
-
-      if (sections.length === 0) {
-        main.innerHTML = `<div class="guide-panel"><p class="empty-note">등록된 AI 활용가이드가 없습니다.</p></div>`;
-        return;
-      }
-
-      const sectionsHTML = sections.map((sec) => {
-        const titleHTML = sec.sectionTitle
-          ? `<h2 class="guide-section-title">${escapeHTML(sec.sectionTitle)}</h2>`
-          : '';
-
-        const rowsHTML = sec.items.map((item) => {
-          let promptHTML = '';
-          if (item.prompt) {
-            const pIdx = promptStore.length;
-            promptStore.push(item.prompt);
-            promptHTML = `
-              <div class="prompt-cell-wrap">
-                <div class="prompt-text-box">${escapeHTML(item.prompt)}</div>
-                <button type="button" class="copy-btn" onclick="copyPromptText(${pIdx}, this)">복사</button>
-              </div>
-            `;
-          }
-
-          return `
-            <tr>
-              <td class="col-seq">${escapeHTML(item.seq)}</td>
-              <td class="col-title">${formatMultiline(item.title)}</td>
-              <td class="col-detail">${formatMultiline(item.detail)}</td>
-              <td class="col-prompt">${promptHTML}</td>
-            </tr>
-          `;
-        }).join('');
-
-        return `
-          <section class="guide-section-block">
-            ${titleHTML}
-            <div class="guide-panel">
-              <table class="ai-guide-table">
-                <thead>
-                  <tr>
-                    <th>${escapeHTML(sec.headers[0])}</th>
-                    <th>${escapeHTML(sec.headers[1])}</th>
-                    <th>${escapeHTML(sec.headers[2])}</th>
-                    <th>${escapeHTML(sec.headers[3])}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rowsHTML || '<tr><td colspan="4" class="empty-note">등록된 항목이 없습니다.</td></tr>'}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        `;
-      }).join('');
-
-      main.innerHTML = `<div class="guide-sections">${sectionsHTML}</div>`;
     }
 
     function parseAndRenderTrainingInfo(headers, dataRows) {
