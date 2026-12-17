@@ -81,9 +81,9 @@
 
     .header-right {
       display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 10px;
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
       text-align: right;
     }
     .header-brand {
@@ -118,7 +118,9 @@
       }
       .session-title { font-size: 21px; }
       .header-right {
+        flex-direction: column;
         align-items: flex-start;
+        gap: 10px;
         text-align: left;
       }
     }
