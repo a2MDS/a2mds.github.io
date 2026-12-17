@@ -970,7 +970,7 @@ function renderSubstCheckerKpiBar() {
   let gadslPCount = 0, unmatchedCount = 0;
   substCheckerRawRows.forEach(r => {
     const g = trimVal(r.gadsl).toUpperCase();
-    if (g === 'P' || g === 'DP' || g.includes('P')) gadslPCount++;
+    if (g === 'P') gadslPCount++;
     if (r.unmatched === 'O') unmatchedCount++;
   });
 
@@ -1064,7 +1064,7 @@ function filterSubstCheckerRows() {
     if (activeSubstCheckerKpiFilterSet.size) {
       let ok = false;
       const g = trimVal(r.gadsl).toUpperCase();
-      if (activeSubstCheckerKpiFilterSet.has('GADSL_P') && (g === 'P' || g === 'DP' || g.includes('P'))) ok = true;
+      if (activeSubstCheckerKpiFilterSet.has('GADSL_P') && g === 'P') ok = true;
       if (activeSubstCheckerKpiFilterSet.has('UNMATCHED') && r.unmatched === 'O') ok = true;
       if (!ok) return false;
     }
