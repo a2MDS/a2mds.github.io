@@ -1123,7 +1123,7 @@ function renderAdminContactsTable() {
       : `<span class="cell-ellipsis" style="display:inline-block; max-width:100%;" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</span>`;
 
     const phoneHtml = r.phone
-      ? `<span class="clickable-cid cell-ellipsis" style="max-width:100%; vertical-align:middle;" data-copy="${escapeHtmlAttr(r.phone)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" title="${escapeHtmlAttr(r.phone)} (Click to copy)">${escapeHtml(r.phone)}</span>`
+      ? `<span class="cell-ellipsis" style="display:inline-block; max-width:100%;" title="${escapeHtmlAttr(r.phone)}">${escapeHtml(r.phone)}</span>`
       : '';
 
     return `
