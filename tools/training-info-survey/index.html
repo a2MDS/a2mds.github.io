@@ -246,6 +246,7 @@
     .ai-guide-table {
       width: 100%;
       border-collapse: collapse;
+      table-layout: fixed;
     }
     .ai-guide-table th {
       background: #f1f5f9;
@@ -274,18 +275,27 @@
       word-break: keep-all;
       line-height: 1.6;
     }
+    .ai-guide-table .col-seq {
+      width: 60px;
+    }
+    .ai-guide-table .col-title {
+      width: 18%; /* 제목 */
+    }
+    .ai-guide-table .col-detail {
+      width: 30%; /* 소개 */
+    }
+    .ai-guide-table .col-prompt {
+      width: auto; /* 상세 및 프롬프트 */
+    }
     .ai-guide-table td.col-seq {
-      width: 1%;
       white-space: nowrap;
       text-align: center;
       color: var(--slate-sub);
     }
     .ai-guide-table td.col-title {
-      width: 22%;
       color: var(--slate);
     }
     .ai-guide-table td.col-detail {
-      width: 30%;
       color: var(--slate-body);
     }
     .detail-bullet-list {
@@ -317,6 +327,13 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
+    .prompt-text-box a {
+      color: inherit;
+      text-decoration: none;
+    }
+    .prompt-text-box a:hover {
+      color: var(--brand-dark);
+    }
     .copy-btn {
       flex-shrink: 0;
       display: inline-flex;
@@ -331,6 +348,7 @@
       padding: 7px 12px;
       border-radius: 8px;
       cursor: pointer;
+      text-decoration: none;
       transition: all 0.15s ease;
       white-space: nowrap;
     }
@@ -420,6 +438,19 @@
 
     function formatMultiline(str) {
       return escapeHTML(str).replace(/\r?\n/g, '<br>');
+    }
+
+    function isValidHttpsUrl(str) {
+      const value = String(str || '').trim();
+      if (!value || /\s/.test(value) || !/^https:\/\//i.test(value)) {
+        return false;
+      }
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:';
+      } catch (e) {
+        return false;
+      }
     }
 
     function formatDetailBullets(str) {
@@ -561,14 +592,24 @@
         const rowsHTML = sec.items.map((item) => {
           let promptHTML = '';
           if (item.prompt) {
-            const pIdx = promptStore.length;
-            promptStore.push(item.prompt);
-            promptHTML = `
-              <div class="prompt-cell-wrap">
-                <div class="prompt-text-box">${escapeHTML(item.prompt)}</div>
-                <button type="button" class="copy-btn" onclick="copyPromptText(${pIdx}, this)">복사</button>
-              </div>
-            `;
+            if (isValidHttpsUrl(item.prompt)) {
+              const safeUrl = escapeHTML(item.prompt.trim());
+              promptHTML = `
+                <div class="prompt-cell-wrap">
+                  <div class="prompt-text-box"><a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a></div>
+                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="copy-btn">바로가기</a>
+                </div>
+              `;
+            } else {
+              const pIdx = promptStore.length;
+              promptStore.push(item.prompt);
+              promptHTML = `
+                <div class="prompt-cell-wrap">
+                  <div class="prompt-text-box">${escapeHTML(item.prompt)}</div>
+                  <button type="button" class="copy-btn" onclick="copyPromptText(${pIdx}, this)">복사</button>
+                </div>
+              `;
+            }
           }
 
           return `
@@ -588,10 +629,10 @@
               <table class="ai-guide-table">
                 <thead>
                   <tr>
-                    <th>${escapeHTML(sec.headers[0])}</th>
-                    <th>${escapeHTML(sec.headers[1])}</th>
-                    <th>${escapeHTML(sec.headers[2])}</th>
-                    <th>${escapeHTML(sec.headers[3])}</th>
+                    <th class="col-seq">${escapeHTML(sec.headers[0])}</th>
+                    <th class="col-title">${escapeHTML(sec.headers[1])}</th>
+                    <th class="col-detail">${escapeHTML(sec.headers[2])}</th>
+                    <th class="col-prompt">${escapeHTML(sec.headers[3])}</th>
                   </tr>
                 </thead>
                 <tbody>
