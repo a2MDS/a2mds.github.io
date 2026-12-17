@@ -1030,12 +1030,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #socsUnifiedTable .col-socs-updated { width: 11%; }  /* Updated (KST) */
 #socsUnifiedTable .col-socs-action  { width: 6%; }   /* Action */
 
-/* --- [SMELTER] 5. Useful Links (#smelterUsefulLinksTable) --- */
-#smelterUsefulLinksTable .col-ul-no   { width: 5%; }  /* No. */
-#smelterUsefulLinksTable .col-ul-name { width: 25%; } /* Resource Name */
-#smelterUsefulLinksTable .col-ul-desc { width: 55%; } /* Description */
-#smelterUsefulLinksTable .col-ul-link { width: 15%; } /* Link */
-
 /* --- [MINERALS] 1. Projects Directory (#mineralsProjectsTable) --- */
 #mineralsProjectsTable .col-mp-name          { width: 14%; }  /* Project Name */
 #mineralsProjectsTable .col-mp-progress      { width: 15%; }  /* Progress */

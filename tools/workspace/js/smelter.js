@@ -1001,31 +1001,8 @@ async function deleteSocsRecord(recordId) {
 }
 
 // =========================================================================
-// 5. USEFUL LINKS, SUB-TAB SWITCHER & NORMALIZERS
+// 5. SUB-TAB SWITCHER & NORMALIZERS
 // =========================================================================
-const SMELTER_USEFUL_LINKS = [
-  { no: 1, title: 'CMRT', subTitle: 'Conflict Minerals Reporting Template', desc: 'Industry-standard reporting template for supply chain due diligence on Tantalum, Tin, Tungsten, and Gold (3TG).', url: 'https://www.responsiblemineralsinitiative.org/conflict-minerals-reporting-template/' },
-  { no: 2, title: 'EMRT', subTitle: 'Extended Minerals Reporting Template', desc: 'Industry-standard reporting template for supply chain due diligence on Cobalt, Mica, Copper, Lithium, Nickel and Natural Graphite.', url: 'https://www.responsiblemineralsinitiative.org/extended-minerals-reporting-template/' },
-  { no: 3, title: 'AMRT', subTitle: 'Additional Minerals Reporting Template', desc: 'Reporting template for minerals not covered by CMRT or EMRT.', url: 'https://www.responsiblemineralsinitiative.org/additional-minerals-reporting-template/' },
-  { no: 4, title: 'Smelter Reference Lists', subTitle: 'Master Facilities & Revision History', desc: 'Complete lists of Standard Smelters across CMRT, EMRT and AMRT, including delisted entities.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists/' },
-  { no: 5, title: 'Eligible Facilities List', subTitle: 'Active & Participating Entities', desc: 'Facilities eligible for RMAP assessment, actively participating, or under evaluation across covered minerals.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/eligible-facilities-list/' },
-  { no: 6, title: 'Public Facilities List', subTitle: 'Mine, Upstream, Pinch Point & Downstream', desc: 'Consolidated multi-tier facility list provided by RMI, including full supply chain tiers and RMAP assessment audit progress.', url: 'https://www.responsiblemineralsinitiative.org/facilities-lists/public-facilities-list/' },
-  { no: 7, title: 'EU CAHRA List', subTitle: 'Regulation (EU) 2017/821', desc: 'Indicative, non-exhaustive list of Conflict-Affected and High-Risk Areas (CAHRAs) maintained under the EU Conflict Minerals Regulation.', url: 'https://www.cahraslist.net/cahras' },
-  { no: 8, title: 'US Dodd-Frank Act Section 1502', subTitle: 'SEC Conflict Minerals Final Rule', desc: 'U.S. Securities and Exchange Commission (SEC) Final Rule on Conflict Minerals covering Covered Countries (DRC and adjoining countries).', url: 'https://www.sec.gov/files/rules/final/2012/34-67716.pdf' }
-];
-
-function renderSmelterUsefulLinks() {
-  const tbody = document.getElementById('smelterUsefulLinksBody');
-  if (!tbody) return;
-  tbody.innerHTML = SMELTER_USEFUL_LINKS.map(item => `
-    <tr>
-      <td class="data-cell text-center font-semibold text-muted" style="padding:12px 4px; font-size:0.85rem;">${item.no}</td>
-      <td class="data-cell" style="padding:12px 10px;"><strong class="text-main" style="font-size:0.9rem;">${item.title}</strong><br><span class="text-muted text-xs">${item.subTitle}</span></td>
-      <td class="data-cell text-body text-sm col-multiline" style="padding:12px 10px; line-height:1.6;">${item.desc}</td>
-      <td class="data-cell text-center" style="padding:12px 4px;"><a href="${item.url}" target="_blank" rel="noopener noreferrer" class="link-anchor-btn">View Resource ↗</a></td>
-    </tr>`).join('');
-}
-
 const toggleSmelterAuditSection = () => toggleSection('smelterAuditSummaryBody', 'smelterAuditToggleIcon', 'block');
 const toggleSmelterLevelMetalSection = () => toggleSection('smelterLevelMetalSummaryBody', 'smelterLevelMetalToggleIcon', 'flex');
 const toggleSmelterSummarySection = () => { toggleSmelterAuditSection(); toggleSmelterLevelMetalSection(); };
@@ -1042,7 +1019,6 @@ function switchSmelterSubTab(tab, btnElem) {
     renderSmelterHistoryTable();
   } else if (tab === 'analysis') document.getElementById('smelterAnalysisInput')?.focus();
   else if (tab === 'settings') renderCurrentSettingsTable();
-  else if (tab === 'links') renderSmelterUsefulLinks();
 }
 
 function normalizeCellValue(_colIdx, val) {
@@ -1255,7 +1231,6 @@ async function initSmelterModule() {
     updateMergedSocsSet();
     await fetchSmelterData('', true);
   }
-  renderSmelterUsefulLinks();
 }
 
 async function fetchSmelterRowsFromSupabase() {
