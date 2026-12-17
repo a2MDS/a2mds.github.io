@@ -30,20 +30,25 @@
       background: var(--bg);
       color: var(--slate);
       line-height: 1.5;
-      padding: 24px 24px 64px;
+      padding: 0 24px 64px;
     }
 
     .container { max-width: 1180px; margin: 0 auto; }
 
     /* Header */
     .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg);
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 20px;
+      padding-top: 12px;
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 16px;
+      margin-bottom: 22px;
       flex-wrap: wrap;
       min-height: 107px;
     }
@@ -74,14 +79,54 @@
       word-break: keep-all;
     }
 
+    .header-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+      text-align: right;
+    }
+    .header-brand {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .header-brand a {
+      color: var(--slate-sub);
+      text-decoration: none;
+      font-weight: 700;
+    }
+    .header-brand a:hover {
+      color: var(--brand);
+    }
+    .btn.btn-primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, 0.24);
+    }
+    .btn.btn-primary:hover {
+      background: var(--brand-dark);
+      border-color: var(--brand-dark);
+      color: #ffffff;
+    }
+
     @media (max-width: 640px) {
+      .header {
+        position: static;
+      }
       .session-title { font-size: 21px; }
+      .header-right {
+        align-items: flex-start;
+        text-align: left;
+      }
     }
 
     /* Toolbar & Tabs */
     .toolbar {
       display: flex;
-      justify-content: space-between;
+      justify-content: flex-end;
       align-items: center;
       margin-bottom: 22px;
       flex-wrap: wrap;
@@ -339,26 +384,21 @@
   <div class="container">
     <header class="header">
       <div class="header-left">
-        <span class="brand-tag">a2MDS Consulting · Training Guide</span>
+        <span class="brand-tag">Training Guide</span>
         <h1 class="session-title">AI 활용가이드</h1>
       </div>
+      <div class="header-right">
+        <div class="header-brand">
+          <a href="https://a2mds.com" target="_blank" rel="noopener">a2MDS Consulting ↗</a><br>
+          IMDS | Responsible Minerals | Product Environment Compliance
+        </div>
+        <a href="https://a2mds.com/contact.html" target="_blank" rel="noopener" class="btn btn-primary">전문가와 상담하기</a>
+      </div>
     </header>
-
-    <div class="toolbar">
-      <div class="session-tabs">
-        <button type="button" class="tab-btn">AI 활용가이드</button>
-      </div>
-      <div class="toolbar-actions">
-        <button type="button" class="btn" id="refreshBtn" onclick="manualRefresh()">지금 새로고침</button>
-      </div>
-    </div>
-
+    
     <div class="error-banner" id="errorBanner"></div>
     <main id="mainContent"></main>
-
-    <footer class="footer">
-      <span><a href="https://a2mds.com" target="_blank" rel="noopener"><strong>a2MDS Consulting ↗</strong></a><br>IMDS | Responsible Minerals | Product Environment Compliance</span>
-    </footer>
+    
   </div>
 
   <script>
@@ -366,7 +406,6 @@
     const AI_GUIDE_SHEET_NAME = 'AI Guide';
 
     let promptStore = [];
-    let refreshFeedbackTimer = null;
 
     function escapeHTML(str) {
       return String(str)
@@ -585,30 +624,6 @@
         setError('데이터 불러오기 실패 (구글 시트 공유 권한 및 AI Guide 탭 이름을 확인해 주세요)');
         return false;
       }
-    }
-
-    async function manualRefresh() {
-      const btn = document.getElementById('refreshBtn');
-      clearTimeout(refreshFeedbackTimer);
-      btn.disabled = true;
-      btn.classList.remove('btn-success', 'btn-error');
-      btn.textContent = '불러오는 중...';
-
-      const ok = await loadData();
-
-      btn.disabled = false;
-      if (ok) {
-        btn.classList.add('btn-success');
-        btn.textContent = '✓ 새로고침 완료';
-      } else {
-        btn.classList.add('btn-error');
-        btn.textContent = '새로고침 실패';
-      }
-
-      refreshFeedbackTimer = setTimeout(() => {
-        btn.classList.remove('btn-success', 'btn-error');
-        btn.textContent = '지금 새로고침';
-      }, 1800);
     }
 
     loadData();
