@@ -3,10 +3,10 @@
    ========================================================================= */
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
 const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
-const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 11, 'substances');
+const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 12, 'substances');
 
 // Master Dataset States
-// Row layout: [0:CAS, 1:Name, 2:Name (Alt), 3:GADSL, 4:ECHA, 5:Prop65, 6:K-REACH/POPs, 7:Group, 8:Emerging, 9:Tags]
+// Row layout: [0:CAS, 1:Name, 2:Name (Alt), 3:GADSL, 4:Global Reg. Index, 5:K-REACH/POPs, 6:Group, 7:Emerging, 8:Tags]
 let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
@@ -22,12 +22,11 @@ const substIndicesConfig = {
   nameIdx: 1,
   nameAltIdx: 2,
   gadslIdx: 3,
-  echaIdx: 4,
-  prop65Idx: 5,
-  kreachIdx: 6,
-  groupIdx: 7,
-  emergingIdx: 8,
-  tagsIdx: 9
+  globalRegIdx: 4,
+  kreachIdx: 5,
+  groupIdx: 6,
+  emergingIdx: 7,
+  tagsIdx: 8
 };
 
 // Substance Checker States
@@ -121,10 +120,21 @@ const clearSubstIndexedDB = () => substIdb.clear();
  */
 function buildColumnTokenTooltip(colIdx, labelTitle) {
   const tokenSet = new Set();
+  const isGlobalReg = colIdx === substIndicesConfig.globalRegIdx;
+
   substanceDataset.forEach(row => {
     const raw = trimVal(row[colIdx]);
     if (!raw) return;
-    raw.split('|').map(t => t.replace(/\s*\(.*$/, '').trim()).filter(Boolean).forEach(tok => tokenSet.add(tok));
+    raw.split('|').forEach(part => {
+      const trimmed = part.trim();
+      if (!trimmed) return;
+      if (isGlobalReg) {
+        tokenSet.add(/^prop65\s*\(/i.test(trimmed) ? 'Prop65' : trimmed);
+      } else {
+        const cleaned = trimmed.replace(/\s*\(.*$/, '').trim();
+        if (cleaned) tokenSet.add(cleaned);
+      }
+    });
   });
 
   if (!tokenSet.size) return `${labelTitle}: No values available`;
@@ -142,8 +152,7 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
 
 function updateSubstHeaderHintTooltips() {
   const hintCols = [
-    { idx: substIndicesConfig.echaIdx, label: 'ECHA' },
-    { idx: substIndicesConfig.prop65Idx, label: 'Prop65' },
+    { idx: substIndicesConfig.globalRegIdx, label: 'Global Reg. Index' },
     { idx: substIndicesConfig.kreachIdx, label: 'K-REACH/POPs' }
   ];
   hintCols.forEach(({ idx, label }) => {
@@ -154,8 +163,7 @@ function updateSubstHeaderHintTooltips() {
 
 function updateCheckerHeaderHintTooltips() {
   const hintCols = [
-    { id: 'checkerColHint_echa', idx: substIndicesConfig.echaIdx, label: 'ECHA' },
-    { id: 'checkerColHint_prop65', idx: substIndicesConfig.prop65Idx, label: 'Prop65' },
+    { id: 'checkerColHint_globalReg', idx: substIndicesConfig.globalRegIdx, label: 'Global Reg. Index' },
     { id: 'checkerColHint_kreachPops', idx: substIndicesConfig.kreachIdx, label: 'K-REACH/POPs' }
   ];
   hintCols.forEach(({ id, idx, label }) => {
@@ -187,7 +195,7 @@ async function initSubstanceModule() {
   try {
     updateChemhubAdminUI();
     const cached = await substIdb.load();
-    if (cached?.rows?.length && cached.headers?.length === 10 && cached.headers[2] === 'Name (Alt)') {
+    if (cached?.rows?.length && cached.headers?.length === 9 && cached.headers[4] === 'Global Reg. Index') {
       substRawHeaders = cached.headers;
       substanceDataset = cached.rows;
       window.substanceDataset = substanceDataset;
@@ -215,7 +223,7 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000, pageCount = 6;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,echa,prop65,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
@@ -239,8 +247,7 @@ async function fetchSupabaseSubstanceLightAll() {
       item.name || '',
       item.name_alt || '',
       item.gadsl || '',
-      item.echa || '',
-      item.prop65 || '',
+      item.global_reg_index || '',
       item.kreach_pops || '',
       item.substance_group || '',
       item.emerging || '',
@@ -249,7 +256,7 @@ async function fetchSupabaseSubstanceLightAll() {
   });
 
   return {
-    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Group', 'Emerging', 'Tags'],
+    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL', 'Global Reg. Index', 'K-REACH/POPs', 'Group', 'Emerging', 'Tags'],
     data: mappedData,
     lastUpdated: latestIso ? formatKstDateTime(latestIso) : ''
   };
@@ -263,8 +270,8 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
     const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
     const isUpToDate = Boolean(
       substanceDataset.length > 0 &&
-      substRawHeaders.length === 10 &&
-      substRawHeaders[2] === 'Name (Alt)' &&
+      substRawHeaders.length === 9 &&
+      substRawHeaders[4] === 'Global Reg. Index' &&
       remoteLatestTs &&
       substCurrentLastUpdated === remoteLatestTs
     );
@@ -313,14 +320,13 @@ const SUBST_COL_CLASSES = [
   'col-name',         // 1: Name
   'col-name-alt',     // 2: Name (Alt)
   'col-gadsl',        // 3: GADSL
-  'col-echa',         // 4: ECHA
-  'col-prop65',       // 5: Prop65
-  'col-kreach'        // 6: K-REACH/POPs
+  'col-global-reg',   // 4: Global Reg. Index
+  'col-kreach'        // 5: K-REACH/POPs
 ];
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 7);
+  substDisplayHeaders = substRawHeaders.slice(0, 6);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -336,8 +342,7 @@ function setupSubstHeadersAndBuildTable() {
   filterRow.innerHTML = '<th class="filter-cell col-no"></th>';
 
   const hintCols = new Set([
-    substIndicesConfig.echaIdx,
-    substIndicesConfig.prop65Idx,
+    substIndicesConfig.globalRegIdx,
     substIndicesConfig.kreachIdx
   ]);
   const dropdownCols = new Set([
@@ -721,7 +726,7 @@ function renderSubstCurrentPage() {
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="8" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="7" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
@@ -749,7 +754,7 @@ function resetSubstanceFilters() {
 }
 
 // =========================================================================
-// 4. ON-DEMAND SUBSTANCE DETAILS DRAWER (K~S Meta Data + J/R/S Details)
+// 4. ON-DEMAND SUBSTANCE DETAILS DRAWER (J~R Meta Data + I/Q/R Details)
 // =========================================================================
 async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
   const resp = await fetch(`${SUBST_SUPABASE_URL}/rest/v1/rpc/get_substance_detail`, {
@@ -819,8 +824,7 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   ];
 
   const fullWidthRegFields = [
-    { label: 'ECHA', val: cleanD(detail.echa || fallbackExtra.echa) },
-    { label: 'Prop65', val: cleanD(detail.prop65 || fallbackExtra.prop65) },
+    { label: 'Global Reg. Index', val: cleanD(detail.global_reg_index || fallbackExtra.global_reg_index) },
     { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) },
     { label: 'Substance Group', val: cleanD(detail.substance_group || fallbackExtra.substance_group) }
   ];
@@ -841,7 +845,7 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 
     infoCard.innerHTML = topGridHtml + dividerHtml + bottomRowsHtml;
   }
-  // J column (GADSL Details) placed right after Tags, followed by R & S columns
+
   const detailRows = [
     { label: 'GADSL Details', val: detail.gadsl_details },
     { label: 'Generic Applications / Remarks', val: detail.remarks },
@@ -856,11 +860,10 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
-  await openSubstDetailsDrawerByCasName(row[0], row[1], row[8], {
-    echa: row[4],
-    prop65: row[5],
-    kreach_pops: row[6],
-    substance_group: row[7]
+  await openSubstDetailsDrawerByCasName(row[0], row[1], row[7], {
+    global_reg_index: row[4],
+    kreach_pops: row[5],
+    substance_group: row[6]
   });
 }
 
@@ -868,7 +871,7 @@ const closeDrawer = () => document.getElementById('drawerOverlay')?.style.setPro
 
 // =========================================================================
 // 5. SUBSTANCE CHECKER ENGINE
-// Columns: No. | CAS | Name | GADSL | ECHA | Prop65 | K-REACH/POPs | Group | Emerging | Details
+// Columns: No. | CAS | Name | Name (Alt) | GADSL | Global Reg. Index | K-REACH/POPs | Emerging
 // =========================================================================
 function parseSubstInputItems(text) {
   if (!text) return [];
@@ -926,11 +929,10 @@ function runSubstChecker() {
           name: trimVal(matched[1]) || rawName || '',
           nameAlt: trimVal(matched[2]),
           gadsl: trimVal(matched[3]),
-          echa: trimVal(matched[4]),
-          prop65: trimVal(matched[5]),
-          kreachPops: trimVal(matched[6]),
-          substanceGroup: trimVal(matched[7]),
-          emerging: trimVal(matched[8]),
+          globalRegIndex: trimVal(matched[4]),
+          kreachPops: trimVal(matched[5]),
+          substanceGroup: trimVal(matched[6]),
+          emerging: trimVal(matched[7]),
           unmatched: ''
         }
       : {
@@ -938,8 +940,7 @@ function runSubstChecker() {
           name: rawName || 'Unknown / Not in Master DB',
           nameAlt: '',
           gadsl: '',
-          echa: '',
-          prop65: '',
+          globalRegIndex: '',
           kreachPops: '',
           substanceGroup: '',
           emerging: '',
@@ -994,7 +995,7 @@ function toggleSubstCheckerKpiFilter(type) {
 }
 
 function resetSubstCheckerFilterInputs() {
-  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterNameAlt', 'checkerFilterEcha', 'checkerFilterProp65', 'checkerFilterKreach'].forEach(id => {
+  ['checkerFilterCas', 'checkerFilterName', 'checkerFilterNameAlt', 'checkerFilterGlobalReg', 'checkerFilterKreach'].forEach(id => {
     const el = document.getElementById(id); if (el) el.value = '';
   });
   ['gadsl', 'emerging'].forEach(k => {
@@ -1087,7 +1088,7 @@ function renderSubstCheckerTable() {
   if (badge) badge.textContent = `Showing ${substCheckerFilteredRows.length} of ${substCheckerRawRows.length} records`;
 
   if (!substCheckerFilteredRows.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-state-row text-sm">No matching substance records found.</td></tr>';
     return;
   }
 
@@ -1112,8 +1113,7 @@ function renderSubstCheckerTable() {
         <td class="data-cell text-sm cell-ellipsis" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</td>
         <td class="data-cell text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.nameAlt))}">${escapeHtml(cleanVal(r.nameAlt))}</td>
         <td class="data-cell text-center">${renderGadslBadge(r.gadsl)}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.echa))}">${escapeHtml(cleanVal(r.echa))}</td>
-        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.prop65))}">${escapeHtml(cleanVal(r.prop65))}</td>
+        <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.globalRegIndex))}">${escapeHtml(cleanVal(r.globalRegIndex))}</td>
         <td class="data-cell text-left text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.kreachPops))}">${escapeHtml(cleanVal(r.kreachPops))}</td>
         <td class="data-cell text-center text-sm cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.emerging))}">${escapeHtml(cleanVal(r.emerging))}</td>
       </tr>`;
@@ -1124,8 +1124,7 @@ async function openSubstRemarksModal(filteredIdx) {
   const row = substCheckerFilteredRows[filteredIdx];
   if (!row) return;
   await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging, {
-    echa: row.echa,
-    prop65: row.prop65,
+    global_reg_index: row.globalRegIndex,
     kreach_pops: row.kreachPops,
     substance_group: row.substanceGroup
   });
@@ -1136,9 +1135,9 @@ const closeSubstRemarksModal = () => document.getElementById('substRemarksModal'
 async function copySubstCheckerTable() {
   if (!substCheckerFilteredRows.length) return alert('No substance analysis records available to copy.');
   const btn = document.getElementById('btnCopySubstChecker');
-  const headers = ['No.', 'CAS', 'Name', 'Name (Alt)', 'GADSL', 'ECHA', 'Prop65', 'K-REACH/POPs', 'Emerging'];
+  const headers = ['No.', 'CAS', 'Name', 'Name (Alt)', 'GADSL', 'Global Reg. Index', 'K-REACH/POPs', 'Emerging'];
   const rowsData = substCheckerFilteredRows.map((r, i) => [
-    i + 1, r.cas, r.name, r.nameAlt, r.gadsl, r.echa, r.prop65, r.kreachPops, r.emerging
+    i + 1, r.cas, r.name, r.nameAlt, r.gadsl, r.globalRegIndex, r.kreachPops, r.emerging
   ]);
   const ok = await copyFormattedTableToClipboard(headers, rowsData, btn, btn?.innerHTML || '📋 Copy');
   if (!ok) alert('Failed to copy table.');

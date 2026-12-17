@@ -19,7 +19,7 @@
   <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=6.2">
+  <link rel="stylesheet" href="style.css?v=6.3">
 </head>
 <body>
 
@@ -975,11 +975,11 @@
           <div class="viewer-title"><span>Master Index</span> <span class="viewer-badge" id="substViewerBadgeCount">Syncing...</span></div>
           <div class="viewer-actions flex-start gap-2">
             <div class="multiselect-container" style="width:420px; min-width:300px; max-width:460px;">
-              <button type="button" class="multiselect-btn" id="substMsBtn_7" onclick="toggleSubstGroupDropdown()" style="height:31px; padding:5px 10px; font-size:0.82rem; font-weight:600; color:#475569; background:var(--bg-slate); border-color:var(--border-gray); gap:8px;">
-                <span class="multiselect-btn-text" id="substMsText_7" style="font-weight:600;">Substance Group: All</span>
+              <button type="button" class="multiselect-btn" id="substMsBtn_6" onclick="toggleSubstGroupDropdown()" style="height:31px; padding:5px 10px; font-size:0.82rem; font-weight:600; color:#475569; background:var(--bg-slate); border-color:var(--border-gray); gap:8px;">
+                <span class="multiselect-btn-text" id="substMsText_6" style="font-weight:600;">Substance Group: All</span>
                 <span class="text-xs text-muted">▼</span>
               </button>
-              <div class="multiselect-dropdown" id="substMsDropdown_7" style="min-width:420px; max-width:520px; max-height:360px; padding:0; overflow:hidden;"></div>
+              <div class="multiselect-dropdown" id="substMsDropdown_6" style="min-width:420px; max-width:520px; max-height:360px; padding:0; overflow:hidden;"></div>
             </div>
             <button type="button" class="btn-action-soft" onclick="resetSubstanceFilters()" data-tooltip="Clear all keyword filters and reset table search">🧹 Clear</button>
           </div>
@@ -1045,8 +1045,7 @@
               <col class="col-sc-name">
               <col class="col-sc-name-alt">
               <col class="col-sc-gadsl">
-              <col class="col-sc-echa">
-              <col class="col-sc-prop65">
+              <col class="col-sc-global-reg">
               <col class="col-sc-kreach">
               <col class="col-sc-emerging">
             </colgroup>
@@ -1057,8 +1056,7 @@
                 <th class="data-table-th">Name</th>
                 <th class="data-table-th">Name (Alt)</th>
                 <th class="data-table-th">GADSL</th>
-                <th class="data-table-th">ECHA <span class="header-hint-badge" id="checkerColHint_echa" data-tooltip="Loading values...">?</span></th>
-                <th class="data-table-th">Prop65 <span class="header-hint-badge" id="checkerColHint_prop65" data-tooltip="Loading values...">?</span></th>
+                <th class="data-table-th">Global Reg. Index <span class="header-hint-badge" id="checkerColHint_globalReg" data-tooltip="Loading values...">?</span></th>
                 <th class="data-table-th">K-REACH/POPs <span class="header-hint-badge" id="checkerColHint_kreachPops" data-tooltip="Loading values...">?</span></th>
                 <th class="data-table-th">Emerging</th>
               </tr>
@@ -1076,8 +1074,7 @@
                     <div class="multiselect-dropdown" id="checkerMsDropdown_gadsl"></div>
                   </div>
                 </th>
-                <th class="filter-th"><input type="text" id="checkerFilterEcha" class="filter-input" placeholder="ECHA..." oninput="onSubstCheckerFilterChange('echa', this.value)"></th>
-                <th class="filter-th"><input type="text" id="checkerFilterProp65" class="filter-input" placeholder="Prop65..." oninput="onSubstCheckerFilterChange('prop65', this.value)"></th>
+                <th class="filter-th"><input type="text" id="checkerFilterGlobalReg" class="filter-input" placeholder="Global Reg..." oninput="onSubstCheckerFilterChange('globalRegIndex', this.value)"></th>
                 <th class="filter-th"><input type="text" id="checkerFilterKreach" class="filter-input" placeholder="K-REACH..." oninput="onSubstCheckerFilterChange('kreachPops', this.value)"></th>
                 <th class="filter-th">
                   <div class="multiselect-container">
@@ -2327,7 +2324,7 @@
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=4.7"></script>
-<script src="js/chemhub.js?v=3.6"></script>
+<script src="js/chemhub.js?v=3.7"></script>
 <script src="js/imds_application.js?v=4.1"></script>
 <script src="js/imds_app_guide.js?v=2.0"></script>
 <script src="js/imds_classification.js?v=2.0"></script>
