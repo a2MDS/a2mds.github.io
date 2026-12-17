@@ -334,7 +334,7 @@ table.timeline-table tbody tr:last-child td { border-bottom: none; }
 .milestone-badge {
   background: transparent; border: none; color: #1e293b; padding: 0;
   display: inline-block; white-space: pre-line; font-size: 0.78rem;
-  font-weight: 400; text-align: center; line-height: 1.45;
+  font-weight: 400; text-align: left; line-height: 1.45;
 }
 .timeline-table a, #substTimelineWrapper a { text-decoration: none !important; }
 .timeline-table a:hover, #substTimelineWrapper a:hover { text-decoration: underline !important; }

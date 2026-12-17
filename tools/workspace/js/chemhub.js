@@ -1192,8 +1192,6 @@ async function loadAndRenderIndustryUpdates(forceRefresh = false) {
   renderSubstRegNewsTable();
 }
 
-const reloadIndustryUpdates = () => loadAndRenderIndustryUpdates(true);
-
 function getSubstRegNewsSummaryText(row) {
   const rawSummary = cleanVal(row.summary);
   if (rawSummary) return { text: rawSummary, isPlaceholder: false };
@@ -1836,7 +1834,6 @@ Object.assign(window, {
   openSubstRemarksModal,
   closeSubstRemarksModal,
   copySubstCheckerTable,
-  reloadIndustryUpdates,
   renderSubstRegNewsTable,
   toggleSubstRegNewsDropdown,
   onSubstRegNewsFilterChange,

@@ -357,9 +357,6 @@ async function syncAfterSocsMutation() {
 // =========================================================================
 // 3. UNIFIED SETTINGS SUB-TAB (CAHRAs & SoCs)
 // =========================================================================
-const openManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'flex');
-const closeManualModal = () => document.getElementById('manualModal')?.style.setProperty('display', 'none');
-
 function switchSettingsInnerTab(tab, btnElem) {
   currentSettingsInnerTab = tab === 'socs' ? 'socs' : 'cahra';
   document.querySelectorAll('#smelterSubPaneSettings .gadsl-sub-tab-btn').forEach(b => b.classList.remove('active'));
@@ -2037,8 +2034,6 @@ Object.assign(window, {
   closeSocsEditModal,
   saveSocsRecord,
   deleteSocsRecord,
-  openManualModal,
-  closeManualModal,
   clearSmelterAnalysisInput,
   runSmelterAnalysis,
   toggleAnalysisKpiFilter,

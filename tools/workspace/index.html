@@ -735,29 +735,6 @@
   </div>
 </div>
 
-<!-- Smelter: Manual Modal -->
-<div id="manualModal" class="modal-overlay">
-  <div class="modal-card modal-card-flex" style="max-width:820px;">
-    <div class="modal-header-row">
-      <h3 class="modal-title-text">📖 Smelter Log User Manual</h3>
-      <button type="button" class="drawer-close" onclick="closeManualModal()">&times;</button>
-    </div>
-    <div class="text-body" style="overflow-y:auto; font-size:0.88rem; line-height:1.65; padding-right:8px;">
-      <div class="bg-slate" style="border:1px solid var(--border-gray); border-left:4px solid var(--primary-green); border-radius:6px; padding:14px 16px;">
-        <h4 class="text-main" style="margin:0 0 6px; font-size:0.95rem;">1. Data Ingestion &amp; Status Mapping</h4>
-        <ul style="margin:0; padding-left:20px;">
-          <li><strong>Template Aggregation:</strong> Combines facilities from CMRT, EMRT, AMRT, and RMI Public List by Facility ID (CID).</li>
-          <li><strong>DD Audit Matching:</strong> Matches against official Conformant &amp; Active lists.</li>
-          <li><strong>CAHRA Identification:</strong> Automatically matches facility country against EU Regulation (EU) 2017/821 and US Dodd-Frank Act 1502 standards.</li>
-          <li><strong>User-defined Smelters of Concern:</strong> Automatically matches facilities manually defined by the user.</li>
-          <li><strong>Revision Tracking:</strong> Preserves delisted facilities and flags them as "Removed".</li>
-          <li><strong>In-depth Verification:</strong> Filters across all columns including Operation, Level, and CAHRA Basis.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- Smelter: CAHRA Add / Edit Modal -->
 <div id="cahraEditModal" class="modal-overlay" onclick="if(event.target.id==='cahraEditModal') closeCahraEditModal()">
   <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
@@ -1104,7 +1081,6 @@
           <div class="viewer-title"><span>Regulatory Feed</span><span class="viewer-badge" id="substRegNewsBadgeCount">0 items</span></div>
           <div class="viewer-actions">
             <button type="button" class="btn-act btn-save-all" id="btnRegNewsAdminAdd" style="display:none;" onclick="openIndustryUpdateModal()" data-tooltip="Admin Only: Add new update">+ Add</button>
-            <button type="button" class="btn-action-soft" onclick="reloadIndustryUpdates()" data-tooltip="Refresh Feed">🔄 Refresh</button>
             <button type="button" class="btn-action-soft" onclick="resetSubstRegNewsFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
         </div>
@@ -1422,7 +1398,6 @@
           <div class="viewer-title"><span>Master Index</span><span class="viewer-badge" id="smelterViewerBadgeCount">0 facilities</span></div>
           <div class="viewer-actions flex-start gap-2">
             <span id="smelterSummaryUpdateDate" class="last-modified-badge" style="font-size:0.76rem; padding:4px 8px;">Latest Harvest: Checking...</span>
-            <button type="button" class="btn-action-soft" onclick="openManualModal()" data-tooltip="Detailed Guide to How Smelter Log Works">📖 Manual</button>
             <button type="button" class="btn-action-soft" onclick="resetSmelterFilters()" data-tooltip="Clear all keyword filters">🧹 Clear</button>
           </div>
         </div>
