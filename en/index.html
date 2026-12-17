@@ -22,7 +22,6 @@
             --border-gray: #e5e7eb;
         }
 
-        /* 가로 스크롤 및 삐져나감 원천 차단 */
         *, *::before, *::after {
             box-sizing: border-box;
         }
@@ -129,7 +128,6 @@
         .lang-kr-btn { font-weight: 700 !important; color: var(--primary-blue) !important; }
         .lang-kr-btn:hover { color: #1d4ed8 !important; }
 
-        /* 💡 Inquiry 버튼: 평상시 솔리드 그린 강조 + 마우스 호버 시 소프트 그린 전환 */
         .inquiry-btn { 
             font-weight: 700 !important; 
             color: #ffffff !important; 
@@ -558,6 +556,40 @@
             margin: 0.3rem 0;
         }
 
+        .recent-activities { 
+            max-width: 1200px; 
+            margin: 2rem auto 0 auto; 
+            padding: 1.8rem 2rem; 
+            background-color: #f8fafc; 
+            border: 1px solid #e2e8f0;
+            border-left: 5px solid #16a34a; 
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        }
+        .recent-activities-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #cbd5e1;
+        }
+        .recent-activities h3 { 
+            font-size: 1.45rem; 
+            font-weight: 700; 
+            color: #0f172a; 
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            letter-spacing: -0.02em;
+        }
+        .recent-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.65rem; }
+        .recent-list li { position: relative; padding-left: 1.3rem; font-size: 1.02rem; line-height: 1.6; }
+        .recent-list li::before { content: "•"; position: absolute; left: 0; top: -1px; color: #16a34a; font-size: 1.25rem; }
+        .recent-link { color: #334155; text-decoration: none; font-weight: 500; transition: color 0.2s, text-decoration 0.2s; }
+        .recent-link:hover { color: #16a34a; text-decoration: underline; }
+
         .training-action-group {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
@@ -570,7 +602,7 @@
             text-align: center;
             text-decoration: none;
             padding: 0.95rem 0;
-            font-size: 1.15rem;
+            font-size: 1.1rem;
             font-weight: 700;
             border-radius: 6px;
             box-sizing: border-box;
@@ -807,13 +839,14 @@
             font-weight: 600; 
             border-radius: 4px; 
             transition: background-color 0.2s ease; 
-            border: none; 
+            border: 1px solid var(--primary-green); 
             cursor: pointer; 
             white-space: nowrap; 
         }
         .outsourcing-action-btn:hover,
         .solutions-action-btn:hover { 
             background-color: var(--hover-green); 
+            border-color: var(--hover-green);
         }
 
         .view-details-btn {
@@ -838,7 +871,7 @@
         }
 
         /* ========================================================
-           [SOLUTIONS SECTION]
+           [SOLUTIONS SECTION — Workspace & APA Suites]
            ======================================================== */
         .solutions-intro-header {
             text-align: center;
@@ -858,19 +891,142 @@
             color: var(--body-text);
             margin: 0.3rem 0;
         }
-        
-        .solution-section-title {
+
+        .workspace-highlight-section,
+        .apa-highlight-section {
+            background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 3rem 2rem;
+            margin-bottom: 3rem;
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
             text-align: center;
-            margin-bottom: 2rem;
-            font-size: 1.6rem;
+        }
+        .apa-highlight-section {
+            margin-bottom: 1rem;
+        }
+
+        .workspace-badge {
+            display: inline-block;
+            background-color: #dcfce7;
+            color: #15803d;
+            font-size: 1.2rem;
             font-weight: 700;
-            color: var(--dark-gray);
+            padding: 6px 18px;
+            border-radius: 20px;
+            margin-bottom: 1.1rem;
+            letter-spacing: 0.02em;
+        }
+
+        .workspace-sub {
+            font-size: 1.08rem;
+            color: #475569;
+            margin: 0 auto 2.2rem auto;
+            max-width: 860px;
+            line-height: 1.65;
+        }
+
+        .browser-mockup-frame {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            box-shadow: 0 16px 30px -10px rgba(15, 23, 42, 0.1);
+            overflow: hidden;
+            margin: 0 auto 2.5rem auto;
+            max-width: 1100px;
+        }
+        .browser-mockup-header {
+            background-color: #f1f5f9;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .browser-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .browser-dot.red { background-color: #ef4444; }
+        .browser-dot.yellow { background-color: #f59e0b; }
+        .browser-dot.green { background-color: #10b981; }
+        .browser-mockup-body {
+            width: 100%;
+            background-color: #f8fafc;
+        }
+        .browser-mockup-body img {
+            width: 100%;
+            height: auto;
+            display: block;
+            object-fit: cover;
+        }
+
+        .module-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+            text-align: left;
+            margin-bottom: 1rem;
+        }
+        .module-card {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 1.5rem;
+            transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+        }
+        .module-card:hover {
+            border-color: #16a34a;
+            box-shadow: 0 6px 14px rgba(22, 163, 74, 0.08);
+            transform: translateY(-2px);
+        }
+        .module-card-header {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+            margin-bottom: 0.7rem;
+        }
+        .module-card-title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .module-card-title::before {
+            content: "";
+            display: inline-block;
+            width: 4px;
+            height: 16px;
+            background-color: #16a34a;
+            border-radius: 2px;
+        }
+        .module-card-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 4px;
+            background-color: #f1f5f9;
+            color: #475569;
+        }
+        .module-card-desc {
+            font-size: 0.95rem;
+            color: #4b5563;
+            line-height: 1.65;
+            margin: 0;
         }
 
         .solution-grid { 
             display: grid; 
             grid-template-columns: repeat(2, 1fr); 
             gap: 1.75rem; 
+            text-align: left;
         }
         
         .solution-card { 
@@ -935,7 +1091,7 @@
             object-fit: cover; 
         }
 
-       /* ========================================================
+        /* ========================================================
            [FOOTER SECTION]
            ======================================================== */
         footer { 
@@ -1047,6 +1203,9 @@
             .coop-box { flex: 0 0 auto; width: 100%; height: auto; max-width: 100%; min-height: 220px; }
             .grid-text-box { min-height: auto; }
 
+            .recent-activities { padding: 1.2rem 1rem; margin-top: 1.5rem; }
+            .recent-activities h3 { font-size: 1.25rem; }
+
             .training-grid { grid-template-columns: 1fr; gap: 2.5rem; margin-top: 2rem; }
             .training-card-img-box { height: 260px; }
             
@@ -1060,6 +1219,17 @@
             }
             
             .service-grid { grid-template-columns: 1fr; gap: 1rem; }
+
+            .workspace-highlight-section,
+            .apa-highlight-section {
+                padding: 2rem 1rem;
+                margin-bottom: 2.5rem;
+            }
+            .workspace-badge { font-size: 1.1rem; padding: 5px 14px; }
+            .workspace-sub { font-size: 0.98rem; margin-bottom: 1.8rem; }
+            .module-grid { grid-template-columns: 1fr; gap: 1rem; }
+            .module-card { padding: 1.25rem; }
+
             .solution-grid { grid-template-columns: 1fr; gap: 1.25rem; }
             .solution-card { padding: 1.25rem; }
             .sol-card-img-box { height: 140px; }
@@ -1102,7 +1272,7 @@
 </head>
 <body>
 
-    <!-- 1. 공통 상단 메뉴 바 -->
+    <!-- 1. Common Top Navigation Bar -->
     <header>
         <div class="nav-container">
             <a href="/en/" class="brand-logo-box">
@@ -1135,7 +1305,7 @@
                 </div>
             </div>
 
-            <!-- Why a2MDS? 영역 -->
+            <!-- Why a2MDS? -->
             <section class="why-section">
                 <div class="why-container">
                     <h2 class="why-title">Why a2MDS?</h2>
@@ -1204,20 +1374,20 @@
 
                     <div class="home-card">
                         <div class="card-img-box">
-                            <img src="../images/solution.jpg" alt="Automation Solutions" onerror="this.onerror=null; this.insertAdjacentHTML('afterend', `<div style='width:100%;height:100%;background:%23f1f5f9;display:flex;align-items:center;justify-content:center;color:%2394a3b8;font-family:sans-serif;font-size:12px;text-align:center;padding:10px;'>${this.alt}</div>`); this.remove();">
+                            <img src="../images/solution.jpg" alt="AI·Software Solutions" onerror="this.onerror=null; this.insertAdjacentHTML('afterend', `<div style='width:100%;height:100%;background:%23f1f5f9;display:flex;align-items:center;justify-content:center;color:%2394a3b8;font-family:sans-serif;font-size:12px;text-align:center;padding:10px;'>${this.alt}</div>`); this.remove();">
                         </div>
                         <div class="card-text-box">
                             <div class="card-title"><a href="/en/#solutions">🧮 AI·Software</a></div>
-                            <div class="card-desc"><strong>AI</strong> capabilities & APA Engineering solutions for <strong>Cost-effective, Streamlined workflows</strong>.</div>
+                            <div class="card-desc">Combining <strong>expert data</strong>, <strong>AI capabilities</strong>, and APA Engineering solutions for <strong>cost-effective, streamlined workflows</strong>.</div>
                         </div>
                     </div>
 
                     <div class="home-card">
                         <div class="card-img-box">
-                            <img src="../images/insights.jpg" alt="Insights" onerror="this.onerror=null; this.insertAdjacentHTML('afterend', `<div style='width:100%;height:100%;background:%23f1f5f9;display:flex;align-items:center;justify-content:center;color:%2394a3b8;font-family:sans-serif;font-size:12px;text-align:center;padding:10px;'>${this.alt}</div>`); this.remove();">
+                            <img src="../images/insights.jpg" alt="Library" onerror="this.onerror=null; this.insertAdjacentHTML('afterend', `<div style='width:100%;height:100%;background:%23f1f5f9;display:flex;align-items:center;justify-content:center;color:%2394a3b8;font-family:sans-serif;font-size:12px;text-align:center;padding:10px;'>${this.alt}</div>`); this.remove();">
                         </div>
                         <div class="card-text-box">
-                            <div class="card-title"><a href="https://blog.naver.com/a2mds" target="_blank">📰 Insights</a></div>
+                            <div class="card-title"><a href="/en/library">📰 Library</a></div>
                             <div class="card-desc">Essential regulatory updates transformed into <strong>Clear, Actionable Compliance Strategies</strong>.</div>
                         </div>
                     </div>
@@ -1301,18 +1471,42 @@
         <!-- TRAINING SECTION -->
         <section id="training" class="container" style="border-top: 1px solid var(--border-gray);">
             <div class="training-intro-header">
-                <h2>Tailored & Customizable Curriculum</h2>
-                <p>Build your capabilities through <strong>practical curriculm</strong> based on real-world data and project experience.<br>Explore our curriculum brochure to view the full details.</p>
+                <h2>AI-Powered Tailored Compliance Training</h2>
+                <p>Through hands-on, customized training and consulting utilizing <strong>AI tools</strong>, we help your team apply what they learn directly to daily operations. Build your capabilities in IMDS, product environmental regulations, and responsible minerals.</p>
+            </div>
+
+            <!-- Key Training & Project Examples -->
+            <div class="recent-activities">
+                <div class="recent-activities-header">
+                    <h3>Key Training &amp; Project Examples</h3>
+                </div>
+                <ul class="recent-list">
+                    <li>
+                        <a href="https://blog.naver.com/a2mds/224340459361" target="_blank" rel="noopener noreferrer" class="recent-link">ELV, REACH, POPs, GADSL &amp; IMDS Fundamentals Training for Global Tier-1 Overseas Staff (<span style="color:#16a34a;">View Details →</span>)</a>
+                    </li>
+                    <li>
+                        <a href="https://blog.naver.com/a2mds/224267605938" target="_blank" rel="noopener noreferrer" class="recent-link">IMDS Fundamentals Enhancement Training Hosted by KORECA (<span style="color:#16a34a;">View Details →</span>)</a>
+                    </li>
+                    <li>
+                        <a href="https://blog.naver.com/a2mds/224354097136" target="_blank" rel="noopener noreferrer" class="recent-link">IMDS, Responsible Minerals &amp; Product Environmental Compliance Training for Global Tier-1 Supply Chain (with KORECA) (<span style="color:#16a34a;">View Details →</span>)</a>
+                    </li>
+                    <li>
+                        <a href="https://blog.naver.com/a2mds/224408760085" target="_blank" rel="noopener noreferrer" class="recent-link">ELVR Webinar Presentation Hosted by APA Engineering (<span style="color:#16a34a;">View Details →</span>)</a>
+                    </li>
+                    <li>
+                        <a href="https://blog.naver.com/a2mds/224500846083" target="_blank" rel="noopener noreferrer" class="recent-link">Responsible Minerals Webinar Presentation Hosted by APA Engineering (<span style="color:#16a34a;">View Details →</span>)</a>
+                    </li>
+                </ul>
             </div>
 
             <div class="training-action-group">
                 <a href="/en/contact" class="training-big-btn primary" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_training_cta'); }">
                     Customized Training Inquiry 
                 </a>
-                <a href="https://blog.naver.com/PostList.naver?blogId=a2mds&from=postList&categoryNo=21" target="_blank" class="training-big-btn outline">
-                    Training Information & History                    
+                <a href="https://blog.naver.com/PostList.naver?blogId=a2mds&from=postList&categoryNo=21" target="_blank" rel="noopener noreferrer" class="training-big-btn outline">
+                    Training Information &amp; History                    
                 </a>
-                <a href="https://blog.naver.com/a2mds/224342310858" target="_blank" class="training-big-btn history-btn">
+                <a href="https://blog.naver.com/a2mds/224342310858" target="_blank" rel="noopener noreferrer" class="training-big-btn history-btn">
                     KORECA-Partnered Training
                 </a>
             </div>
@@ -1404,7 +1598,7 @@
 
                     <div class="service-card card-etc">
                         <div class="card-header">
-                            <h4>Global Regulations & ESG</h4>
+                            <h4>Global Regulations &amp; ESG</h4>
                         </div>
                         <ul class="card-list">
                             <li>Supply chain ESG data mapping</li>
@@ -1419,8 +1613,8 @@
                     <a href="/en/contact" class="outsourcing-action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_outsourcing_cta'); }">
                         Outsourcing Inquiry
                     </a>
-                    <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" class="view-details-btn">
-                        APA Engineering - Compliance Services (<span style="color: #ef4444;">View Details →</span>)
+                    <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" rel="noopener noreferrer" class="view-details-btn">
+                        APA Engineering - Compliance Services (<span style="color: #16a34a;">View Details →</span>)
                     </a>
                 </div>
             </div>
@@ -1433,8 +1627,84 @@
                 <p>Regulatory requirements and data management demand significant time and resources.<br><strong>Automate repetitive tasks with expert support</strong> to improve accuracy and productivity.</p>
             </div>
             
-            <div class="solution-list-section">
-                <h3 class="solution-section-title">Core Compliance Automation Software</h3>
+            <!-- Section 1: a2MDS Workspace -->
+            <div class="workspace-highlight-section">
+                <span class="workspace-badge">a2MDS Workspace</span>
+                <p class="workspace-sub">
+                    <strong>Leave regulatory updates to experts, and focus on core decision-making.</strong><br>
+                    Save valuable time with a2MDS Workspace's compliance data and analytical tools.
+                </p>
+
+                <div class="browser-mockup-frame">
+                    <div class="browser-mockup-header">
+                        <span class="browser-dot red"></span>
+                        <span class="browser-dot yellow"></span>
+                        <span class="browser-dot green"></span>
+                    </div>
+                    <div class="browser-mockup-body">
+                        <img src="../images/solution_a2mdsworkplace.png" alt="a2MDS Workspace Platform Preview" onerror="this.onerror=null; this.insertAdjacentHTML('afterend', `<div style='width:100%;height:320px;background:%23f1f5f9;display:flex;align-items:center;justify-content:center;color:%2364748b;font-family:sans-serif;font-size:15px;font-weight:600;padding:20px;text-align:center;'>System Screenshot Coming Soon (images/solution_a2mdsworkplace.png)</div>`); this.remove();">
+                    </div>
+                </div>
+
+                <div class="module-grid">
+                    <div class="module-card">
+                        <div class="module-card-header">
+                            <h4 class="module-card-title">ChemHub</h4>
+                            <span class="module-card-badge">Substance &amp; Regulatory DB</span>
+                        </div>
+                        <p class="module-card-desc">
+                            Check and automatically screen substances across GADSL, REACH, POPs, the Stockholm Convention, and upcoming regulatory discussions in one place, along with the latest industry news and key milestones.
+                        </p>
+                    </div>
+
+                    <div class="module-card">
+                        <div class="module-card-header">
+                            <h4 class="module-card-title">IMDS</h4>
+                            <span class="module-card-badge">IMDS Information DB</span>
+                        </div>
+                        <p class="module-card-desc">
+                            An integrated reference database to look up and verify Application Codes, Material Classifications, BPR criteria, and detailed warning/error messages—preventing IMDS errors in advance and improving data accuracy.
+                        </p>
+                    </div>
+
+                    <div class="module-card">
+                        <div class="module-card-header">
+                            <h4 class="module-card-title">Smelter</h4>
+                            <span class="module-card-badge">Smelter DB</span>
+                        </div>
+                        <p class="module-card-desc">
+                            Collects RMI smelter lists daily and includes built-in EU/US CAHRA lists. Automate smelter verification with custom smelter management and the CID Checker to stay ahead of customer requirements.
+                        </p>
+                    </div>
+
+                    <div class="module-card">
+                        <div class="module-card-header">
+                            <h4 class="module-card-title">Minerals</h4>
+                            <span class="module-card-badge">Responsible Minerals Tool</span>
+                        </div>
+                        <p class="module-card-desc">
+                            A project management tool supporting responsible minerals campaigns. Store collected CMRT, EMRT, and AMRT files in one place with real-time consolidation and automated smelter verification.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="btn-wrapper">
+                    <a href="/en/contact" class="solutions-action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_workspace_cta'); }">
+                        Request Free a2MDS Workspace Account →
+                    </a>
+                    <a href="https://blog.naver.com/a2mds/224453952674" target="_blank" rel="noopener noreferrer" class="view-details-btn">
+                        a2MDS Workspace (<span style="color: #16a34a;">View Details →</span>)
+                    </a>
+                </div>
+            </div>
+
+            <!-- Section 2: APA Engineering Suites -->
+            <div class="apa-highlight-section">
+                <span class="workspace-badge">APA Engineering Suites</span>
+                <p class="workspace-sub">
+                    <strong>Global automotive supply chain verification and compliance, powered by APA Suites.</strong><br>
+                    Minimize manual workload and increase accuracy with proven global experts and engineering technology.
+                </p>
                 
                 <div class="solution-grid">
                     <div class="solution-card">
@@ -1443,7 +1713,7 @@
                             Automated minerals compliance software. Collects supplier reports, validates data structures, and compiles enterprise-level reports.
                             <br><br>
                             • <strong>Single-Click Collection:</strong> Automated supply chain outreach.<br>
-                            • <strong>150+ Validation Rules:</strong> Instant error detections and alters<br>
+                            • <strong>150+ Validation Rules:</strong> Instant error detections and alerts.<br>
                             • <strong>Audit-Trail Logs:</strong> Secured smelter logs for due diligence tracing.
                         </div>
                         <div class="sol-card-img-box">
@@ -1454,9 +1724,9 @@
                     <div class="solution-card">
                         <h4 class="sol-name">MDS Xpress</h4>
                         <div class="sol-desc">
-                            Automated MDS generation platform. With IMDS PLUS(or a2), utilizes BOM & received data to generate complex MDS structures.
+                            Automated MDS generation platform. With IMDS PLUS(or a2), utilizes BOM &amp; received data to generate complex MDS structures.
                             <br><br>
-                            • <strong>BOM-to-MDS:</strong> Insteant multi-tier tree structure generation.<br>
+                            • <strong>BOM-to-MDS:</strong> Instant multi-tier tree structure generation.<br>
                             • <strong>Omission Alerts:</strong> Supplier data gap analysis.<br>
                             • <strong>Progress Tracking:</strong> Real-time project visualization dashboards.
                         </div>
@@ -1484,8 +1754,8 @@
                         <div class="sol-desc">
                             All-in-one product compliance platform. Manages product chemical compositions and automates global regulatory report creation.
                             <br><br>
-                            • <strong>Global Coverage:</strong> REACH, RoHS, Prop65, PPWR, FMD and more<br>
-                            • <strong>BOM Scrubbing:</strong> Risks identication within BOM structures.<br>
+                            • <strong>Global Coverage:</strong> REACH, RoHS, Prop65, PPWR, FMD and more.<br>
+                            • <strong>BOM Scrubbing:</strong> Risk identification within BOM structures.<br>
                             • <strong>Live Updates:</strong> Automatic database sync with the latest updates.
                         </div>
                         <div class="sol-card-img-box">
@@ -1496,10 +1766,10 @@
 
                 <div class="btn-wrapper">
                     <a href="/en/contact" class="solutions-action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('en_solutions_cta'); }">
-                        Compliance Automation Inquiry
+                        APA Suites Inquiry
                     </a>
-                    <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" class="view-details-btn">
-                        APA Engineering - Software Suites (<span style="color: #ef4444;">View Details →</span>)
+                    <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" rel="noopener noreferrer" class="view-details-btn">
+                        APA Engineering - Software Suites (<span style="color: #16a34a;">View Details →</span>)
                     </a>
                 </div>
             </div>
@@ -1510,12 +1780,12 @@
             <div class="footer-container" style="display: flex !important; justify-content: space-between !important; align-items: center !important; max-width: 1200px !important; margin: 0 auto !important; padding: 0 1rem !important; box-sizing: border-box !important;">
                 <div class="footer-left" style="font-size: 0.95rem !important; color: #4b5563 !important; line-height: 1.8 !important; flex: 1 !important;">
                     Company Name: <strong>a2MDS Consulting</strong><br>
-                    Registration & Tax No.: <strong>412-09-29348</strong><br>
+                    Registration &amp; Tax No.: <strong>412-09-29348</strong><br>
                     Copyright &copy; 2026 a2MDS Consulting.<br>
                     All Rights Reserved.
                 </div>
                 <div class="footer-right" style="display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 14px !important; flex-shrink: 0 !important; margin-left: 20px !important; padding-right: 60px !important; white-space: nowrap !important;">
-                    <!-- Official Blog 배지 -->
+                    <!-- Official Blog Badge -->
                     <a href="https://blog.naver.com/a2mds" target="_blank" rel="noopener noreferrer" class="footer-badge-item" style="display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 12px !important; background-color: #f3f4f6 !important; border: 1px solid #e5e7eb !important; border-radius: 6px !important; font-size: 13.5px !important; font-weight: 500 !important; color: #374151 !important; text-decoration: none !important; line-height: 1.2 !important; box-sizing: border-box !important; white-space: nowrap !important;">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display: block !important; flex-shrink: 0 !important;">
                             <rect width="24" height="24" rx="4" fill="#03C75A"/>
@@ -1527,7 +1797,7 @@
                         </svg>
                     </a>
 
-                    <!-- APA Engineering 제휴 및 배지 -->
+                    <!-- APA Engineering Badge -->
                     <div class="footer-powered-box" style="display: inline-flex !important; align-items: center !important; gap: 8px !important; font-size: 14.5px !important; color: #4b5563 !important; white-space: nowrap !important;">
                         <span><strong>a2MDS, powered by</strong></span>
                         <a href="https://apaengineering.com/" target="_blank" rel="noopener noreferrer" class="footer-badge-item" style="display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 12px !important; background-color: #f3f4f6 !important; border: 1px solid #e5e7eb !important; border-radius: 6px !important; font-size: 13.5px !important; font-weight: 600 !important; color: #1f2937 !important; text-decoration: none !important; line-height: 1.2 !important; box-sizing: border-box !important; white-space: nowrap !important;">
@@ -1544,7 +1814,6 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", function() {
-            // 해시 및 링크 이동 시 상단 메뉴 active 하이라이트 동기화
             function syncActiveNav() {
                 const currentHash = window.location.hash;
                 const navLinks = document.querySelectorAll('#main-nav a');
@@ -1575,7 +1844,6 @@
             startAutoSlider('slider-1');
             startAutoSlider('slider-2');
 
-            // # 포함 모든 앵커 링크 부드러운 스크롤 처리
             const scrollLinks = document.querySelectorAll('#main-nav a, .card-title a');
 
             scrollLinks.forEach(anchor => {
