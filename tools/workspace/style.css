@@ -888,13 +888,14 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 /* --- [CHEMHUB] 1. Substance Master (#substDataTable) --- */
 #substDataTable .col-no         { width: 3.5%; }  /* No. */
 #substDataTable .col-cas        { width: 12%; } /* CAS */
-#substDataTable .col-name       { width: 15%; }   /* Name */
+#substDataTable .col-name       { width: 13%; }   /* Name */
 #substDataTable .col-gadsl      { width: 5.5%; }  /* GADSL */
 #substDataTable .col-global-reg { width: auto; }  /* Global Reg. Index */
-#substDataTable .col-reach-svhc { width: 12%; }   /* REACH SVHC */
+#substDataTable .col-reach-svhc { width: 11%; }   /* REACH SVHC */
 #substDataTable .col-reach-xiv  { width: 11%; }   /* REACH XIV */
 #substDataTable .col-reach-xvii { width: 9%; }    /* REACH XVII */
-#substDataTable .col-kreach     { width: 13%; }   /* K-REACH/POPs */
+#substDataTable .col-pops       { width: 8%; }    /* POPs */
+#substDataTable .col-kreach     { width: 11%; }   /* K-REACH/POPs */
 
 /* --- [CHEMHUB] 2. Substance Checker (#substCheckerTable) --- */
 #substCheckerTable .col-sc-no         { width: 3.5%; }  /* No. */

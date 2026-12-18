@@ -3,10 +3,10 @@
    ========================================================================= */
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
 const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
-const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 14, 'substances');
+const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 15, 'substances');
 
 // Master Dataset States
-// Row layout: [0:CAS, 1:Name, 2:GADSL, 3:Global Reg. Index, 4:REACH SVHC, 5:REACH XIV, 6:REACH XVII, 7:K-REACH/POPs, 8:Name (Alt), 9:Group, 10:Emerging, 11:Tags]
+// Row layout: [0:CAS, 1:Name, 2:GADSL, 3:Global Reg. Index, 4:REACH SVHC, 5:REACH XIV, 6:REACH XVII, 7:POPs, 8:K-REACH/POPs, 9:Name (Alt), 10:Group, 11:Emerging, 12:Tags]
 let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
@@ -28,11 +28,12 @@ const substIndicesConfig = {
   reachSvhcIdx: 4,
   reachXivIdx: 5,
   reachXviiIdx: 6,
-  kreachIdx: 7,
-  nameAltIdx: 8,
-  groupIdx: 9,
-  emergingIdx: 10,
-  tagsIdx: 11
+  popsIdx: 7,
+  kreachIdx: 8,
+  nameAltIdx: 9,
+  groupIdx: 10,
+  emergingIdx: 11,
+  tagsIdx: 12
 };
 
 // Substance Checker States
@@ -169,7 +170,8 @@ function updateSubstHeaderHintTooltips() {
   const staticHintCols = [
     { idx: substIndicesConfig.reachSvhcIdx, text: 'Reason for Inclusion & Date Added' },
     { idx: substIndicesConfig.reachXivIdx, text: 'Entry No., Date Added & Sunset Date' },
-    { idx: substIndicesConfig.reachXviiIdx, text: 'Entry No.' }
+    { idx: substIndicesConfig.reachXviiIdx, text: 'Entry No.' },
+    { idx: substIndicesConfig.popsIdx, text: 'Entry No. & Date Added' }
   ];
   staticHintCols.forEach(({ idx, text }) => {
     const el = document.getElementById(`substColHint_${idx}`);
@@ -213,11 +215,14 @@ const formatReachSvhcDisplay = (reason, added) =>
 const formatReachXivDisplay = (entry, added, sunset) =>
   [cleanVal(entry), formatSubstDateStr(added), formatSubstDateStr(sunset)].filter(Boolean).join(' | ');
 
+const formatPopsDisplay = (entry, added) =>
+  [cleanVal(entry), formatSubstDateStr(added)].filter(Boolean).join(' | ');
+
 async function initSubstanceModule() {
   try {
     updateChemhubAdminUI();
     const cached = await substIdb.load();
-    if (cached?.rows?.length && cached.headers?.length === 12 && cached.headers[3] === 'Global Reg. Index' && cached.headers[4] === 'REACH SVHC') {
+    if (cached?.rows?.length && cached.headers?.length === 13 && cached.headers[3] === 'Global Reg. Index' && cached.headers[7] === 'POPs') {
       substRawHeaders = cached.headers;
       substanceDataset = cached.rows;
       window.substanceDataset = substanceDataset;
@@ -245,7 +250,7 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000, pageCount = 6;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,svhc_reason,svhc_added,xiv_entry,xiv_added,xiv_sunset_date,xvii_entry,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,svhc_reason,svhc_added,xiv_entry,xiv_added,xiv_sunset_date,xvii_entry,pop_entry,pop_added,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
@@ -272,6 +277,7 @@ async function fetchSupabaseSubstanceLightAll() {
       formatReachSvhcDisplay(item.svhc_reason, item.svhc_added),
       formatReachXivDisplay(item.xiv_entry, item.xiv_added, item.xiv_sunset_date),
       cleanVal(item.xvii_entry),
+      formatPopsDisplay(item.pop_entry, item.pop_added),
       item.kreach_pops || '',
       item.name_alt || '',
       item.substance_group || '',
@@ -281,7 +287,7 @@ async function fetchSupabaseSubstanceLightAll() {
   });
 
   return {
-    headers: ['CAS', 'Name', 'GADSL', 'Global Reg. Index', 'REACH SVHC', 'REACH XIV', 'REACH XVII', 'K-REACH/POPs', 'Name (Alt)', 'Group', 'Emerging', 'Tags'],
+    headers: ['CAS', 'Name', 'GADSL', 'Global Reg. Index', 'REACH SVHC', 'REACH XIV', 'REACH XVII', 'POPs', 'K-REACH/POPs', 'Name (Alt)', 'Group', 'Emerging', 'Tags'],
     data: mappedData,
     lastUpdated: latestIso ? formatKstDateTime(latestIso) : ''
   };
@@ -295,9 +301,9 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
     const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
     const isUpToDate = Boolean(
       substanceDataset.length > 0 &&
-      substRawHeaders.length === 12 &&
+      substRawHeaders.length === 13 &&
       substRawHeaders[3] === 'Global Reg. Index' &&
-      substRawHeaders[4] === 'REACH SVHC' &&
+      substRawHeaders[7] === 'POPs' &&
       remoteLatestTs &&
       substCurrentLastUpdated === remoteLatestTs
     );
@@ -349,7 +355,8 @@ const SUBST_COL_CLASSES = [
   'col-reach-svhc',   // 4: REACH SVHC
   'col-reach-xiv',    // 5: REACH XIV
   'col-reach-xvii',   // 6: REACH XVII
-  'col-kreach'        // 7: K-REACH/POPs
+  'col-pops',         // 7: POPs
+  'col-kreach'        // 8: K-REACH/POPs
 ];
 
 const SUBST_SEARCHABLE_DROPDOWN_CONFIG = {
@@ -382,7 +389,7 @@ const isSubstPipeSplitCol = colIdx =>
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 8);
+  substDisplayHeaders = substRawHeaders.slice(0, 9);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -402,6 +409,7 @@ function setupSubstHeadersAndBuildTable() {
     substIndicesConfig.reachSvhcIdx,
     substIndicesConfig.reachXivIdx,
     substIndicesConfig.reachXviiIdx,
+    substIndicesConfig.popsIdx,
     substIndicesConfig.kreachIdx
   ]);
   const dropdownCols = new Set([
@@ -804,7 +812,7 @@ function renderSubstCurrentPage() {
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="10" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
