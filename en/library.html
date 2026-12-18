@@ -50,7 +50,7 @@
             html { font-size: 90%; }
         }
 
-        /* 💡 Header */
+        /* Header */
         header { 
             background-color: #ffffff; 
             border-bottom: 1px solid var(--border-gray); 
@@ -127,7 +127,6 @@
         .lang-kr-btn { font-weight: 700 !important; color: var(--primary-blue) !important; }
         .lang-kr-btn:hover { color: #1d4ed8 !important; }
 
-        /* 💡 Inquiry 버튼: 평상시 솔리드 그린 강조 + 마우스 호버 시 소프트 그린 전환 */
         .inquiry-btn { 
             font-weight: 700 !important; 
             color: #ffffff !important; 
@@ -144,30 +143,28 @@
         }
 
         .library-section {
-            padding: 2.5rem 1rem 5rem 1rem;
+            padding: 3.5rem 1rem 5.5rem 1rem;
             background-color: var(--bg-light);
-            min-height: calc(100vh - 5.5rem - 200px);
+            min-height: calc(100vh - 5.5rem - 220px);
+            display: flex;
+            align-items: center;
         }
 
         .container { 
             max-width: 1200px; 
+            width: 100%;
             margin: 0 auto; 
             padding: 0 1rem; 
         }
 
-        /* 💡 Header Info */
+        /* Header Info */
         .library-header {
             display: flex;
             align-items: flex-start;
             justify-content: center;
             gap: 16px;
-            margin-bottom: 1.5rem;
+            margin-bottom: 2rem;
             padding: 1rem;
-            transition: transform 0.3s ease;
-        }
-
-        .library-header:hover {
-            transform: translateY(-3px);
         }
 
         .library-title-icon {
@@ -176,11 +173,6 @@
             fill: var(--primary-green);
             flex-shrink: 0;
             margin-top: 4px;
-            transition: transform 0.3s ease;
-        }
-        
-        .library-header:hover .library-title-icon {
-            transform: rotate(-5deg);
         }
 
         .library-text-group {
@@ -209,410 +201,114 @@
             letter-spacing: -0.01em;
         }
 
-        /* 💡 검색 및 카테고리 필터 바 */
-        .search-container {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 1rem;
-        }
-
-        .category-filter-group {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            background-color: #ffffff;
-            padding: 4px;
-            border-radius: 8px;
-            border: 1px solid #cbd5e1;
-        }
-
-        .category-radio-btn {
-            display: none;
-        }
-
-        .category-radio-label {
-            padding: 6px 14px;
-            font-size: 0.88rem;
-            font-weight: 600;
-            color: #475569;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            user-select: none;
-        }
-
-        .category-radio-btn:checked + .category-radio-label {
-            background-color: var(--primary-green);
-            color: #ffffff;
-        }
-
-        .search-box {
-            position: relative;
-            width: 340px;
-        }
-
-        .search-input {
-            width: 100%;
-            padding: 10px 40px 10px 14px;
-            font-size: 0.95rem;
-            font-family: inherit;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            outline: none;
-            transition: all 0.2s ease;
-            background-color: #ffffff;
-        }
-
-        .search-input:focus {
-            border-color: var(--primary-green);
-            box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.15);
-        }
-
-        .search-icon {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 18px;
-            height: 18px;
-            fill: #94a3b8;
-            pointer-events: none;
-        }
-
-        /* 💡 리스트 상단 가이드 팁 안내 문구 */
-        .list-guide-bar {
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 6px;
-            font-size: 0.82rem;
-            color: #64748b;
-            margin-bottom: 0.85rem;
-            padding-right: 4px;
-            user-select: none;
-        }
-        .list-guide-bar svg {
-            width: 14px;
-            height: 14px;
-            color: var(--primary-green);
-            flex-shrink: 0;
-        }
-
-        /* 💡 카드 UI 스타일링 (아코디언 구조) */
-        .card-list {
-            display: flex;
-            flex-direction: column;
-            gap: 0.9rem;
-        }
-
-        .insight-card {
+        /* Notice Card */
+        .notice-card {
+            max-width: 760px;
+            margin: 0 auto;
             background-color: #ffffff;
             border: 1px solid var(--border-gray);
-            border-radius: 6px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-            overflow: hidden;
-        }
-
-        .insight-card:hover {
-            border-color: var(--primary-green);
-            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.08);
-        }
-
-        /* 💡 공지(Notice) 카드 강조 스타일 */
-        .insight-card.is-pinned {
-            border-left: 3.5px solid var(--primary-green);
-            background: linear-gradient(180deg, #fbfdfc 0%, #ffffff 100%);
-        }
-
-        /* 클릭 가능한 카드 헤더 영역 */
-        .card-header-toggle {
-            padding: 1.1rem 1.4rem;
-            cursor: pointer;
-            user-select: none;
-            transition: background-color 0.15s ease;
-        }
-
-        .card-header-toggle:hover {
-            background-color: #fafbfc;
-        }
-
-        .card-meta-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 0.55rem;
-            gap: 12px;
-            flex-wrap: wrap;
-        }
-
-        .badge-cat-green {
-            background-color: #f0fdf4;
-            color: var(--primary-green);
-            border: 1px solid #bbf7d0;
-            font-size: 0.78rem;
-            font-weight: 700;
-            padding: 2px 8px;
-            border-radius: 4px;
-            white-space: nowrap;
-        }
-
-        .meta-right {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-
-        .card-date {
-            font-size: 0.82rem;
-            color: #94a3b8;
-            white-space: nowrap;
-        }
-
-        /* 💡 공지 전용 라벨 */
-        .badge-notice {
-            background-color: #f0fdf4;
-            color: var(--primary-green);
-            border: 1px solid #bbf7d0;
-            font-size: 0.74rem;
-            font-weight: 700;
-            padding: 2px 6px;
-            border-radius: 4px;
-            letter-spacing: 0.04em;
-            white-space: nowrap;
-        }
-
-        .meta-divider {
-            color: #cbd5e1;
-            font-size: 0.75rem;
-            user-select: none;
-        }
-
-        .linkedin-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            color: #64748b;
-            text-decoration: none;
-            font-size: 0.82rem;
-            font-weight: 500;
-            transition: color 0.2s ease;
-            white-space: nowrap;
-        }
-        .linkedin-link:hover {
-            color: var(--linkedin-blue);
-        }
-        .linkedin-link svg {
-            width: 13px;
-            height: 13px;
-            fill: currentColor;
-        }
-
-        /* 💡 상단 메타 바 정돈된 텍스트 링크 스타일 */
-        .btn-naver-blog {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            background: transparent;
-            color: #4b5563;
-            text-decoration: none;
-            padding: 0;
-            font-size: 0.82rem;
-            font-weight: 500;
-            border: none;
-            transition: color 0.2s ease;
-            white-space: nowrap;
-            line-height: 1.4;
-        }
-        .btn-naver-blog:hover {
-            color: var(--naver-green);
-            text-decoration: underline;
-        }
-
-        .card-title-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-
-        /* 💡 절제된 폰트 크기 및 상호작용 피드백 */
-        .card-title {
-            font-size: 1.08rem;
-            font-weight: 600;
-            color: var(--dark-gray);
-            margin: 0;
-            line-height: 1.4;
-            letter-spacing: -0.015em;
-            flex: 1;
-            transition: color 0.15s ease;
-        }
-
-        .card-header-toggle:hover .card-title {
-            color: var(--primary-green);
-        }
-
-        /* 접기/펼치기 Chevron 화살표 */
-        .toggle-icon {
-            width: 19px;
-            height: 19px;
-            flex-shrink: 0;
-            color: #94a3b8;
-            transition: transform 0.25s ease, color 0.2s ease;
-        }
-
-        .card-header-toggle:hover .toggle-icon {
-            color: var(--primary-green);
-        }
-
-        /* 펼쳐졌을 때 화살표 회전 */
-        .insight-card.is-open .toggle-icon {
-            transform: rotate(180deg);
-            color: var(--primary-green);
-        }
-
-        /* 💡 아코디언 본문 영역 */
-        .card-body-accordion {
-            display: grid;
-            grid-template-rows: 0fr;
-            transition: grid-template-rows 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        .insight-card.is-open .card-body-accordion {
-            grid-template-rows: 1fr;
-        }
-
-        .accordion-inner {
-            overflow: hidden;
-        }
-
-        .accordion-content {
-            padding: 0 1.4rem 1.4rem 1.4rem;
-            border-top: 1px dashed #f1f5f9;
-            margin-top: 0.1rem;
-            padding-top: 1.1rem;
-        }
-
-        /* 💡 계층형 3단 요약 스타일 */
-        .card-summary-group {
-            margin: 0 0 1.1rem 0;
-            display: flex;
-            flex-direction: column;
-            gap: 0.85rem;
-        }
-        .summary-block-title {
-            font-size: 0.98rem;
-            font-weight: 700;
-            color: var(--dark-gray);
-            margin: 0 0 0.3rem 0;
-            line-height: 1.4;
-        }
-        .summary-sublist {
-            margin: 0;
-            padding-left: 1.2rem;
-            color: #4b5563;
-            font-size: 0.92rem;
-            line-height: 1.6;
-            list-style-type: disc;
-        }
-        .summary-sublist li {
-            margin-bottom: 0.25rem;
-        }
-        .summary-sublist li:last-child {
-            margin-bottom: 0;
-        }
-
-        .card-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-            margin-bottom: 0;
-        }
-        .tag-chip {
-            background-color: #f1f5f9;
-            color: #475569;
-            font-size: 0.78rem;
-            font-weight: 500;
-            padding: 2px 7px;
-            border-radius: 4px;
-            border: 1px solid #e2e8f0;
-        }
-
-        /* 검색어 하이라이트 스타일 */
-        .search-highlight {
-            background-color: #fef08a;
-            color: #854d0e;
-            padding: 1px 3px;
-            border-radius: 3px;
-            font-weight: 600;
-        }
-
-        .no-result-card {
-            display: none;
-            background: #ffffff;
-            border: 1px dashed #cbd5e1;
-            border-radius: 6px;
-            padding: 40px 20px;
+            border-top: 4px solid var(--primary-green);
+            border-radius: 10px;
+            padding: 2.75rem 2.5rem;
             text-align: center;
-            color: #64748b;
-            font-size: 0.95rem;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
         }
 
-        /* 💡 Pagination */
-        .pagination-container {
+        .notice-badge {
+            display: inline-block;
+            background-color: #f0fdf4;
+            color: var(--primary-green);
+            border: 1px solid #bbf7d0;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            margin-bottom: 1.1rem;
+        }
+
+        .notice-card h2 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--dark-gray);
+            margin: 0 0 1rem 0;
+            line-height: 1.35;
+            letter-spacing: -0.02em;
+        }
+
+        .notice-card p {
+            font-size: 1rem;
+            color: var(--body-text);
+            margin: 0 auto 0.75rem auto;
+            max-width: 600px;
+            line-height: 1.7;
+        }
+
+        .notice-card p:last-of-type {
+            margin-bottom: 2rem;
+        }
+
+        .notice-actions {
             display: flex;
             justify-content: center;
             align-items: center;
-            gap: 6px;
-            margin-top: 2.5rem;
+            flex-wrap: wrap;
+            gap: 12px;
         }
 
-        .page-btn {
+        .notice-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-width: 36px;
-            height: 36px;
-            padding: 0 10px;
-            border: 1px solid #cbd5e1;
-            background-color: #ffffff;
-            color: var(--dark-gray);
+            gap: 8px;
+            padding: 11px 20px;
             border-radius: 6px;
-            font-size: 0.9rem;
+            font-size: 0.94rem;
             font-weight: 600;
-            cursor: pointer;
+            text-decoration: none;
             transition: all 0.2s ease;
-            user-select: none;
+            white-space: nowrap;
         }
 
-        .page-btn:hover:not(:disabled) {
-            border-color: var(--primary-green);
-            color: var(--primary-green);
-            background-color: #f0fdf4;
-        }
-
-        .page-btn.active {
+        .notice-btn-primary {
             background-color: var(--primary-green);
             color: #ffffff;
-            border-color: var(--primary-green);
+            border: 1px solid var(--primary-green);
+        }
+        .notice-btn-primary:hover {
+            background-color: var(--hover-green);
+            border-color: var(--hover-green);
+            transform: translateY(-1px);
         }
 
-        .page-btn:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-            border-color: #e2e8f0;
+        .notice-btn-secondary {
+            background-color: #ffffff;
+            color: #1f2937;
+            border: 1px solid #cbd5e1;
+        }
+        .notice-btn-secondary:hover {
+            background-color: #f8fafc;
+            border-color: #94a3b8;
+            transform: translateY(-1px);
         }
 
-        /* 💡 Footer (영문 index.html 규격과 100% 일원화) */
+        .notice-btn-naver:hover {
+            border-color: var(--naver-green);
+            color: #029f48;
+        }
+
+        .notice-btn-linkedin:hover {
+            border-color: var(--linkedin-blue);
+            color: var(--linkedin-blue);
+        }
+
+        /* Footer */
         footer { 
             background-color: #ffffff; 
             border-top: 1px solid var(--border-gray); 
             padding: 2.5rem 0; 
-            margin-top: 4rem; 
+            margin-top: 0; 
         }
         .footer-container { 
             display: flex; 
@@ -681,7 +377,8 @@
             }
 
             .library-section { 
-                padding: 1rem 0.5rem 3rem 0.5rem; 
+                padding: 2rem 0.75rem 3.5rem 0.75rem;
+                min-height: auto;
             }
             
             .library-header {
@@ -689,7 +386,7 @@
                 align-items: center;
                 text-align: center;
                 gap: 8px;
-                margin-bottom: 1.2rem;
+                margin-bottom: 1.5rem;
             }
             .library-title-icon { 
                 width: 28px; 
@@ -702,48 +399,22 @@
             .library-header p { 
                 font-size: 0.95rem; 
             }
-            
-            .search-container { 
+
+            .notice-card {
+                padding: 2rem 1.25rem;
+            }
+            .notice-card h2 {
+                font-size: 1.2rem;
+            }
+            .notice-card p {
+                font-size: 0.95rem;
+            }
+            .notice-actions {
                 flex-direction: column;
                 align-items: stretch;
-                margin-bottom: 0.6rem;
             }
-            .category-filter-group { 
-                justify-content: center;
-                flex-wrap: wrap;
-            }
-            .category-radio-label {
-                padding: 5px 10px;
-                font-size: 0.82rem;
-            }
-            .search-box { 
-                width: 100%; 
-            }
-
-            .list-guide-bar {
-                justify-content: center;
-                margin-bottom: 0.6rem;
-            }
-
-            .card-header-toggle { 
-                padding: 1rem 1.1rem; 
-            }
-            .card-meta-bar { 
-                flex-direction: column; 
-                align-items: flex-start; 
-                gap: 6px; 
-            }
-            .meta-right { 
-                width: 100%; 
-                justify-content: flex-start; 
-                gap: 8px;
-                flex-wrap: wrap;
-            }
-            .card-title { 
-                font-size: 1rem; 
-            }
-            .accordion-content {
-                padding: 0 1.1rem 1.1rem 1.1rem;
+            .notice-btn {
+                width: 100%;
             }
 
             .footer-container { 
@@ -772,7 +443,7 @@
 </head>
 <body>
 
-    <!-- 1. 공통 상단 메뉴 바 -->
+    <!-- 1. Common Header -->
     <header>
         <div class="nav-container">
             <div class="brand-logo-box">
@@ -792,12 +463,12 @@
         </div>
     </header>
 
-    <!-- 메인 본문 섹션 -->
+    <!-- Main Content -->
     <main class="main-content">
         <section class="library-section">
             <div class="container">
                 
-                <!-- 상단 타이틀 영역 -->
+                <!-- Title Area -->
                 <div class="library-header">
                     <svg class="library-title-icon" viewBox="0 0 24 24">
                         <path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zM10 9h8v2h-8zm0 3h8v2h-8zm0-6h8v2h-8z"/>
@@ -809,69 +480,52 @@
                     </div>
                 </div>
 
-                <!-- 검색창 및 카테고리 필터 -->
-                <div class="search-container">
-                    <div class="category-filter-group">
-                        <input type="radio" id="cat-all" name="categoryFilter" value="All" class="category-radio-btn" checked>
-                        <label for="cat-all" class="category-radio-label">All</label>
+                <!-- Consolidated Notice Card -->
+                <div class="notice-card">
+                    <span class="notice-badge">Notice</span>
+                    <h2>Updates &amp; Practical Resources Have Been Consolidated</h2>
+                    <p>
+                        The latest regulatory updates, insights, and announcements are available on our <strong>Naver Blog</strong> and <strong>LinkedIn</strong>.
+                    </p>
+                    <p>
+                        Essential practical resources for IMDS, responsible minerals, and environmental regulations can be accessed on our <strong>Korean Library</strong> page.
+                    </p>
 
-                        <input type="radio" id="cat-featured" name="categoryFilter" value="Featured Guide" class="category-radio-btn">
-                        <label for="cat-featured" class="category-radio-label">Featured Guide</label>
-
-                        <input type="radio" id="cat-imds" name="categoryFilter" value="IMDS" class="category-radio-btn">
-                        <label for="cat-imds" class="category-radio-label">IMDS</label>
-
-                        <input type="radio" id="cat-minerals" name="categoryFilter" value="Responsible Minerals" class="category-radio-btn">
-                        <label for="cat-minerals" class="category-radio-label">Responsible Minerals</label>
-
-                        <input type="radio" id="cat-regulation" name="categoryFilter" value="Regulation" class="category-radio-btn">
-                        <label for="cat-regulation" class="category-radio-label">Regulation</label>
+                    <div class="notice-actions">
+                        <a href="/library" class="notice-btn notice-btn-primary">
+                            <span>Go to Korean Library</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
+                        <a href="https://blog.naver.com/a2mds" target="_blank" rel="noopener noreferrer" class="notice-btn notice-btn-secondary notice-btn-naver">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                <rect width="24" height="24" rx="4" fill="#03C75A"/>
+                                <path d="M16.173 12.753 9.489 3H5.089v18h4.746v-9.753L16.511 21H21V3h-4.827v9.753z" fill="#FFFFFF"/>
+                            </svg>
+                            <span>Naver Blog</span>
+                        </a>
+                        <a href="https://www.linkedin.com/in/jongpil-ahn-456877b8" target="_blank" rel="noopener noreferrer" class="notice-btn notice-btn-secondary notice-btn-linkedin">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="#0a66c2" aria-hidden="true">
+                                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.46 10.9v8.37H9.2V10.9H6.46M7.83 6.25c-.91 0-1.64.73-1.64 1.65a1.64 1.64 0 0 0 1.64 1.64 1.64 1.64 0 0 0 1.64-1.64c0-.92-.73-1.65-1.64-1.65Z"/>
+                            </svg>
+                            <span>LinkedIn</span>
+                        </a>
                     </div>
-
-                    <div class="search-box">
-                        <input type="text" id="librarySearch" class="search-input" placeholder="Search by title, keyword, or tag...">
-                        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="11" cy="11" r="7"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                    </div>
                 </div>
-
-                <!-- 💡 사용자 안내 가이드 바 -->
-                <div class="list-guide-bar">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"></circle>
-                        <line x1="12" y1="16" x2="12" y2="12"></line>
-                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                    </svg>
-                    <span>Click the title to view the content</span>
-                </div>
-
-                <!-- 카드 리스트 컨테이너 -->
-                <div id="cardListContainer" class="card-list"></div>
-
-                <!-- 검색 결과 없음 안내 -->
-                <div id="noResultCard" class="no-result-card">
-                    No resources match your search criteria.
-                </div>
-
-                <!-- 페이지네이션 UI 바 -->
-                <div class="pagination-container" id="pagination"></div>
 
             </div>
         </section>
 
-        <!-- 2. Footer (영문 index.html 디자인과 100% 통일) -->
+        <!-- 2. Footer -->
         <footer>
             <div class="footer-container" style="display: flex !important; justify-content: space-between !important; align-items: center !important; max-width: 1200px !important; margin: 0 auto !important; padding: 0 1rem !important; box-sizing: border-box !important;">
                 <div class="footer-left" style="font-size: 0.95rem !important; color: #4b5563 !important; line-height: 1.8 !important; flex: 1 !important;">
                     Company Name: <strong>a2MDS Consulting</strong><br>
-                    Registration & Tax No.: <strong>412-09-29348</strong><br>
+                    Registration &amp; Tax No.: <strong>412-09-29348</strong><br>
                     Copyright &copy; 2026 a2MDS Consulting.<br>
                     All Rights Reserved.
                 </div>
                 <div class="footer-right" style="display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 14px !important; flex-shrink: 0 !important; margin-left: 20px !important; padding-right: 60px !important; white-space: nowrap !important;">
-                    <!-- Official Blog 배지 -->
+                    <!-- Official Blog Badge -->
                     <a href="https://blog.naver.com/a2mds" target="_blank" rel="noopener noreferrer" class="footer-badge-item" style="display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 12px !important; background-color: #f3f4f6 !important; border: 1px solid #e5e7eb !important; border-radius: 6px !important; font-size: 13.5px !important; font-weight: 500 !important; color: #374151 !important; text-decoration: none !important; line-height: 1.2 !important; box-sizing: border-box !important; white-space: nowrap !important;">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display: block !important; flex-shrink: 0 !important;">
                             <rect width="24" height="24" rx="4" fill="#03C75A"/>
@@ -883,7 +537,7 @@
                         </svg>
                     </a>
 
-                    <!-- APA Engineering 제휴 및 배지 -->
+                    <!-- APA Engineering Partnership Badge -->
                     <div class="footer-powered-box" style="display: inline-flex !important; align-items: center !important; gap: 8px !important; font-size: 14.5px !important; color: #4b5563 !important; white-space: nowrap !important;">
                         <span><strong>a2MDS, powered by</strong></span>
                         <a href="https://apaengineering.com/" target="_blank" rel="noopener noreferrer" class="footer-badge-item" style="display: inline-flex !important; align-items: center !important; gap: 6px !important; padding: 6px 12px !important; background-color: #f3f4f6 !important; border: 1px solid #e5e7eb !important; border-radius: 6px !important; font-size: 13.5px !important; font-weight: 600 !important; color: #1f2937 !important; text-decoration: none !important; line-height: 1.2 !important; box-sizing: border-box !important; white-space: nowrap !important;">
@@ -897,318 +551,6 @@
             </div>
         </footer>
     </main>
-
-    <!-- 💡 UI 렌더링 및 초고속 구글 시트 웹게시 CSV 연동 모듈 -->
-    <script>
-        const GOOGLE_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTQ1q4YEbq8n7XBjyoq9hSkIc1h5A4qS1yIVo6jiQRdOZBXu0wN1i6OhG5haVLKZIwrlMF43Jtyvqwf/pub?gid=0&single=true&output=csv";
-        const CACHE_KEY = "a2mds_library_csv_cache";
-
-        let insightsData = [];
-        let currentFilter = 'All';
-        let currentPage = 1;
-        const postsPerPage = 10;
-
-        // 1. RFC 4180 호환 초경량 CSV 파서
-        function parseCSV(text) {
-            const rows = [];
-            let currentRow = [];
-            let currentCell = '';
-            let inQuotes = false;
-            
-            for (let i = 0; i < text.length; i++) {
-                const char = text[i];
-                const nextChar = text[i + 1];
-                
-                if (char === '"') {
-                    if (inQuotes && nextChar === '"') {
-                        currentCell += '"';
-                        i++;
-                    } else {
-                        inQuotes = !inQuotes;
-                    }
-                } else if (char === ',' && !inQuotes) {
-                    currentRow.push(currentCell);
-                    currentCell = '';
-                } else if ((char === '\r' || char === '\n') && !inQuotes) {
-                    if (char === '\r' && nextChar === '\n') i++;
-                    currentRow.push(currentCell);
-                    if (currentRow.length > 1 || currentRow[0] !== '') {
-                        rows.push(currentRow);
-                    }
-                    currentRow = [];
-                    currentCell = '';
-                } else {
-                    currentCell += char;
-                }
-            }
-            if (currentCell || currentRow.length > 0) {
-                currentRow.push(currentCell);
-                rows.push(currentRow);
-            }
-            return rows;
-        }
-
-        function transformRowsToInsights(rows) {
-            const list = [];
-            for (let i = 1; i < rows.length; i++) {
-                const row = rows[i];
-                if (!row[3]) continue;
-
-                list.push({
-                    isPinned: String(row[0] || '').trim().toUpperCase() === 'TRUE',
-                    category: String(row[1] || '').trim(),
-                    date: String(row[2] || '').trim(),
-                    title: String(row[3] || '').trim(),
-                    summary: [
-                        {
-                            title: String(row[4] || '').trim(),
-                            points: String(row[5] || '').split('\n').map(p => p.trim()).filter(Boolean)
-                        },
-                        {
-                            title: String(row[6] || '').trim(),
-                            points: String(row[7] || '').split('\n').map(p => p.trim()).filter(Boolean)
-                        },
-                        {
-                            title: String(row[8] || '').trim(),
-                            points: String(row[9] || '').split('\n').map(p => p.trim()).filter(Boolean)
-                        }
-                    ].filter(s => s.title || s.points.length > 0),
-                    tags: String(row[10] || '').split(',').map(t => t.trim()).filter(Boolean),
-                    naverBlogUrl: String(row[11] || '').trim(),
-                    linkedinUrl: String(row[12] || '').trim()
-                });
-            }
-            return list;
-        }
-
-        async function loadLibraryData() {
-            const container = document.getElementById('cardListContainer');
-            const cachedData = localStorage.getItem(CACHE_KEY);
-
-            if (cachedData) {
-                try {
-                    insightsData = JSON.parse(cachedData);
-                    renderList();
-                } catch (e) {
-                    console.warn("Cache parse error:", e);
-                }
-            } else {
-                container.innerHTML = '<div style="text-align:center; padding: 3rem 0; color: #64748b; font-size: 1rem;">Loading insights from database...</div>';
-            }
-
-            try {
-                const response = await fetch(GOOGLE_CSV_URL);
-                if (!response.ok) throw new Error("Network response was not ok");
-                const csvText = await response.text();
-                const rows = parseCSV(csvText);
-                const freshData = transformRowsToInsights(rows);
-                const freshJson = JSON.stringify(freshData);
-
-                if (freshJson !== cachedData) {
-                    insightsData = freshData;
-                    localStorage.setItem(CACHE_KEY, freshJson);
-                    renderList();
-                }
-            } catch (error) {
-                console.error("Failed to fetch Google Sheet CSV:", error);
-                if (!cachedData) {
-                    container.innerHTML = '<div style="text-align:center; padding: 3rem 0; color: #ef4444; font-size: 1rem;">Failed to load data. Please refresh the page or try again later.</div>';
-                }
-            }
-        }
-
-        function highlightMatch(text, query) {
-            if (!query || !text) return text || '';
-            const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(`(${escaped})`, 'gi');
-            return text.replace(regex, '<mark class="search-highlight">$1</mark>');
-        }
-
-        function renderList() {
-            const searchInput = document.getElementById('librarySearch');
-            const searchTerm = searchInput ? searchInput.value.trim() : '';
-            const lowerSearch = searchTerm.toLowerCase();
-            const container = document.getElementById('cardListContainer');
-            const noResultCard = document.getElementById('noResultCard');
-
-            let filtered = insightsData.filter(item => {
-                const matchesCategory = (currentFilter === 'All') || (item.category === currentFilter);
-                const summaryText = (item.summary || []).map(s => (s.points || []).join(' ')).join(' ').toLowerCase();
-                const tagsText = (item.tags || []).join(' ').toLowerCase();
-                const matchesSearch = !lowerSearch || 
-                                      item.title.toLowerCase().includes(lowerSearch) || 
-                                      summaryText.includes(lowerSearch) || 
-                                      tagsText.includes(lowerSearch);
-
-                return matchesCategory && matchesSearch;
-            });
-
-            filtered.sort((a, b) => {
-                if (a.isPinned && !b.isPinned) return -1;
-                if (!a.isPinned && b.isPinned) return 1;
-
-                const dateA = new Date(a.date);
-                const dateB = new Date(b.date);
-                return dateB - dateA;
-            });
-
-            const totalPages = Math.ceil(filtered.length / postsPerPage) || 1;
-            if (currentPage > totalPages) currentPage = totalPages;
-            const startIndex = (currentPage - 1) * postsPerPage;
-            const currentData = filtered.slice(startIndex, startIndex + postsPerPage);
-
-            if (currentData.length === 0) {
-                container.innerHTML = '';
-                if (noResultCard) noResultCard.style.display = 'block';
-            } else {
-                if (noResultCard) noResultCard.style.display = 'none';
-
-                const hasSearch = lowerSearch.length > 0;
-
-                container.innerHTML = currentData.map((item, idx) => {
-                    const isOpenClass = hasSearch ? 'is-open' : '';
-                    const displayTitle = hasSearch ? highlightMatch(item.title, searchTerm) : item.title;
-
-                    return `
-                    <article class="insight-card ${item.isPinned ? 'is-pinned' : ''} ${isOpenClass}" id="card-${idx}">
-                        <div class="card-header-toggle" onclick="toggleCard(${idx})">
-                            <div class="card-meta-bar">
-                                <span class="badge-cat-green">${item.category}</span>
-                                <div class="meta-right">
-                                    ${item.isPinned ? '<span class="badge-notice">📌 PINNED</span>' : `<span class="card-date">${item.date}</span>`}
-                                    <span class="meta-divider">|</span>
-                                    <a href="${item.linkedinUrl || 'https://www.linkedin.com/in/jongpil-ahn-456877b8'}" 
-                                       target="_blank" 
-                                       class="linkedin-link" 
-                                       onclick="event.stopPropagation()">
-                                        <svg viewBox="0 0 24 24"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.46 10.9v8.37H9.2V10.9H6.46M7.83 6.25c-.91 0-1.64.73-1.64 1.65a1.64 1.64 0 0 0 1.64 1.64 1.64 1.64 0 0 0 1.64-1.64c0-.92-.73-1.65-1.64-1.65Z"/></svg>
-                                        LinkedIn
-                                    </a>
-                                    ${item.naverBlogUrl ? `
-                                        <span class="meta-divider">|</span>
-                                        <a href="${item.naverBlogUrl}" 
-                                           target="_blank" 
-                                           class="btn-naver-blog" 
-                                           onclick="event.stopPropagation()">
-                                            Read Full Article on Naver Blog (in Korean) &rarr;
-                                        </a>
-                                    ` : ''}
-                                </div>
-                            </div>
-                            <div class="card-title-row">
-                                <h2 class="card-title">${displayTitle}</h2>
-                                <svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                    <polyline points="6 9 12 15 18 9"></polyline>
-                                </svg>
-                            </div>
-                        </div>
-
-                        <div class="card-body-accordion">
-                            <div class="accordion-inner">
-                                <div class="accordion-content">
-                                    <div class="card-summary-group">
-                                        ${(item.summary || []).map(sec => `
-                                            <div class="summary-block">
-                                                <h3 class="summary-block-title">${hasSearch ? highlightMatch(sec.title, searchTerm) : sec.title}</h3>
-                                                <ul class="summary-sublist">
-                                                    ${(sec.points || []).map(pt => `<li>${hasSearch ? highlightMatch(pt, searchTerm) : pt}</li>`).join('')}
-                                                </ul>
-                                            </div>
-                                        `).join('')}
-                                    </div>
-                                    ${item.tags && item.tags.length > 0 ? `
-                                        <div class="card-tags">
-                                            ${item.tags.map(tag => `<span class="tag-chip">#${hasSearch ? highlightMatch(tag, searchTerm) : tag}</span>`).join('')}
-                                        </div>
-                                    ` : ''}
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-                    `;
-                }).join('');
-            }
-
-            renderPagination(totalPages);
-        }
-
-        function toggleCard(index) {
-            const card = document.getElementById(`card-${index}`);
-            if (card) {
-                card.classList.toggle('is-open');
-            }
-        }
-
-        function renderPagination(totalPages) {
-            const paginationContainer = document.getElementById('pagination');
-            if (!paginationContainer) return;
-
-            if (totalPages <= 1) {
-                paginationContainer.innerHTML = '';
-                return;
-            }
-
-            let html = '';
-            const prevDisabled = currentPage === 1 ? 'disabled' : '';
-            html += `<button class="page-btn" onclick="goToPage(${currentPage - 1})" ${prevDisabled}>&laquo;</button>`;
-
-            const delta = 2;
-            const range = [];
-            for (let i = Math.max(2, currentPage - delta); i <= Math.min(totalPages - 1, currentPage + delta); i++) {
-                range.push(i);
-            }
-
-            html += `<button class="page-btn ${currentPage === 1 ? 'active' : ''}" onclick="goToPage(1)">1</button>`;
-
-            if (range.length > 0 && range[0] > 2) {
-                html += `<span class="page-dots" style="padding: 0 4px; color: #94a3b8; font-weight: 600;">...</span>`;
-            }
-
-            range.forEach(page => {
-                html += `<button class="page-btn ${page === currentPage ? 'active' : ''}" onclick="goToPage(${page})">${page}</button>`;
-            });
-
-            if (range.length > 0 && range[range.length - 1] < totalPages - 1) {
-                html += `<span class="page-dots" style="padding: 0 4px; color: #94a3b8; font-weight: 600;">...</span>`;
-            }
-
-            if (totalPages > 1) {
-                html += `<button class="page-btn ${currentPage === totalPages ? 'active' : ''}" onclick="goToPage(${totalPages})">${totalPages}</button>`;
-            }
-
-            const nextDisabled = currentPage === totalPages ? 'disabled' : '';
-            html += `<button class="page-btn" onclick="goToPage(${currentPage + 1})" ${nextDisabled}>&raquo;</button>`;
-
-            paginationContainer.innerHTML = html;
-        }
-
-        function goToPage(page) {
-            currentPage = page;
-            renderList();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            const filterInputs = document.querySelectorAll('input[name="categoryFilter"]');
-            filterInputs.forEach(input => {
-                input.addEventListener('change', (e) => {
-                    currentFilter = e.target.value;
-                    currentPage = 1;
-                    renderList();
-                });
-            });
-
-            const searchInput = document.getElementById('librarySearch');
-            if (searchInput) {
-                searchInput.addEventListener('input', () => {
-                    currentPage = 1;
-                    renderList();
-                });
-            }
-
-            loadLibraryData();
-        });
-    </script>
 
     <!-- Floating Inquiry Button (EN) -->
     <button type="button" id="a2mds-floating-btn" class="a2mds-floating-btn" aria-label="Inquiry" onclick="window.openInquiryModal('en_library_floating_widget')">
