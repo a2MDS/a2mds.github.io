@@ -3,15 +3,18 @@
    ========================================================================= */
 const SUBST_SUPABASE_URL = window.SUPABASE_URL || 'https://vdsgczytxokselfcqwmu.supabase.co';
 const SUBST_SUPABASE_KEY = window.SUPABASE_ANON_KEY || 'sb_publishable_f9KlMLyja2kwFzqlUZfl0Q_HyXCGik5';
-const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 12, 'substances');
+const substIdb = createIdbStore('a2MDS_SubstanceLog_DB', 14, 'substances');
 
 // Master Dataset States
-// Row layout: [0:CAS, 1:Name, 2:Name (Alt), 3:GADSL, 4:Global Reg. Index, 5:K-REACH/POPs, 6:Group, 7:Emerging, 8:Tags]
+// Row layout: [0:CAS, 1:Name, 2:GADSL, 3:Global Reg. Index, 4:REACH SVHC, 5:REACH XIV, 6:REACH XVII, 7:K-REACH/POPs, 8:Name (Alt), 9:Group, 10:Emerging, 11:Tags]
 let substRawHeaders = [], substDisplayHeaders = [], substanceDataset = [];
 let substTableFilters = [], substMultiSelectFilters = {};
 let substCurrentPage = 1, substPageSize = 100, substFilteredIndices = [];
 let substCurrentLastUpdated = '', substFilterDebounceTimer = null;
-let substGroupSearchQuery = '', substGroupOptionItems = [];
+const substSearchableDropdownState = {
+  nameAlt: { query: '', items: [] },
+  group: { query: '', items: [] }
+};
 
 // On-demand Cache & Index Maps
 const substDetailCache = new Map();
@@ -20,13 +23,16 @@ let substMasterNameMap = new Map();
 const substIndicesConfig = {
   casIdx: 0,
   nameIdx: 1,
-  nameAltIdx: 2,
-  gadslIdx: 3,
-  globalRegIdx: 4,
-  kreachIdx: 5,
-  groupIdx: 6,
-  emergingIdx: 7,
-  tagsIdx: 8
+  gadslIdx: 2,
+  globalRegIdx: 3,
+  reachSvhcIdx: 4,
+  reachXivIdx: 5,
+  reachXviiIdx: 6,
+  kreachIdx: 7,
+  nameAltIdx: 8,
+  groupIdx: 9,
+  emergingIdx: 10,
+  tagsIdx: 11
 };
 
 // Substance Checker States
@@ -151,13 +157,23 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
 }
 
 function updateSubstHeaderHintTooltips() {
-  const hintCols = [
+  const dynamicHintCols = [
     { idx: substIndicesConfig.globalRegIdx, label: 'Global Reg. Index' },
     { idx: substIndicesConfig.kreachIdx, label: 'K-REACH/POPs' }
   ];
-  hintCols.forEach(({ idx, label }) => {
+  dynamicHintCols.forEach(({ idx, label }) => {
     const el = document.getElementById(`substColHint_${idx}`);
     if (el) el.setAttribute('data-tooltip', buildColumnTokenTooltip(idx, label));
+  });
+
+  const staticHintCols = [
+    { idx: substIndicesConfig.reachSvhcIdx, text: 'Reason for Inclusion & Date Added' },
+    { idx: substIndicesConfig.reachXivIdx, text: 'Entry No., Date Added & Sunset Date' },
+    { idx: substIndicesConfig.reachXviiIdx, text: 'Entry No.' }
+  ];
+  staticHintCols.forEach(({ idx, text }) => {
+    const el = document.getElementById(`substColHint_${idx}`);
+    if (el) el.setAttribute('data-tooltip', text);
   });
 }
 
@@ -191,11 +207,17 @@ function buildSubstanceIndexMaps() {
   });
 }
 
+const formatReachSvhcDisplay = (reason, added) =>
+  [cleanVal(reason), cleanVal(added)].filter(Boolean).join(' | ');
+
+const formatReachXivDisplay = (entry, added, sunset) =>
+  [cleanVal(entry), formatSubstDateStr(added), formatSubstDateStr(sunset)].filter(Boolean).join(' | ');
+
 async function initSubstanceModule() {
   try {
     updateChemhubAdminUI();
     const cached = await substIdb.load();
-    if (cached?.rows?.length && cached.headers?.length === 9 && cached.headers[4] === 'Global Reg. Index') {
+    if (cached?.rows?.length && cached.headers?.length === 12 && cached.headers[3] === 'Global Reg. Index' && cached.headers[4] === 'REACH SVHC') {
       substRawHeaders = cached.headers;
       substanceDataset = cached.rows;
       window.substanceDataset = substanceDataset;
@@ -223,7 +245,7 @@ async function fetchSupabaseSubstanceLatestTimestamp() {
 
 async function fetchSupabaseSubstanceLightAll() {
   const pageSize = 5000, pageCount = 6;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,svhc_reason,svhc_added,xiv_entry,xiv_added,xiv_sunset_date,xvii_entry,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
@@ -245,10 +267,13 @@ async function fetchSupabaseSubstanceLightAll() {
     return [
       item.cas || '',
       item.name || '',
-      item.name_alt || '',
       item.gadsl || '',
       item.global_reg_index || '',
+      formatReachSvhcDisplay(item.svhc_reason, item.svhc_added),
+      formatReachXivDisplay(item.xiv_entry, item.xiv_added, item.xiv_sunset_date),
+      cleanVal(item.xvii_entry),
       item.kreach_pops || '',
+      item.name_alt || '',
       item.substance_group || '',
       item.emerging || '',
       item.tags || ''
@@ -256,7 +281,7 @@ async function fetchSupabaseSubstanceLightAll() {
   });
 
   return {
-    headers: ['CAS', 'Name', 'Name (Alt)', 'GADSL', 'Global Reg. Index', 'K-REACH/POPs', 'Group', 'Emerging', 'Tags'],
+    headers: ['CAS', 'Name', 'GADSL', 'Global Reg. Index', 'REACH SVHC', 'REACH XIV', 'REACH XVII', 'K-REACH/POPs', 'Name (Alt)', 'Group', 'Emerging', 'Tags'],
     data: mappedData,
     lastUpdated: latestIso ? formatKstDateTime(latestIso) : ''
   };
@@ -270,8 +295,9 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
     const remoteLatestTs = await fetchSupabaseSubstanceLatestTimestamp().catch(() => '');
     const isUpToDate = Boolean(
       substanceDataset.length > 0 &&
-      substRawHeaders.length === 9 &&
-      substRawHeaders[4] === 'Global Reg. Index' &&
+      substRawHeaders.length === 12 &&
+      substRawHeaders[3] === 'Global Reg. Index' &&
+      substRawHeaders[4] === 'REACH SVHC' &&
       remoteLatestTs &&
       substCurrentLastUpdated === remoteLatestTs
     );
@@ -318,15 +344,45 @@ async function fetchSubstanceData(_authOverride = '', forceReload = false) {
 const SUBST_COL_CLASSES = [
   'col-cas',          // 0: CAS
   'col-name',         // 1: Name
-  'col-name-alt',     // 2: Name (Alt)
-  'col-gadsl',        // 3: GADSL
-  'col-global-reg',   // 4: Global Reg. Index
-  'col-kreach'        // 5: K-REACH/POPs
+  'col-gadsl',        // 2: GADSL
+  'col-global-reg',   // 3: Global Reg. Index
+  'col-reach-svhc',   // 4: REACH SVHC
+  'col-reach-xiv',    // 5: REACH XIV
+  'col-reach-xvii',   // 6: REACH XVII
+  'col-kreach'        // 7: K-REACH/POPs
 ];
+
+const SUBST_SEARCHABLE_DROPDOWN_CONFIG = {
+  nameAlt: {
+    idxKey: 'nameAltIdx',
+    btnId: 'substNameAltMsBtn',
+    textId: 'substNameAltMsText',
+    ddId: 'substNameAltMsDropdown',
+    prefix: 'Name (Alt)',
+    singular: 'Name (Alt)',
+    plural: 'Names (Alt)',
+    placeholder: 'Search Name (Alt)...',
+    emptyText: 'No matching names'
+  },
+  group: {
+    idxKey: 'groupIdx',
+    btnId: 'substGroupMsBtn',
+    textId: 'substGroupMsText',
+    ddId: 'substGroupMsDropdown',
+    prefix: 'Substance Group',
+    singular: 'Group',
+    plural: 'Groups',
+    placeholder: 'Search substance group...',
+    emptyText: 'No matching groups'
+  }
+};
+
+const isSubstPipeSplitCol = colIdx =>
+  colIdx === substIndicesConfig.groupIdx || colIdx === substIndicesConfig.nameAltIdx;
 
 function setupSubstHeadersAndBuildTable() {
   if (!substRawHeaders?.length) return;
-  substDisplayHeaders = substRawHeaders.slice(0, 6);
+  substDisplayHeaders = substRawHeaders.slice(0, 8);
   substTableFilters = Array(substDisplayHeaders.length).fill('');
   substMultiSelectFilters = {};
 
@@ -343,6 +399,9 @@ function setupSubstHeadersAndBuildTable() {
 
   const hintCols = new Set([
     substIndicesConfig.globalRegIdx,
+    substIndicesConfig.reachSvhcIdx,
+    substIndicesConfig.reachXivIdx,
+    substIndicesConfig.reachXviiIdx,
     substIndicesConfig.kreachIdx
   ]);
   const dropdownCols = new Set([
@@ -379,7 +438,8 @@ function setupSubstHeadersAndBuildTable() {
   });
 
   table.insertBefore(colgroup, table.firstChild);
-  syncSubstGroupButtonLabel();
+  syncSubstSearchableButtonLabel('nameAlt');
+  syncSubstSearchableButtonLabel('group');
   updateSubstHeaderHintTooltips();
 }
 
@@ -400,7 +460,7 @@ function getSubstAvailableRows(excludeIdx = -1) {
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
       if (i === excludeIdx || !selectedSet.size) continue;
-      if (!matchesSubstMultiToken(row[i], selectedSet, i === substIndicesConfig.groupIdx)) return false;
+      if (!matchesSubstMultiToken(row[i], selectedSet, isSubstPipeSplitCol(i))) return false;
     }
     return true;
   });
@@ -417,7 +477,7 @@ function updateSubstTopTags() {
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
       if (i === emergingIdx || i === tagsIdx || i === groupIdx || !selectedSet.size) continue;
-      if (!matchesSubstMultiToken(row[i], selectedSet, false)) return false;
+      if (!matchesSubstMultiToken(row[i], selectedSet, isSubstPipeSplitCol(i))) return false;
     }
     return true;
   });
@@ -469,20 +529,22 @@ function onSubstTagChipClick(el) {
   filterSubstTableRows();
 }
 
-function syncSubstGroupButtonLabel() {
-  const idx = substIndicesConfig.groupIdx;
+function syncSubstSearchableButtonLabel(key) {
+  const cfg = SUBST_SEARCHABLE_DROPDOWN_CONFIG[key];
+  if (!cfg) return;
+  const idx = substIndicesConfig[cfg.idxKey];
   const selectedSet = substMultiSelectFilters[idx] || new Set();
   const selectedArr = Array.from(selectedSet);
-  const btnEl = document.getElementById(`substMsBtn_${idx}`);
-  const labelEl = document.getElementById(`substMsText_${idx}`);
+  const btnEl = document.getElementById(cfg.btnId);
+  const labelEl = document.getElementById(cfg.textId);
 
   if (labelEl) {
     if (selectedArr.length === 0) {
-      labelEl.textContent = 'Substance Group: All';
+      labelEl.textContent = `${cfg.prefix}: All`;
     } else if (selectedArr.length === 1) {
-      labelEl.textContent = `Substance Group: ${selectedArr[0]}`;
+      labelEl.textContent = `${cfg.prefix}: ${selectedArr[0]}`;
     } else {
-      labelEl.textContent = `Substance Group: ${selectedArr[0]} (+${selectedArr.length - 1})`;
+      labelEl.textContent = `${cfg.prefix}: ${selectedArr[0]} (+${selectedArr.length - 1})`;
     }
   }
 
@@ -490,29 +552,31 @@ function syncSubstGroupButtonLabel() {
     if (selectedArr.length === 0) {
       btnEl.removeAttribute('data-tooltip');
     } else if (selectedArr.length === 1) {
-      btnEl.setAttribute('data-tooltip', `Selected Group:\n• ${selectedArr[0]}`);
+      btnEl.setAttribute('data-tooltip', `Selected ${cfg.singular}:\n• ${selectedArr[0]}`);
     } else {
-      btnEl.setAttribute('data-tooltip', `Selected Groups (${selectedArr.length}):\n${selectedArr.map(v => `• ${v}`).join('\n')}`);
+      btnEl.setAttribute('data-tooltip', `Selected ${cfg.plural} (${selectedArr.length}):\n${selectedArr.map(v => `• ${v}`).join('\n')}`);
     }
   }
 
-  const chkAll = document.getElementById(`substChkAll_${idx}`);
+  const chkAll = document.getElementById(`substSearchChkAll_${key}`);
   if (chkAll) chkAll.checked = selectedArr.length === 0;
 }
 
-function renderSubstGroupOptionsList() {
-  const listEl = document.getElementById('substGroupOptionsList');
-  if (!listEl) return;
+function renderSubstSearchableOptionsList(key) {
+  const cfg = SUBST_SEARCHABLE_DROPDOWN_CONFIG[key];
+  const state = substSearchableDropdownState[key];
+  const listEl = document.getElementById(`substSearchOptionsList_${key}`);
+  if (!cfg || !state || !listEl) return;
 
-  const idx = substIndicesConfig.groupIdx;
+  const idx = substIndicesConfig[cfg.idxKey];
   const currentSet = substMultiSelectFilters[idx] || new Set();
-  const kw = substGroupSearchQuery.toLowerCase().trim();
+  const kw = state.query.toLowerCase().trim();
   const filteredItems = kw
-    ? substGroupOptionItems.filter(item => item.value.toLowerCase().includes(kw))
-    : substGroupOptionItems;
+    ? state.items.filter(item => item.value.toLowerCase().includes(kw))
+    : state.items;
 
   if (!filteredItems.length) {
-    listEl.innerHTML = '<div class="text-xs text-muted p-2 text-center">No matching groups</div>';
+    listEl.innerHTML = `<div class="text-xs text-muted p-2 text-center">${escapeHtml(cfg.emptyText)}</div>`;
     return;
   }
 
@@ -524,7 +588,7 @@ function renderSubstGroupOptionsList() {
     return `
       <label class="multiselect-item" style="justify-content:space-between; gap:10px;" title="${escapeHtmlAttr(item.value)}">
         <span class="flex-start gap-2" style="min-width:0; overflow:hidden; text-overflow:ellipsis;">
-          <input type="checkbox" value="${escapeHtmlAttr(item.value)}" ${isChecked ? 'checked' : ''} onchange="onSubstGroupOptionToggle(this)">
+          <input type="checkbox" value="${escapeHtmlAttr(item.value)}" ${isChecked ? 'checked' : ''} onchange="onSubstSearchableOptionToggle('${key}', this)">
           <span style="overflow:hidden; text-overflow:ellipsis;">${labelHtml}</span>
         </span>
         <span class="text-xs text-muted" style="flex-shrink:0;">(${item.count.toLocaleString()})</span>
@@ -532,50 +596,62 @@ function renderSubstGroupOptionsList() {
   }).join('');
 }
 
-function filterSubstGroupDropdownOptions(val) {
-  substGroupSearchQuery = String(val || '');
-  const clearBtn = document.getElementById('substGroupSearchClearBtn');
-  if (clearBtn) clearBtn.style.display = substGroupSearchQuery ? 'inline-flex' : 'none';
-  renderSubstGroupOptionsList();
+function filterSubstSearchableDropdownOptions(key, val) {
+  const state = substSearchableDropdownState[key];
+  if (!state) return;
+  state.query = String(val || '');
+  const clearBtn = document.getElementById(`substSearchClearBtn_${key}`);
+  if (clearBtn) clearBtn.style.display = state.query ? 'inline-flex' : 'none';
+  renderSubstSearchableOptionsList(key);
 }
 
-function clearSubstGroupSearch(ev) {
+function clearSubstSearchableSearch(key, ev) {
   if (ev) ev.stopPropagation();
-  substGroupSearchQuery = '';
-  const inp = document.getElementById('substGroupSearchInput');
+  const state = substSearchableDropdownState[key];
+  if (!state) return;
+  state.query = '';
+  const inp = document.getElementById(`substSearchInput_${key}`);
   if (inp) {
     inp.value = '';
     inp.focus();
   }
-  const clearBtn = document.getElementById('substGroupSearchClearBtn');
+  const clearBtn = document.getElementById(`substSearchClearBtn_${key}`);
   if (clearBtn) clearBtn.style.display = 'none';
-  renderSubstGroupOptionsList();
+  renderSubstSearchableOptionsList(key);
 }
 
-function onSubstGroupSelectAll(chk) {
-  const idx = substIndicesConfig.groupIdx;
+function onSubstSearchableSelectAll(key, chk) {
+  const cfg = SUBST_SEARCHABLE_DROPDOWN_CONFIG[key];
+  if (!cfg) return;
+  const idx = substIndicesConfig[cfg.idxKey];
   if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
   substMultiSelectFilters[idx].clear();
   chk.checked = true;
-  document.querySelectorAll('#substGroupOptionsList input[type="checkbox"]').forEach(c => { c.checked = false; });
-  syncSubstGroupButtonLabel();
+  document.querySelectorAll(`#substSearchOptionsList_${key} input[type="checkbox"]`).forEach(c => { c.checked = false; });
+  syncSubstSearchableButtonLabel(key);
   substCurrentPage = 1;
   filterSubstTableRows();
 }
 
-function onSubstGroupOptionToggle(chk) {
-  const idx = substIndicesConfig.groupIdx;
+function onSubstSearchableOptionToggle(key, chk) {
+  const cfg = SUBST_SEARCHABLE_DROPDOWN_CONFIG[key];
+  if (!cfg) return;
+  const idx = substIndicesConfig[cfg.idxKey];
   if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
   const val = chk.value;
   chk.checked ? substMultiSelectFilters[idx].add(val) : substMultiSelectFilters[idx].delete(val);
-  syncSubstGroupButtonLabel();
+  syncSubstSearchableButtonLabel(key);
   substCurrentPage = 1;
   filterSubstTableRows();
 }
 
-function toggleSubstGroupDropdown() {
-  const idx = substIndicesConfig.groupIdx;
-  WsDropdown.toggle(`substMsDropdown_${idx}`, `substMsBtn_${idx}`, dd => {
+function toggleSubstSearchableDropdown(key) {
+  const cfg = SUBST_SEARCHABLE_DROPDOWN_CONFIG[key];
+  const state = substSearchableDropdownState[key];
+  if (!cfg || !state) return;
+
+  const idx = substIndicesConfig[cfg.idxKey];
+  WsDropdown.toggle(cfg.ddId, cfg.btnId, dd => {
     if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
     const currentSet = substMultiSelectFilters[idx];
     const countsMap = new Map();
@@ -598,34 +674,37 @@ function toggleSubstGroupDropdown() {
     if (blankCount > 0) {
       sortedItems.unshift({ value: '(blank)', count: blankCount });
     }
-    substGroupOptionItems = sortedItems;
+    state.items = sortedItems;
 
     const validSet = new Set(sortedItems.map(it => it.value));
     for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    syncSubstGroupButtonLabel();
+    syncSubstSearchableButtonLabel(key);
 
     dd.innerHTML = `
       <div style="flex-shrink:0; background:#fff; padding:8px 8px 4px; border-bottom:1px solid var(--border-gray);">
         <div style="position:relative; display:flex; align-items:center; width:100%;">
-          <input type="text" id="substGroupSearchInput" placeholder="Search substance group..." value="${escapeHtmlAttr(substGroupSearchQuery)}"
+          <input type="text" id="substSearchInput_${key}" placeholder="${escapeHtmlAttr(cfg.placeholder)}" value="${escapeHtmlAttr(state.query)}"
             style="width:100%; height:31px; padding:4px 26px 4px 10px; font-size:0.80rem; border:1px solid var(--border-darker); border-radius:5px; outline:none; background:#fff; color:var(--text-main); font-family:inherit; box-sizing:border-box;"
             onfocus="this.style.borderColor='var(--primary-green)'; this.style.boxShadow='0 0 0 2px rgba(22, 163, 74, 0.15)';"
             onblur="this.style.borderColor='var(--border-darker)'; this.style.boxShadow='none';"
-            oninput="filterSubstGroupDropdownOptions(this.value)" onclick="event.stopPropagation()">
-          <button type="button" id="substGroupSearchClearBtn" onclick="clearSubstGroupSearch(event)" title="Clear search"
-            style="display:${substGroupSearchQuery ? 'inline-flex' : 'none'}; position:absolute; right:6px; align-items:center; justify-content:center; width:18px; height:18px; border:none; border-radius:50%; background:#e2e8f0; color:#475569; font-size:0.72rem; line-height:1; cursor:pointer; padding:0;">&times;</button>
+            oninput="filterSubstSearchableDropdownOptions('${key}', this.value)" onclick="event.stopPropagation()">
+          <button type="button" id="substSearchClearBtn_${key}" onclick="clearSubstSearchableSearch('${key}', event)" title="Clear search"
+            style="display:${state.query ? 'inline-flex' : 'none'}; position:absolute; right:6px; align-items:center; justify-content:center; width:18px; height:18px; border:none; border-radius:50%; background:#e2e8f0; color:#475569; font-size:0.72rem; line-height:1; cursor:pointer; padding:0;">&times;</button>
         </div>
         <label class="multiselect-item" style="margin-top:6px; padding:4px 4px;">
-          <input type="checkbox" id="substChkAll_${idx}" ${currentSet.size === 0 ? 'checked' : ''} onchange="onSubstGroupSelectAll(this)">
+          <input type="checkbox" id="substSearchChkAll_${key}" ${currentSet.size === 0 ? 'checked' : ''} onchange="onSubstSearchableSelectAll('${key}', this)">
           <span>(Select All)</span>
         </label>
       </div>
-      <div id="substGroupOptionsList" style="flex:1; min-height:0; overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:2px;"></div>`;
+      <div id="substSearchOptionsList_${key}" style="flex:1; min-height:0; overflow-y:auto; padding:6px; display:flex; flex-direction:column; gap:2px;"></div>`;
 
-    renderSubstGroupOptionsList();
-    requestAnimationFrame(() => document.getElementById('substGroupSearchInput')?.focus());
+    renderSubstSearchableOptionsList(key);
+    requestAnimationFrame(() => document.getElementById(`substSearchInput_${key}`)?.focus());
   });
 }
+
+const toggleSubstNameAltDropdown = () => toggleSubstSearchableDropdown('nameAlt');
+const toggleSubstGroupDropdown = () => toggleSubstSearchableDropdown('group');
 
 function toggleSubstDropdown(idx) {
   WsDropdown.toggle(`substMsDropdown_${idx}`, `substMsBtn_${idx}`, dd => {
@@ -686,7 +765,7 @@ function filterSubstTableRows() {
     for (const [idxStr, selectedSet] of Object.entries(substMultiSelectFilters)) {
       if (!selectedSet.size) continue;
       const colIdx = parseInt(idxStr, 10);
-      if (!matchesSubstMultiToken(row[colIdx], selectedSet, colIdx === substIndicesConfig.groupIdx)) return;
+      if (!matchesSubstMultiToken(row[colIdx], selectedSet, isSubstPipeSplitCol(colIdx))) return;
     }
     substFilteredIndices.push(rIdx);
   });
@@ -716,8 +795,7 @@ function renderSubstCurrentPage() {
       const colClass = SUBST_COL_CLASSES[cIdx] || '';
 
       if (cIdx === substIndicesConfig.casIdx) {
-        const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(val);
-        return `<td class="data-cell ${colClass}"><div class="flex-between gap-1" style="width:100%; min-width:0;">${val ? `<span class="clickable-cid" data-cas="${safeAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeVal}</span>` : '<span></span>'}<div class="flex-start gap-1" style="flex-shrink:0;">${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${safeAttr}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}<button type="button" class="btn-view-drawer" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑</button></div></div></td>`;
+        return `<td class="data-cell ${colClass}"><div class="flex-between gap-1" style="width:100%; min-width:0;">${val ? `<span class="clickable-cid" data-cas="${safeAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${safeVal}</span>` : '<span></span>'}<div class="flex-start gap-1" style="flex-shrink:0;"><button type="button" class="btn-view-drawer" onclick="openSubstDetailsDrawer(${realIdx})" data-tooltip="Click to view details">📑</button></div></div></td>`;
       }
       if (cIdx === substIndicesConfig.gadslIdx) {
         return `<td class="data-cell text-center ${colClass}">${renderGadslBadge(val)}</td>`;
@@ -726,7 +804,7 @@ function renderSubstCurrentPage() {
     }).join('') + '</tr>';
   }
 
-  tbody.innerHTML = html || '<tr><td colspan="7" class="empty-state-row text-sm">No matching records found.</td></tr>';
+  tbody.innerHTML = html || '<tr><td colspan="9" class="empty-state-row text-sm">No matching records found.</td></tr>';
   const badge = document.getElementById('substViewerBadgeCount');
   if (badge) badge.textContent = `Showing ${totalMatches.toLocaleString()} of ${substanceDataset.length.toLocaleString()} substances`;
   syncPaginationUI({ infoId: 'pageInfoDisplay', prevId: 'btnPrevPage', nextId: 'btnNextPage', page: substCurrentPage, totalPages });
@@ -739,16 +817,17 @@ const changeSubstPageSize = s => { substPageSize = parseInt(s, 10) || 100; subst
 function resetSubstanceFilters() {
   document.querySelectorAll('#substTableFilterRow .filter-input').forEach(i => { i.value = ''; });
   substTableFilters = Array(substDisplayHeaders.length).fill('');
-  substGroupSearchQuery = '';
+  substSearchableDropdownState.nameAlt.query = '';
+  substSearchableDropdownState.group.query = '';
   Object.keys(substMultiSelectFilters).forEach(idx => {
+    const colIdx = parseInt(idx, 10);
     substMultiSelectFilters[idx].clear();
-    if (parseInt(idx, 10) === substIndicesConfig.groupIdx) {
-      syncSubstGroupButtonLabel();
-    } else {
+    if (!isSubstPipeSplitCol(colIdx)) {
       WsDropdown.syncLabel(`substMsText_${idx}`, substMultiSelectFilters[idx], `substChkAll_${idx}`);
     }
   });
-  syncSubstGroupButtonLabel();
+  syncSubstSearchableButtonLabel('nameAlt');
+  syncSubstSearchableButtonLabel('group');
   substCurrentPage = 1;
   filterSubstTableRows();
 }
@@ -811,21 +890,24 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
   const resolvedName = cleanD(detail.name || nameVal);
 
-  // Top 2-column Meta Data layout (4 rows x 2 columns)
+  // Top 2-column Meta Data layout (5 rows x 2 columns)
   const metaGridFields = [
     { label: 'Name', val: resolvedName },
     { label: 'Name (Alt)', val: cleanD(detail.name_alt), wrap: true },
     { label: 'Emerging', val: cleanD(detail.emerging || fallbackEmerging) },
     { label: 'Tags', val: cleanD(detail.tags), wrap: true },
-    { label: 'REACH SVHC Entry & Inclusion Date', val: cleanD(detail.reach_svhc_detail) },
-    { label: 'REACH XIV Entry & Sunset Date', val: formatSubstDateStr(detail.reach_xiv_detail) },
-    { label: 'REACH XVII Entry', val: cleanD(detail.reach_xvii_detail) },
-    { label: 'SC POPs', val: cleanD(detail.sc_pops) }
+    { label: 'SVHC Added', val: cleanD(detail.svhc_added) },
+    { label: 'SC POPs', val: cleanD(detail.sc_pops) },
+    { label: 'XIV Entry', val: cleanD(detail.xiv_entry) },
+    { label: 'XIV Added', val: formatSubstDateStr(detail.xiv_added) },
+    { label: 'XIV Sunset Date', val: formatSubstDateStr(detail.xiv_sunset_date) },
+    { label: 'XVII Entry', val: cleanD(detail.xvii_entry) }
   ];
 
   const fullWidthRegFields = [
     { label: 'Global Reg. Index', val: cleanD(detail.global_reg_index || fallbackExtra.global_reg_index) },
     { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) },
+    { label: 'SVHC Reason', val: cleanD(detail.svhc_reason) },
     { label: 'Substance Group', val: cleanD(detail.substance_group || fallbackExtra.substance_group) }
   ];
 
@@ -860,10 +942,11 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
-  await openSubstDetailsDrawerByCasName(row[0], row[1], row[7], {
-    global_reg_index: row[4],
-    kreach_pops: row[5],
-    substance_group: row[6]
+  const { casIdx, nameIdx, globalRegIdx, kreachIdx, groupIdx, emergingIdx } = substIndicesConfig;
+  await openSubstDetailsDrawerByCasName(row[casIdx], row[nameIdx], row[emergingIdx], {
+    global_reg_index: row[globalRegIdx],
+    kreach_pops: row[kreachIdx],
+    substance_group: row[groupIdx]
   });
 }
 
@@ -916,6 +999,7 @@ function runSubstChecker() {
   if (!substanceDataset.length) return alert('Master substance data is not loaded yet. Please wait for sync.');
   if (!substMasterCasMap.size) buildSubstanceIndexMaps();
 
+  const { casIdx, nameIdx, nameAltIdx, gadslIdx, globalRegIdx, kreachIdx, groupIdx, emergingIdx } = substIndicesConfig;
   substCheckerRawRows = items.map(({ rawCas, rawName }) => {
     const casUpper = rawCas.toUpperCase();
     const matched = (casUpper && casUpper !== '-' && casUpper !== 'SYSTEM' && substMasterCasMap.get(casUpper))
@@ -925,14 +1009,14 @@ function runSubstChecker() {
 
     return matched
       ? {
-          cas: matched[0] || rawCas,
-          name: trimVal(matched[1]) || rawName || '',
-          nameAlt: trimVal(matched[2]),
-          gadsl: trimVal(matched[3]),
-          globalRegIndex: trimVal(matched[4]),
-          kreachPops: trimVal(matched[5]),
-          substanceGroup: trimVal(matched[6]),
-          emerging: trimVal(matched[7]),
+          cas: matched[casIdx] || rawCas,
+          name: trimVal(matched[nameIdx]) || rawName || '',
+          nameAlt: trimVal(matched[nameAltIdx]),
+          gadsl: trimVal(matched[gadslIdx]),
+          globalRegIndex: trimVal(matched[globalRegIdx]),
+          kreachPops: trimVal(matched[kreachIdx]),
+          substanceGroup: trimVal(matched[groupIdx]),
+          emerging: trimVal(matched[emergingIdx]),
           unmatched: ''
         }
       : {
@@ -1093,7 +1177,6 @@ function renderSubstCheckerTable() {
   }
 
   tbody.innerHTML = substCheckerFilteredRows.map((r, i) => {
-    const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(r.cas || '');
     const detailBtnHtml = r.unmatched !== 'O'
       ? `<button type="button" class="btn-view-drawer" onclick="openSubstRemarksModal(${i})" data-tooltip="Click to view details">📑</button>`
       : '';
@@ -1105,7 +1188,6 @@ function renderSubstCheckerTable() {
           <div class="flex-between gap-1" style="width:100%; min-width:0;">
             <span class="clickable-cid text-sm" data-cas="${escapeHtmlAttr(r.cas)}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy">${escapeHtml(r.cas)}</span>
             <div class="flex-start gap-1" style="flex-shrink:0;">
-              ${isValidCas ? `<button type="button" class="btn-view-drawer" onclick="openEchaChemSearch('${escapeHtmlAttr(r.cas)}', event)" data-tooltip="Search in ECHACHEM">🔗</button>` : ''}
               ${detailBtnHtml}
             </div>
           </div>
@@ -1807,11 +1889,12 @@ Object.assign(window, {
   switchSubstSubTab,
   openEchaChemSearch,
   onSubstTagChipClick,
+  toggleSubstNameAltDropdown,
   toggleSubstGroupDropdown,
-  filterSubstGroupDropdownOptions,
-  clearSubstGroupSearch,
-  onSubstGroupSelectAll,
-  onSubstGroupOptionToggle,
+  filterSubstSearchableDropdownOptions,
+  clearSubstSearchableSearch,
+  onSubstSearchableSelectAll,
+  onSubstSearchableOptionToggle,
   toggleSubstDropdown,
   onSubstFilterChange,
   filterSubstTableRows,
