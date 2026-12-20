@@ -897,25 +897,25 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
   const resolvedName = cleanD(detail.name || nameVal);
+  const gadslVal = cleanD(detail.gadsl || fallbackExtra.gadsl);
 
-  // Top 2-column Meta Data layout (5 rows x 2 columns)
+  // Top 2-column Meta Data layout (3 rows x 2 columns)
   const metaGridFields = [
     { label: 'Name', val: resolvedName },
     { label: 'Name (Alt)', val: cleanD(detail.name_alt), wrap: true },
+    { label: 'GADSL', val: gadslVal, html: renderGadslBadge(gadslVal) },
     { label: 'Emerging', val: cleanD(detail.emerging || fallbackEmerging) },
     { label: 'Tags', val: cleanD(detail.tags), wrap: true },
-    { label: 'SVHC Added', val: cleanD(detail.svhc_added) },
-    { label: 'SC POPs', val: cleanD(detail.sc_pops) },
-    { label: 'XIV Entry', val: cleanD(detail.xiv_entry) },
-    { label: 'XIV Added', val: formatSubstDateStr(detail.xiv_added) },
-    { label: 'XIV Sunset Date', val: formatSubstDateStr(detail.xiv_sunset_date) },
-    { label: 'XVII Entry', val: cleanD(detail.xvii_entry) }
+    { label: 'SC POPs', val: cleanD(detail.sc_pops) }
   ];
 
   const fullWidthRegFields = [
     { label: 'Global Reg. Index', val: cleanD(detail.global_reg_index || fallbackExtra.global_reg_index) },
+    { label: 'REACH SVHC', val: formatReachSvhcDisplay(cleanD(detail.svhc_reason), cleanD(detail.svhc_added)) },
+    { label: 'REACH XIV', val: formatReachXivDisplay(cleanD(detail.xiv_entry), cleanD(detail.xiv_added), cleanD(detail.xiv_sunset_date)) },
+    { label: 'REACH XVII', val: cleanD(detail.xvii_entry) },
+    { label: 'POPs', val: formatPopsDisplay(cleanD(detail.pop_entry), cleanD(detail.pop_added)) },
     { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) },
-    { label: 'SVHC Reason', val: cleanD(detail.svhc_reason) },
     { label: 'Substance Group', val: cleanD(detail.substance_group || fallbackExtra.substance_group) }
   ];
 
@@ -924,7 +924,8 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
       const rowStyle = f.wrap ? ' style="align-items:flex-start; line-height:1.45;"' : '';
       const labelStyle = f.wrap ? ' style="margin-top:1px;"' : '';
       const valStyle = f.wrap ? ' style="white-space:normal; word-break:break-word;"' : '';
-      return `<div class="drawer-info-row"${rowStyle}><span class="drawer-info-label"${labelStyle}>${escapeHtml(f.label)}</span><span class="drawer-info-val"${valStyle} title="${escapeHtmlAttr(f.val)}">${escapeHtml(f.val)}</span></div>`;
+      const contentHtml = f.html !== undefined ? f.html : escapeHtml(f.val);
+      return `<div class="drawer-info-row"${rowStyle}><span class="drawer-info-label"${labelStyle}>${escapeHtml(f.label)}</span><span class="drawer-info-val"${valStyle} title="${escapeHtmlAttr(f.val)}">${contentHtml}</span></div>`;
     }).join('');
 
     const dividerHtml = '<div style="grid-column:1/-1; border-top:1px dashed #cbd5e1; margin:4px 0;"></div>';
