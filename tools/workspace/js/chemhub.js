@@ -858,14 +858,22 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   const nameVal = trimVal(rawName);
   const cacheKey = `${casVal}___${nameVal}`;
 
+  const renderDrawerGadslHtml = val => {
+    const g = cleanVal(val);
+    if (!g) return '';
+    const badgeHtml = renderGadslBadge(g).replace('class="badge-status-', 'class="font-semibold badge-status-');
+    return `<span class="text-xs font-semibold" style="height:24px; padding:0 8px; border-radius:5px; border:1px solid var(--border-gray); background:var(--bg-slate); color:#475569; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; cursor:default;">GADSL: ${badgeHtml}</span>`;
+  };
+
   const titleEl = document.getElementById('drawerSubstanceTitle');
   if (titleEl) {
     const safeCas = escapeHtml(casVal), safeCasAttr = escapeHtmlAttr(casVal);
     const isValidCas = /^\d{2,7}-\d{2}-\d$/.test(casVal);
     titleEl.innerHTML = `
       <div class="flex-start gap-2 flex-wrap">
-        <span class="flex-start gap-1">🧪 CAS: ${cleanVal(casVal) ? `<span class="clickable-cid btn-action-soft text-xs font-bold" data-cas="${safeCasAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy" style="height:24px; padding:0 8px;">${safeCas}</span>` : '-'}</span>
+        <span class="flex-start gap-1">🧪 CAS: ${cleanVal(casVal) ? `<span class="clickable-cid btn-action-soft text-xs font-semibold" data-cas="${safeCasAttr}" onclick="onSubstCasCellClick(this, event)" data-tooltip="Click to copy" style="height:24px; padding:0 8px; border-radius:5px; border-color:var(--border-gray); background:var(--bg-slate); color:#475569; font-family:inherit; display:inline-flex; align-items:center;" onmouseenter="this.style.background='#f1f5f9';this.style.color='#1e293b';this.style.borderColor='var(--border-darker)';" onmouseleave="this.style.background='var(--bg-slate)';this.style.color='#475569';this.style.borderColor='var(--border-gray)';">${safeCas}</span>` : '-'}</span>
         ${isValidCas ? `<button type="button" onclick="openEchaChemSearch('${safeCasAttr}', event)" data-tooltip="Search in ECHACHEM" class="btn-action-soft text-xs" style="height:24px; padding:0 8px;">🔗 ECHACHEM</button>` : ''}
+        <span id="drawerGadslSlot" class="flex-start">${renderDrawerGadslHtml(fallbackExtra.gadsl)}</span>
       </div>`;
   }
 
@@ -896,24 +904,25 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
   }
 
   const cleanD = v => { const s = cleanVal(v); return s === 'null' ? '' : s; };
+  const formatPipeTokens = v => cleanD(v).split(/[,;\r\n]+/).map(t => t.trim()).filter(Boolean).join(' | ');
   const resolvedName = cleanD(detail.name || nameVal);
   const gadslVal = cleanD(detail.gadsl || fallbackExtra.gadsl);
+  const gadslSlot = document.getElementById('drawerGadslSlot');
+  if (gadslSlot) gadslSlot.innerHTML = renderDrawerGadslHtml(gadslVal);
 
-  // Top 2-column Meta Data layout (3 rows x 2 columns)
+  // Top 2-column Meta Data layout (2 rows x 2 columns)
   const metaGridFields = [
     { label: 'Name', val: resolvedName },
     { label: 'Name (Alt)', val: cleanD(detail.name_alt), wrap: true },
-    { label: 'GADSL', val: gadslVal, html: renderGadslBadge(gadslVal) },
-    { label: 'Emerging', val: cleanD(detail.emerging || fallbackEmerging) },
-    { label: 'Tags', val: cleanD(detail.tags), wrap: true },
-    { label: 'SC POPs', val: cleanD(detail.sc_pops) }
+    { label: 'Emerging', val: formatPipeTokens(detail.emerging || fallbackEmerging), wrap: true },
+    { label: 'Tags', val: formatPipeTokens(detail.tags), wrap: true }
   ];
 
   const fullWidthRegFields = [
     { label: 'Global Reg. Index', val: cleanD(detail.global_reg_index || fallbackExtra.global_reg_index) },
-    { label: 'REACH SVHC', val: formatReachSvhcDisplay(cleanD(detail.svhc_reason), cleanD(detail.svhc_added)) },
-    { label: 'REACH XIV', val: formatReachXivDisplay(cleanD(detail.xiv_entry), cleanD(detail.xiv_added), cleanD(detail.xiv_sunset_date)) },
-    { label: 'REACH XVII', val: cleanD(detail.xvii_entry) },
+    { label: 'REACH SVHC (Reason for Inclusion & Date Added)', val: formatReachSvhcDisplay(cleanD(detail.svhc_reason), cleanD(detail.svhc_added)) },
+    { label: 'REACH XIV (Entry No., Date Added & Sunset Date)', val: formatReachXivDisplay(cleanD(detail.xiv_entry), cleanD(detail.xiv_added), cleanD(detail.xiv_sunset_date)) },
+    { label: 'REACH XVII (Entry No.)', val: cleanD(detail.xvii_entry) },
     { label: 'POPs', val: formatPopsDisplay(cleanD(detail.pop_entry), cleanD(detail.pop_added)) },
     { label: 'K-REACH/POPs', val: cleanD(detail.kreach_pops || fallbackExtra.kreach_pops) },
     { label: 'Substance Group', val: cleanD(detail.substance_group || fallbackExtra.substance_group) }
@@ -951,8 +960,9 @@ async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging
 async function openSubstDetailsDrawer(realIdx) {
   const row = substanceDataset[realIdx];
   if (!row) return;
-  const { casIdx, nameIdx, globalRegIdx, kreachIdx, groupIdx, emergingIdx } = substIndicesConfig;
+  const { casIdx, nameIdx, gadslIdx, globalRegIdx, kreachIdx, groupIdx, emergingIdx } = substIndicesConfig;
   await openSubstDetailsDrawerByCasName(row[casIdx], row[nameIdx], row[emergingIdx], {
+    gadsl: row[gadslIdx],
     global_reg_index: row[globalRegIdx],
     kreach_pops: row[kreachIdx],
     substance_group: row[groupIdx]
@@ -1215,6 +1225,7 @@ async function openSubstRemarksModal(filteredIdx) {
   const row = substCheckerFilteredRows[filteredIdx];
   if (!row) return;
   await openSubstDetailsDrawerByCasName(row.cas, row.name, row.emerging, {
+    gadsl: row.gadsl,
     global_reg_index: row.globalRegIndex,
     kreach_pops: row.kreachPops,
     substance_group: row.substanceGroup
