@@ -836,7 +836,7 @@ async function openAppReleaseLogModal() {
   if (input) input.value = '';
   modal?.style.setProperty('display', 'flex');
 
-  if (appReleaseLogRows.length) {
+  if (Array.isArray(appReleaseLogRows) && appReleaseLogRows.length) {
     if (badge) badge.textContent = `${appReleaseLogRows.length} releases`;
     renderAppReleaseLogModalBody('');
     return;
