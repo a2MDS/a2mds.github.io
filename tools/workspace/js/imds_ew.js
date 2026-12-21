@@ -50,7 +50,6 @@ const EW_GENERAL_SOURCE_SHEETS = [
 let ewInitialized = false;
 let ewActiveInnerTab = 'general';
 let ewLastUpdated = '';
-let ewSourceFileName = '';
 let ewSc90IntroLines = [];
 
 let ewGeneralRows = [];
@@ -111,19 +110,6 @@ function buildEwChangesBlocks() {
   return blocks.reverse();
 }
 
-function updateEwMetaBadge() {
-  const badge = document.getElementById('ewLastModifiedBadge');
-  if (!badge) return;
-  const latestBlock = buildEwChangesBlocks().find(b => b.header);
-  if (latestBlock) {
-    badge.textContent = `Latest: ${latestBlock.header}`;
-    badge.title = ewLastUpdated ? `Synced: ${ewLastUpdated} KST` : '';
-  } else {
-    badge.textContent = ewLastUpdated ? `Synced: ${ewLastUpdated} KST` : 'No DB uploaded yet';
-    badge.title = '';
-  }
-}
-
 async function initImdsEwModule() {
   updateEwAdminUI();
   if (!ewInitialized) {
@@ -141,14 +127,12 @@ async function initImdsEwModule() {
 
 function applyEwPayloadToState(payload) {
   ewLastUpdated = payload.lastUpdated || '';
-  ewSourceFileName = payload.sourceFileName || '';
   ewSc90IntroLines = Array.isArray(payload.sc90Intro) ? payload.sc90Intro : [];
   ewGeneralRows = Array.isArray(payload.generalRows) ? payload.generalRows : [];
   ewSc90SubstRows = Array.isArray(payload.sc90SubstRows) ? payload.sc90SubstRows : [];
   ewSc90ClassifRows = Array.isArray(payload.sc90ClassifRows) ? payload.sc90ClassifRows : [];
   ewChangesRows = Array.isArray(payload.changesRows) ? payload.changesRows : [];
 
-  updateEwMetaBadge();
   filterEwGeneralRows();
   renderEwSc90SubstTable();
   renderEwSc90ClassifTable();
@@ -172,7 +156,6 @@ async function fetchEwData(forceReload = false) {
     const serverSc90Intro = Array.isArray(metaVal.sc90Intro) ? metaVal.sc90Intro : [];
 
     if (!forceReload && ewLastUpdated && serverLastUpdated && ewLastUpdated === serverLastUpdated && (ewGeneralRows.length > 0 || ewSc90SubstRows.length > 0)) {
-      updateEwMetaBadge();
       return;
     }
 
@@ -482,10 +465,17 @@ function buildSingleSc90Shell(tableId, headId, filterId, headers, colClasses, ki
   table.insertBefore(colgroup, table.firstChild);
 }
 
+const ewSc90FilterTimers = {};
 function onEwSc90TextFilter(kind, colIdx, val) {
   const kw = val.toLowerCase().trim();
-  if (kind === 'subst') { ewSc90SubstTextFilters[colIdx] = kw; renderEwSc90SubstTable(); }
-  else { ewSc90ClassifTextFilters[colIdx] = kw; renderEwSc90ClassifTable(); }
+  clearTimeout(ewSc90FilterTimers[kind]);
+  if (kind === 'subst') {
+    ewSc90SubstTextFilters[colIdx] = kw;
+    ewSc90FilterTimers[kind] = setTimeout(renderEwSc90SubstTable, 120);
+  } else {
+    ewSc90ClassifTextFilters[colIdx] = kw;
+    ewSc90FilterTimers[kind] = setTimeout(renderEwSc90ClassifTable, 120);
+  }
 }
 
 function toggleEwSc90RevDropdown(kind) {

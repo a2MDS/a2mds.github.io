@@ -54,11 +54,14 @@ window.MineralsParser = (function () {
     };
   }
 
+  const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
   // ==========================================
   // 1. MAIN PARSING ENTRYPOINT
   // ==========================================
   async function parseMrtFile(file, expectedScope, smelterMasterDb) {
     if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('파일 크기가 허용 한도(50MB)를 초과했습니다.');
 
     const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
     const templateInfo = detectTemplateAndVersion(workbook);
@@ -192,7 +195,10 @@ window.MineralsParser = (function () {
       let hasValidKey = false;
       for (let c = 0; c < Math.min(headers.length, row.length); c++) {
         const h = headers[c], val = trimVal(row[c]);
-        if (h && val) { rowObj[h] = val; hasValidKey = true; }
+        if (h && val && h !== '__proto__' && h !== 'constructor' && h !== 'prototype') {
+          rowObj[h] = val;
+          hasValidKey = true;
+        }
       }
       if (hasValidKey) cleanRows.push(rowObj);
     }
@@ -281,33 +287,26 @@ window.MineralsParser = (function () {
     return [];
   }
 
-  function aggregateAllSmelters(submissions, activeProjectId, masterDb) {
+  function aggregateAllSmelters(submissions, activeProjectId, masterDb, prebuiltMasterMap = null) {
     const slots = (submissions || []).filter(s => s['Project ID'] === activeProjectId && s['Status'] === 'Submitted');
-    const masterMap = buildMasterDbMap(masterDb);
+    const masterMap = prebuiltMasterMap || buildMasterDbMap(masterDb);
     const cols = getMasterColIndices();
-
-    const opt = { suppliers: new Set(), statuses: new Set(), cahras: new Set(), socs: new Set(), levels: new Set() };
     const rows = [];
 
     slots.forEach(slot => {
       const supplierLabel = slot['Company Name (Master)'] || slot['Company Name (Template)'] || 'Unknown';
       normalizeCidArray(slot['Reported CIDs']).forEach(cid => {
         const enriched = enrichMasterSmelter(cid, masterMap, cols);
-        opt.suppliers.add(supplierLabel);
-        opt.statuses.add(enriched.ddStatus);
-        opt.cahras.add(enriched.cahra);
-        opt.socs.add(enriched.socs);
-        opt.levels.add(enriched.level);
         rows.push({ slotId: slot['Slot ID'], supplierLabel, ...enriched });
       });
     });
 
-    return { rows, filterOptions: opt };
+    return { rows };
   }
 
-  function aggregateUniqueSmelters(submissions, activeProjectId, masterDb) {
+  function aggregateUniqueSmelters(submissions, activeProjectId, masterDb, prebuiltMasterMap = null) {
     const slots = (submissions || []).filter(s => s['Project ID'] === activeProjectId && s['Status'] === 'Submitted');
-    const masterMap = buildMasterDbMap(masterDb);
+    const masterMap = prebuiltMasterMap || buildMasterDbMap(masterDb);
     const cols = getMasterColIndices();
     const uniqueMap = new Map();
 
@@ -320,24 +319,18 @@ window.MineralsParser = (function () {
       });
     });
 
-    const opt = { suppliers: new Set(), statuses: new Set(), cahras: new Set(), socs: new Set(), levels: new Set() };
     const rows = Array.from(uniqueMap.keys()).sort().map(uKey => {
       const entry = uniqueMap.get(uKey);
       const suppliersArr = Array.from(entry.suppliers);
       const enriched = enrichMasterSmelter(entry.rawCid, masterMap, cols);
-      suppliersArr.forEach(s => opt.suppliers.add(s));
-      opt.statuses.add(enriched.ddStatus);
-      opt.cahras.add(enriched.cahra);
-      opt.socs.add(enriched.socs);
-      opt.levels.add(enriched.level);
       return { ...enriched, suppliersArr, suppliersText: suppliersArr.join(', ') };
     });
 
-    return { rows, filterOptions: opt };
+    return { rows };
   }
 
-  function mapModalSmelterRows(cids, masterDb) {
-    const masterMap = buildMasterDbMap(masterDb);
+  function mapModalSmelterRows(cids, masterDb, prebuiltMasterMap = null) {
+    const masterMap = prebuiltMasterMap || buildMasterDbMap(masterDb);
     const cols = getMasterColIndices();
     return (cids || []).map(cid => enrichMasterSmelter(cid, masterMap, cols));
   }
@@ -354,7 +347,7 @@ window.MineralsParser = (function () {
       return '<span class="clickable-cid" data-cid="Smelter not yet identified" onclick="copyTextToClipboard(\'Smelter not yet identified\', this, event)" data-tooltip="Smelter not yet identified (Click to copy)">[NYI]</span>';
     }
     const safe = escapeHtml(clean);
-    return `<span class="clickable-cid" data-cid="${escapeHtmlAttr(clean)}" onclick="copyTextToClipboard('${clean.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${safe}</span>`;
+    return `<span class="clickable-cid" data-cid="${escapeHtmlAttr(clean)}" onclick="copyTextToClipboard(this.getAttribute('data-cid'), this, event)" data-tooltip="Click to copy">${safe}</span>`;
   }
 
   function resolveFacilityName(cid, rawFacName) {
@@ -609,13 +602,14 @@ window.MineralsParser = (function () {
   // ==========================================
   function buildProjectSnapshot(project, submissions, masterDb, completedBy, harvestDate) {
     const projectId = project['Project ID'];
-    const allAgg = aggregateAllSmelters(submissions, projectId, masterDb);
-    const uniqueAgg = aggregateUniqueSmelters(submissions, projectId, masterDb);
+    const masterMap = buildMasterDbMap(masterDb);
+    const allAgg = aggregateAllSmelters(submissions, projectId, masterDb, masterMap);
+    const uniqueAgg = aggregateUniqueSmelters(submissions, projectId, masterDb, masterMap);
     const projectSlots = (submissions || []).filter(s => s['Project ID'] === projectId);
 
     const slotSmelters = {};
     projectSlots.forEach(s => {
-      slotSmelters[s['Slot ID']] = mapModalSmelterRows(normalizeCidArray(s['Reported CIDs']), masterDb);
+      slotSmelters[s['Slot ID']] = mapModalSmelterRows(normalizeCidArray(s['Reported CIDs']), masterDb, masterMap);
     });
 
     return {
@@ -725,6 +719,7 @@ window.MineralsParser = (function () {
 
   async function parseVendorMasterFile(file, existingVendors) {
     if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('파일 크기가 허용 한도(50MB)를 초과했습니다.');
 
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });

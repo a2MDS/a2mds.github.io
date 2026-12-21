@@ -70,7 +70,6 @@ let socsCommonRecords = [], socsUserRecords = [];
 let masterEuCahraSet = new Set(), masterUsDoddFrankSet = new Set();
 let activeEuCahraSet = new Set(), activeUsDoddFrankSet = new Set();
 let socMasterHeaders = ['CID', 'Metal', 'Name', 'Country', 'Remarks'], socMasterRows = [];
-let activeSocsSet = new Set();
 const cahraClassificationCache = new Map();
 let activeUserDefinedCahraMap = new Map();
 let activeUserDefinedSocsMap = new Map();
@@ -127,12 +126,23 @@ const UserConfig = {
   }
 };
 
+let smelterMasterCidMap = new Map();
+
+function rebuildSmelterMasterCidMap() {
+  smelterMasterCidMap.clear();
+  const idIdx = getColIndex('cid');
+  if (idIdx < 0) return;
+  for (let i = 0; i < consolidatedDataStore.length; i++) {
+    const row = consolidatedDataStore[i];
+    const key = trimVal(row[idIdx]).toUpperCase();
+    if (key && !smelterMasterCidMap.has(key)) smelterMasterCidMap.set(key, row);
+  }
+}
+
 function findMasterFacilityByCid(cid) {
   if (!cid || !consolidatedDataStore.length) return null;
-  const target = trimVal(cid).toUpperCase();
-  const idIdx = getColIndex('cid');
-  if (idIdx < 0) return null;
-  const row = consolidatedDataStore.find(r => trimVal(r[idIdx]).toUpperCase() === target);
+  if (!smelterMasterCidMap.size) rebuildSmelterMasterCidMap();
+  const row = smelterMasterCidMap.get(trimVal(cid).toUpperCase());
   if (!row) return null;
   return {
     ddStatus: cleanVal(row._rmap || normalizeRmapStatus(row[getColIndex('rmap')])),
@@ -287,7 +297,6 @@ const saveUserSocsLocally = () => UserConfig.save(socsUserRecords, 'socs');
 function updateMergedSocsSet() {
   rebuildSocsDerivedStores();
   const masterIds = socsCommonRecords.map(r => r.cid).filter(Boolean);
-  activeSocsSet = new Set([...masterIds, ...activeUserDefinedSocsMap.keys()]);
 
   const badge = document.getElementById('settingsSocsCountBadge');
   if (badge) badge.textContent = isSmelterAdmin() ? (socsCommonRecords.length + socsUserRecords.length) : socsUserRecords.length;
@@ -421,8 +430,18 @@ function getUnifiedSocsRows() {
   }).sort((a, b) => (a.scope !== b.scope ? (a.scope === 'common' ? -1 : 1) : a.cid.localeCompare(b.cid)));
 }
 
-const onCahraSettingsFilterChange = (key, val) => { cahraSettingsFilters[key] = trimVal(val).toLowerCase(); renderCahraUnifiedTable(); };
-const onSocsSettingsFilterChange = (key, val) => { socsSettingsFilters[key] = trimVal(val).toLowerCase(); renderSocsUnifiedTable(); };
+let cahraSettingsFilterTimer = null;
+let socsSettingsFilterTimer = null;
+const onCahraSettingsFilterChange = (key, val) => {
+  cahraSettingsFilters[key] = trimVal(val).toLowerCase();
+  clearTimeout(cahraSettingsFilterTimer);
+  cahraSettingsFilterTimer = setTimeout(renderCahraUnifiedTable, 120);
+};
+const onSocsSettingsFilterChange = (key, val) => {
+  socsSettingsFilters[key] = trimVal(val).toLowerCase();
+  clearTimeout(socsSettingsFilterTimer);
+  socsSettingsFilterTimer = setTimeout(renderSocsUnifiedTable, 120);
+};
 
 function toggleSettingsDropdown(target, key) {
   const isSocs = target === 'socs';
@@ -487,16 +506,16 @@ function renderCahraUnifiedTable() {
 
   tbody.innerHTML = filtered.map((r, i) => {
     const canEdit = (isAdmin || r.scope === 'company') && r.id != null;
-    const idArg = `'${String(r.id).replace(/'/g, "\\'")}'`;
+    const safeIdAttr = escapeHtmlAttr(r.id);
     const actionHtml = canEdit
-      ? `<button type="button" class="btn-row-action btn-edit" onclick="openCahraEditModal(${idArg})" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" onclick="deleteCahraRecord(${idArg})" title="Delete">🗑️</button>`
+      ? `<button type="button" class="btn-row-action btn-edit" data-id="${safeIdAttr}" onclick="openCahraEditModal(this.getAttribute('data-id'))" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" data-id="${safeIdAttr}" onclick="deleteCahraRecord(this.getAttribute('data-id'))" title="Delete">🗑️</button>`
       : '';
     return `
       <tr>
         <td class="data-cell text-center text-sm">${i + 1}</td>
         <td class="data-cell text-center text-sm">${scopeDisplayLabel(r.scope)}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(r.type)}</td>
-        <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}"><span class="clickable-cid" onclick="copyTextToClipboard('${r.country.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${escapeHtml(r.country)}</span></td>
+        <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}"><span class="clickable-cid" data-copy="${escapeHtmlAttr(r.country)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" data-tooltip="Click to copy">${escapeHtml(r.country)}</span></td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(r.updated)}</td>
         <td class="data-cell text-center">${actionHtml}</td>
@@ -527,15 +546,15 @@ function renderSocsUnifiedTable() {
 
   tbody.innerHTML = filtered.map((r, i) => {
     const canEdit = (isAdmin || r.scope === 'company') && r.id != null;
-    const idArg = `'${String(r.id).replace(/'/g, "\\'")}'`;
+    const safeIdAttr = escapeHtmlAttr(r.id);
     const actionHtml = canEdit
-      ? `<button type="button" class="btn-row-action btn-edit" onclick="openSocsEditModal(${idArg})" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" onclick="deleteSocsRecord(${idArg})" title="Delete">🗑️</button>`
+      ? `<button type="button" class="btn-row-action btn-edit" data-id="${safeIdAttr}" onclick="openSocsEditModal(this.getAttribute('data-id'))" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" data-id="${safeIdAttr}" onclick="deleteSocsRecord(this.getAttribute('data-id'))" title="Delete">🗑️</button>`
       : '';
     return `
       <tr>
         <td class="data-cell text-center text-sm">${i + 1}</td>
         <td class="data-cell text-center text-sm">${scopeDisplayLabel(r.scope)}</td>
-        <td class="data-cell text-center font-mono text-sm"><span class="clickable-cid" onclick="copyTextToClipboard('${r.cid.replace(/'/g, "\\'")}', this, event)" data-tooltip="Click to copy">${escapeHtml(r.cid)}</span></td>
+        <td class="data-cell text-center font-mono text-sm"><span class="clickable-cid" data-copy="${escapeHtmlAttr(r.cid)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" data-tooltip="Click to copy">${escapeHtml(r.cid)}</span></td>
         <td class="data-cell text-center cell-ellipsis text-sm" title="${escapeHtmlAttr(r.ddStatus)}">${escapeHtml(r.ddStatus)}</td>
         <td class="data-cell text-center cell-ellipsis text-sm" title="${escapeHtmlAttr(r.metal)}">${escapeHtml(r.metal)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.facilityName)}">${escapeHtml(r.facilityName)}</td>
@@ -1002,7 +1021,6 @@ async function deleteSocsRecord(recordId) {
 // =========================================================================
 const toggleSmelterAuditSection = () => toggleSection('smelterAuditSummaryBody', 'smelterAuditToggleIcon', 'block');
 const toggleSmelterLevelMetalSection = () => toggleSection('smelterLevelMetalSummaryBody', 'smelterLevelMetalToggleIcon', 'flex');
-const toggleSmelterSummarySection = () => { toggleSmelterAuditSection(); toggleSmelterLevelMetalSection(); };
 
 function switchSmelterSubTab(tab, btnElem) {
   document.querySelectorAll('#viewSmelter .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
@@ -1096,18 +1114,23 @@ async function saveSmelterToDB(headers, rows, lastUpdated, socHeaders = [], socR
   try {
     const db = await openSmelterDB();
     if (!db) return;
-    const tx = db.transaction(['smelters', 'socs', 'cahra'], 'readwrite');
-    const st = tx.objectStore('smelters');
-    st.clear();
-    st.put({ id: 'metadata', headers, lastUpdated, historyDiffs });
-    rows.forEach((r, i) => {
-      const { _norm, _cahra, _rmap, ...cleanRow } = r;
-      st.put({ id: i + 1, rowData: cleanRow });
+    const cleanRows = rows.map(r => {
+      if (Array.isArray(r)) return r.slice();
+      const { _norm, _cahra, _rmap, _socs, ...cleanRow } = r;
+      return cleanRow;
     });
-    tx.objectStore('socs').clear();
-    tx.objectStore('socs').put({ id: 'soc_data', headers: socHeaders, rows: socRows, records: socsCommonRecords });
-    tx.objectStore('cahra').clear();
-    tx.objectStore('cahra').put({ id: 'cahra_common_data', rows: cahraCommon });
+    await new Promise(res => {
+      const tx = db.transaction(['smelters', 'socs', 'cahra'], 'readwrite');
+      const st = tx.objectStore('smelters');
+      st.clear();
+      st.put({ id: 'payload', headers, lastUpdated, historyDiffs, rows: cleanRows });
+      tx.objectStore('socs').clear();
+      tx.objectStore('socs').put({ id: 'soc_data', headers: socHeaders, rows: socRows, records: socsCommonRecords });
+      tx.objectStore('cahra').clear();
+      tx.objectStore('cahra').put({ id: 'cahra_common_data', rows: cahraCommon });
+      tx.oncomplete = () => res();
+      tx.onerror = () => res();
+    });
   } catch (e) {}
 }
 
@@ -1117,21 +1140,38 @@ async function loadSmelterFromDB() {
     if (!db) return null;
     return new Promise(res => {
       const tx = db.transaction(['smelters', 'socs', 'cahra'], 'readonly');
-      let smelterRes = null, socRes = null, cahraRes = null;
-      tx.objectStore('smelters').getAll().onsuccess = e => { smelterRes = e.target.result || []; };
+      let payloadRes = null, smelterRes = null, socRes = null, cahraRes = null;
+      const st = tx.objectStore('smelters');
+      st.get('payload').onsuccess = e => { payloadRes = e.target.result || null; };
       tx.objectStore('socs').get('soc_data').onsuccess = e => { socRes = e.target.result || null; };
       tx.objectStore('cahra').get('cahra_common_data').onsuccess = e => { cahraRes = e.target.result || null; };
       tx.oncomplete = () => {
-        if (!smelterRes?.length) return res(null);
-        const meta = smelterRes.find(i => i.id === 'metadata');
-        res({
-          headers: meta?.headers || [],
-          lastUpdated: meta?.lastUpdated || '',
-          historyDiffs: Array.isArray(meta?.historyDiffs) ? meta.historyDiffs : [],
-          rows: smelterRes.filter(i => i.id !== 'metadata').map(i => i.rowData),
-          socHeaders: socRes?.headers || [], socRows: socRes?.rows || [], socRecords: socRes?.records || null,
-          cahraCommonRows: cahraRes?.rows || []
-        });
+        if (payloadRes?.rows?.length) {
+          return res({
+            headers: payloadRes.headers || [],
+            lastUpdated: payloadRes.lastUpdated || '',
+            historyDiffs: Array.isArray(payloadRes.historyDiffs) ? payloadRes.historyDiffs : [],
+            rows: payloadRes.rows,
+            socHeaders: socRes?.headers || [], socRows: socRes?.rows || [], socRecords: socRes?.records || null,
+            cahraCommonRows: cahraRes?.rows || []
+          });
+        }
+        // Fallback for legacy row-by-row cache
+        const fallbackTx = db.transaction(['smelters'], 'readonly');
+        fallbackTx.objectStore('smelters').getAll().onsuccess = ev => { smelterRes = ev.target.result || []; };
+        fallbackTx.oncomplete = () => {
+          if (!smelterRes?.length) return res(null);
+          const meta = smelterRes.find(i => i.id === 'metadata');
+          res({
+            headers: meta?.headers || [],
+            lastUpdated: meta?.lastUpdated || '',
+            historyDiffs: Array.isArray(meta?.historyDiffs) ? meta.historyDiffs : [],
+            rows: smelterRes.filter(i => i.id !== 'metadata' && i.id !== 'payload').map(i => i.rowData).filter(Boolean),
+            socHeaders: socRes?.headers || [], socRows: socRes?.rows || [], socRecords: socRes?.records || null,
+            cahraCommonRows: cahraRes?.rows || []
+          });
+        };
+        fallbackTx.onerror = () => res(null);
       };
       tx.onerror = () => res(null);
     });
@@ -1212,6 +1252,7 @@ async function initSmelterModule() {
     if (cached.cahraCommonRows?.length) processCahraCommonData(cached.cahraCommonRows);
     consolidatedDataStore = memoizeAndDeduplicateSmelterRows(cached.rows);
     window.consolidatedDataStore = consolidatedDataStore;
+    rebuildSmelterMasterCidMap();
     smelterCurrentLastUpdated = cached.lastUpdated || '';
     smelterHistoryRows = cached.historyDiffs || [];
 
@@ -1297,6 +1338,7 @@ async function fetchSmelterData() {
       buildHeaderIndexMap();
       consolidatedDataStore = memoizeAndDeduplicateSmelterRows(supaData.rows);
       window.consolidatedDataStore = consolidatedDataStore;
+      rebuildSmelterMasterCidMap();
 
       await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, cahraCommonRows, smelterHistoryRows);
       renderSmelterViewerTable();
@@ -1717,7 +1759,7 @@ function renderSmelterCurrentPage() {
 
       const val = cleanVal(getRowCellValue(r, idx));
       if (col.isCid) {
-        return `<td class="data-cell text-center font-mono"><span class="clickable-cid" onclick="copyTextToClipboard('${escapeHtmlAttr(val)}', this, event)" data-tooltip="Click to copy">${escapeHtml(val)}</span></td>`;
+        return `<td class="data-cell text-center font-mono"><span class="clickable-cid" data-copy="${escapeHtmlAttr(val)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" data-tooltip="Click to copy">${escapeHtml(val)}</span></td>`;
       }
       if (col.isAuditCycle) {
         const displayVal = /\/\s*$/.test(val) ? val.replace(/\/\s*$/, '/ No') : val;
@@ -1868,7 +1910,12 @@ function resetSmelterAnalysisFilter() {
   filterSmelterAnalysisRows();
 }
 
-const onAnalysisFilterChange = (propKey, val) => { smelterAnalysisFilters[propKey] = val.trim(); filterSmelterAnalysisRows(); };
+let smelterAnalysisFilterTimer = null;
+const onAnalysisFilterChange = (propKey, val) => {
+  smelterAnalysisFilters[propKey] = val.trim();
+  clearTimeout(smelterAnalysisFilterTimer);
+  smelterAnalysisFilterTimer = setTimeout(filterSmelterAnalysisRows, 120);
+};
 
 function toggleAnalysisDropdown(key) {
   WsDropdown.toggle(`analysisMsDropdown_${key}`, `analysisMsBtn_${key}`, dd => {
@@ -1954,7 +2001,7 @@ function renderSmelterAnalysisTable() {
       <tr>
         <td class="data-cell text-center text-muted text-sm">${i + 1}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(cleanVal(r.metal))}</td>
-        <td class="data-cell text-center font-mono"><span class="clickable-cid" onclick="copyTextToClipboard('${escapeHtmlAttr(r.smelterId)}', this, event)" data-tooltip="Click to copy">${escapeHtml(r.smelterId)}</span></td>
+        <td class="data-cell text-center font-mono"><span class="clickable-cid" data-copy="${escapeHtmlAttr(r.smelterId)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" data-tooltip="Click to copy">${escapeHtml(r.smelterId)}</span></td>
         <td class="data-cell text-center text-sm">${escapeHtml(cleanVal(r.opStatus))}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(cleanVal(r.level))}</td>
         <td class="data-cell text-center">${getStatusBadge(r.rmapStatus)}</td>
@@ -1976,13 +2023,6 @@ async function copySmelterAnalysisTable() {
   if (!ok) alert('Failed to copy table to clipboard.');
 }
 
-async function openRmiPublicList(cid, btnEl, ev) {
-  if (ev) ev.stopPropagation();
-  const cleanCid = cleanVal(cid);
-  if (cleanCid) await copyTextToClipboard(cleanCid, btnEl);
-  window.open('https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/', '_blank', 'noopener,noreferrer');
-}
-
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('smelterAnalysisInput')?.addEventListener('input', e => {
     const lbl = document.getElementById('analysisInputCountLabel');
@@ -2001,12 +2041,10 @@ Object.assign(window, {
   toggleSmelterDashboardFilter,
   resetSmelterFilters,
   switchSmelterSubTab,
-  toggleSmelterSummarySection,
   toggleSmelterAuditSection,
   toggleSmelterLevelMetalSection,
   updateSmelterDashboardCounts,
   renderSmelterCurrentPage,
-  openRmiPublicList,
   loadSavedCahraConfig,
   loadSavedUserSocsConfig,
   updateCahraModalUI,

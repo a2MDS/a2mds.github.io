@@ -8,15 +8,15 @@
   <link class="favicon" rel="icon" href="/images/favicon.png" type="image/png">
 
   <!-- Fonts: Pretendard & Inter Fallback -->
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- External Libraries -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <!-- External Libraries (deferred to avoid blocking initial paint) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
   <link rel="stylesheet" href="style.css?v=6.4">
@@ -411,35 +411,6 @@
     </div>
     <div class="drawer-footer">
       <button type="button" class="btn-action-soft" onclick="closeDrawer()">Close</button>
-    </div>
-  </div>
-</div>
-
-<!-- Substance: Details View Modal (Checker 전용 팝업) -->
-<div id="substRemarksModal" class="modal-overlay">
-  <div class="modal-card modal-card-flex" style="max-width:650px; width:92%;">
-    <div class="modal-header-row">
-      <h3 class="modal-title-text" id="substRemarksModalTitle">📑 Details</h3>
-      <button type="button" class="drawer-close" onclick="closeSubstRemarksModal()">&times;</button>
-    </div>
-
-    <div id="substRemarksModalBody" class="modal-scroll-body" style="overflow-y:auto; gap:14px; font-size:0.85rem; line-height:1.6;">
-      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📦</span> GADSL Details</div>
-        <div class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
-      </div>
-      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Generic Applications / Remarks</div>
-        <div id="modalContentRemarks" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
-      </div>
-      <div class="bg-slate p-2" style="border:1px solid var(--border-gray); border-radius:6px; padding:12px 14px;">
-        <div class="flex-start gap-1 mb-1 font-bold text-main"><span>📝</span> Regulatory Notes</div>
-        <div id="modalContentNotes" class="text-body" style="white-space:pre-wrap; word-break:break-word;">-</div>
-      </div>
-    </div>
-
-    <div class="modal-footer-row" style="margin-top:auto;">
-      <button type="button" class="btn-action-soft" onclick="closeSubstRemarksModal()">Close</button>
     </div>
   </div>
 </div>

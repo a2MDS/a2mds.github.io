@@ -9,17 +9,18 @@ const DEVICE_ID_KEY = 'a2mds_device_id';
 const PALETTE = ['#16a34a', '#0284c7', '#ea580c', '#dc2626', '#7c3aed', '#059669', '#d97706', '#2563eb', '#db2777', '#4b5563', '#0d9488', '#e11d48'];
 
 function getOrCreateWorkspaceDeviceId() {
+  const createId = () => (window.crypto && typeof window.crypto.randomUUID === 'function')
+    ? window.crypto.randomUUID()
+    : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
   try {
     let deviceId = localStorage.getItem(DEVICE_ID_KEY);
     if (!deviceId) {
-      deviceId = (window.crypto && typeof window.crypto.randomUUID === 'function')
-        ? window.crypto.randomUUID()
-        : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+      deviceId = createId();
       localStorage.setItem(DEVICE_ID_KEY, deviceId);
     }
     return deviceId;
   } catch (e) {
-    return 'fallback_device_id';
+    return createId();
   }
 }
 
@@ -135,7 +136,7 @@ async function copyFormattedTableToClipboard(headers, rowsData, btn = null, orig
   if (!rowsData || !rowsData.length) return false;
   let tableHtml = `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse; font-family:'Pretendard','Inter',sans-serif,Arial; font-size:12px; color:#334155; border:1px solid #cbd5e1; width:100%;">
     <thead style="background-color:#f8fafc;">
-      <tr>${headers.map(h => `<th style="border:1px solid #cbd5e1; padding:7px 8px; font-weight:600; color:#0f172a; text-align:center;">${h}</th>`).join('')}</tr>
+      <tr>${headers.map(h => `<th style="border:1px solid #cbd5e1; padding:7px 8px; font-weight:600; color:#0f172a; text-align:center;">${escapeHtml(h)}</th>`).join('')}</tr>
     </thead>
     <tbody>`;
 
@@ -154,7 +155,7 @@ async function copyFormattedTableToClipboard(headers, rowsData, btn = null, orig
       } else if (header === 'SoCs' || header === 'Smelter of Concern') {
         styleStr += (cellVal && String(cellVal).startsWith('Y')) ? ' color:#dc2626; font-weight:600;' : ' color:#94a3b8;';
       }
-      tableHtml += `<td style="${styleStr} text-align:${align};">${cellVal}</td>`;
+      tableHtml += `<td style="${styleStr} text-align:${align};">${escapeHtml(cellVal)}</td>`;
     });
     tableHtml += '</tr>';
   });
@@ -239,18 +240,29 @@ function createIdbStore(dbName, version = 1, storeName = 'data') {
 }
 
 const WsDropdown = {
+  _openEl: null,
+
+  closeAll() {
+    if (this._openEl) {
+      this._openEl.classList.remove('show');
+      this._openEl = null;
+    }
+    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  },
+
   toggle(ddId, btnId, populateFn) {
     const dd = document.getElementById(ddId);
     const btn = document.getElementById(btnId);
     if (!dd || !btn) return;
 
     const isShowing = dd.classList.contains('show');
-    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+    this.closeAll();
 
     if (!isShowing) {
       if (typeof populateFn === 'function') populateFn(dd, btn);
       dd.style.visibility = 'hidden';
       dd.classList.add('show');
+      this._openEl = dd;
 
       const r = btn.getBoundingClientRect();
       const ddHeight = dd.offsetHeight || 250;
@@ -797,8 +809,8 @@ async function completeWorkspaceUnlock(sbUser) {
   enableAuthOverlayGuard();
   recordSupabaseLastLogin(sbUser.id);
 
-  applyUserTabPermissions(profile);
   await initializeAuthorizedModules(profile);
+  applyUserTabPermissions(profile, true);
   synchronizeAuthorizedData(profile, true);
   return { ok: true };
 }
@@ -1106,7 +1118,7 @@ function renderGnbAccountDropdown(user) {
   wrap.style.display = 'inline-block';
 }
 
-function applyUserTabPermissions(user) {
+function applyUserTabPermissions(user, skipInitialSync = false) {
   let firstVisibleTab = '';
 
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => {
@@ -1119,22 +1131,19 @@ function applyUserTabPermissions(user) {
   renderGnbAccountDropdown(user);
 
   if (typeof updateChemhubAdminUI === 'function') updateChemhubAdminUI(user);
-  if (firstVisibleTab) switchView(firstVisibleTab);
+  if (firstVisibleTab) switchView(firstVisibleTab, skipInitialSync);
 }
 
 function toggleGnbAccountDropdown(e) {
   if (e) e.stopPropagation();
   const menu = document.getElementById('gnbAccountDropdownMenu');
   if (!menu) return;
-  document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+  WsDropdown.closeAll();
   menu.classList.toggle('show');
 }
 
 async function initializeAuthorizedModules(profile) {
   const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
-  if (isWorkspaceAdmin(profile)) {
-    modules.push('initAdminModule');
-  }
   await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
 }
 
@@ -1160,7 +1169,7 @@ function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
   });
 }
 
-function switchView(tabKey) {
+function switchView(tabKey, skipSync = false) {
   const normalizedKey = trimVal(tabKey).toLowerCase();
   if (!canAccessTab(normalizedKey)) return;
 
@@ -1179,9 +1188,9 @@ function switchView(tabKey) {
         if (typeof switchSubstSubTab === 'function') switchSubstSubTab('master', firstBtn);
         else firstBtn?.click();
       }
-      if (typeof syncSubstanceData === 'function') syncSubstanceData('', !window.substanceDataset?.length);
+      if (!skipSync && typeof syncSubstanceData === 'function') syncSubstanceData('', !window.substanceDataset?.length);
     } else if (normalizedKey === 'imds') {
-      if (!window.applicationDataset?.length && typeof fetchApplicationData === 'function') fetchApplicationData();
+      if (!skipSync && !window.applicationDataset?.length && typeof fetchApplicationData === 'function') fetchApplicationData();
     } else if (normalizedKey === 'smelter') {
       if (!document.querySelector('#viewSmelter .smelter-sub-pane.active')) {
         const firstBtn = document.getElementById('btnSmelterTabMaster');
@@ -1193,7 +1202,7 @@ function switchView(tabKey) {
       if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
       if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
 
-      if (!window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
+      if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
         fetchSmelterData('', true);
       } else {
         if (typeof updateSmelterDashboardCounts === 'function') updateSmelterDashboardCounts();
@@ -1265,8 +1274,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.addEventListener('click', e => {
-    if (!e.target.closest('.multiselect-container')) {
-      document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+    if (WsDropdown._openEl && !e.target.closest('.multiselect-container')) {
+      WsDropdown.closeAll();
     }
     if (!e.target.closest('#gnbAccountMenuWrap')) {
       document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show');
@@ -1274,9 +1283,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   window.addEventListener('scroll', e => {
+    if (!WsDropdown._openEl) return;
     if (e.target && e.target.closest && e.target.closest('.multiselect-dropdown')) return;
-    document.querySelectorAll('.multiselect-dropdown.show').forEach(d => d.classList.remove('show'));
+    WsDropdown.closeAll();
   }, true);
+
+  let lastVisibilitySyncAt = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      const profile = getStoredUserProfile();
+      if (profile && (Date.now() - lastVisibilitySyncAt > 300000)) {
+        lastVisibilitySyncAt = Date.now();
+        synchronizeAuthorizedData(profile, false);
+      }
+    }
+  });
 
   const lockEl = document.getElementById('authLockOverlay');
 
@@ -1293,8 +1314,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         await enrichProfileFromWsProfiles(profile);
         setStoredUserProfile(profile);
         enableAuthOverlayGuard();
-        applyUserTabPermissions(profile);
         await initializeAuthorizedModules(profile);
+        applyUserTabPermissions(profile, true);
         synchronizeAuthorizedData(profile, false);
         return;
       } else {
@@ -1306,17 +1327,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (lockEl) lockEl.style.display = 'flex';
   setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
-
-  let lastVisibilitySyncAt = Date.now();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      const profile = getStoredUserProfile();
-      if (profile && (Date.now() - lastVisibilitySyncAt > 300000)) {
-        lastVisibilitySyncAt = Date.now();
-        synchronizeAuthorizedData(profile, false);
-      }
-    }
-  });
 });
 
 // =========================================================================

@@ -125,7 +125,17 @@ const clearSubstIndexedDB = () => substIdb.clear();
  * Extract unique independent pipe-separated tokens for a given column index
  * across substanceDataset and format them as a multi-line tooltip string.
  */
+let substTooltipCacheRef = null;
+const substTooltipCacheMap = new Map();
+
 function buildColumnTokenTooltip(colIdx, labelTitle) {
+  if (substTooltipCacheRef !== substanceDataset) {
+    substTooltipCacheRef = substanceDataset;
+    substTooltipCacheMap.clear();
+  }
+  const cacheKey = `${colIdx}_${labelTitle}`;
+  if (substTooltipCacheMap.has(cacheKey)) return substTooltipCacheMap.get(cacheKey);
+
   const tokenSet = new Set();
   const isGlobalReg = colIdx === substIndicesConfig.globalRegIdx;
 
@@ -144,7 +154,11 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
     });
   });
 
-  if (!tokenSet.size) return `${labelTitle}: No values available`;
+  if (!tokenSet.size) {
+    const emptyMsg = `${labelTitle}: No values available`;
+    substTooltipCacheMap.set(cacheKey, emptyMsg);
+    return emptyMsg;
+  }
 
   const sorted = Array.from(tokenSet).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
@@ -154,7 +168,9 @@ function buildColumnTokenTooltip(colIdx, labelTitle) {
   if (sorted.length > maxItems) {
     shown.push(`… +${sorted.length - maxItems} more`);
   }
-  return `[${labelTitle} Filter Values]\n${shown.join('\n')}`;
+  const res = `[${labelTitle} Filter Values]\n${shown.join('\n')}`;
+  substTooltipCacheMap.set(cacheKey, res);
+  return res;
 }
 
 function updateSubstHeaderHintTooltips() {
@@ -400,9 +416,9 @@ function setupSubstHeadersAndBuildTable() {
 
   table.querySelector('colgroup')?.remove();
   const colgroup = document.createElement('colgroup');
-  colgroup.innerHTML = '<col class="col-no">';
-  headRow.innerHTML = '<th class="data-table-th col-no">No.</th>';
-  filterRow.innerHTML = '<th class="filter-cell col-no"></th>';
+  let colHtml = '<col class="col-no">';
+  let headHtml = '<th class="data-table-th col-no">No.</th>';
+  let filterHtml = '<th class="filter-cell col-no"></th>';
 
   const hintCols = new Set([
     substIndicesConfig.globalRegIdx,
@@ -418,16 +434,16 @@ function setupSubstHeadersAndBuildTable() {
 
   substDisplayHeaders.forEach((colName, idx) => {
     const colClass = SUBST_COL_CLASSES[idx] || '';
-    colgroup.innerHTML += `<col class="${colClass}">`;
+    colHtml += `<col class="${colClass}">`;
 
     const hintHtml = hintCols.has(idx)
       ? ` <span class="header-hint-badge" id="substColHint_${idx}" data-tooltip="Loading values...">?</span>`
       : '';
-    headRow.innerHTML += `<th class="data-table-th ${colClass}">${escapeHtml(colName)}${hintHtml}</th>`;
+    headHtml += `<th class="data-table-th ${colClass}">${escapeHtml(colName)}${hintHtml}</th>`;
 
     if (dropdownCols.has(idx)) {
       substMultiSelectFilters[idx] = new Set();
-      filterRow.innerHTML += `
+      filterHtml += `
         <th class="filter-cell ${colClass}">
           <div class="multiselect-container">
             <button type="button" class="multiselect-btn" id="substMsBtn_${idx}" onclick="toggleSubstDropdown(${idx})">
@@ -438,13 +454,16 @@ function setupSubstHeadersAndBuildTable() {
           </div>
         </th>`;
     } else {
-      filterRow.innerHTML += `
+      filterHtml += `
         <th class="filter-cell ${colClass}">
           <input type="text" class="filter-input" placeholder="Filter..." oninput="onSubstFilterChange(${idx}, this.value)">
         </th>`;
     }
   });
 
+  colgroup.innerHTML = colHtml;
+  headRow.innerHTML = headHtml;
+  filterRow.innerHTML = filterHtml;
   table.insertBefore(colgroup, table.firstChild);
   syncSubstSearchableButtonLabel('nameAlt');
   syncSubstSearchableButtonLabel('group');
@@ -1232,8 +1251,6 @@ async function openSubstRemarksModal(filteredIdx) {
   });
 }
 
-const closeSubstRemarksModal = () => document.getElementById('substRemarksModal')?.style.setProperty('display', 'none');
-
 async function copySubstCheckerTable() {
   if (!substCheckerFilteredRows.length) return alert('No substance analysis records available to copy.');
   const btn = document.getElementById('btnCopySubstChecker');
@@ -1422,10 +1439,12 @@ function toggleSubstRegNewsDropdown(key) {
   });
 }
 
+let substRegNewsFilterTimer = null;
 function onSubstRegNewsFilterChange(prop, val) {
   substRegNewsFilters[prop] = val.toLowerCase().trim();
   substRegNewsCurrentPage = 1;
-  filterSubstRegNewsRows();
+  clearTimeout(substRegNewsFilterTimer);
+  substRegNewsFilterTimer = setTimeout(filterSubstRegNewsRows, 120);
 }
 
 function resetSubstRegNewsFilters() {
@@ -1902,7 +1921,6 @@ Object.assign(window, {
   initSubstanceModule,
   fetchSubstanceData,
   syncSubstanceData: fetchSubstanceData,
-  reloadSubstanceData: () => fetchSubstanceData('', true),
   clearSubstIndexedDB,
   updateChemhubAdminUI,
   toggleSubstSummarySection,
@@ -1922,35 +1940,27 @@ Object.assign(window, {
   goToSubstPage,
   changeSubstPageSize,
   resetSubstanceFilters,
-  resetSubstFilters: resetSubstanceFilters,
   openSubstDetailsDrawer,
   closeDrawer,
   clearSubstCheckerInput,
   runSubstChecker,
-  renderSubstCheckerKpiBar,
   toggleSubstCheckerKpiFilter,
   resetSubstCheckerFilter,
   onSubstCheckerFilterChange,
   toggleSubstCheckerDropdown,
   filterSubstCheckerRows,
-  renderSubstCheckerTable,
   openSubstRemarksModal,
-  closeSubstRemarksModal,
   copySubstCheckerTable,
-  renderSubstRegNewsTable,
   toggleSubstRegNewsDropdown,
   onSubstRegNewsFilterChange,
   resetSubstRegNewsFilters,
   filterSubstRegNewsRows,
-  renderSubstRegNewsCurrentPage,
   goToSubstRegNewsPage,
   changeSubstRegNewsPageSize,
   openIndustryUpdateModal,
   closeIndustryUpdateModal,
   saveIndustryUpdateRecord,
   deleteIndustryUpdateRecord,
-  renderSubstMilestonesTable,
-  scrollSubstMilestonesToCurrentYear,
   openMilestoneModal,
   closeMilestoneModal,
   saveMilestoneRecord,

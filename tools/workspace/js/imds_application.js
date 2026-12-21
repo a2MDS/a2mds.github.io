@@ -318,9 +318,13 @@ function toggleAppDropdown(idx) {
 }
 
 function populateAppDropdownFiltersAndWatchlist() {
+  const findIdx = str => appDisplayHeaders.findIndex(h => h.toLowerCase().includes(str));
+  const statusIdx = findIdx('status');
+  const limitIdx = findIdx('limit');
+
   const uniqueCounts = {};
-  Object.keys(appMultiSelectFilters).forEach(k => {
-    const idx = parseInt(k, 10);
+  [statusIdx, limitIdx].forEach(idx => {
+    if (idx === -1 || !appMultiSelectFilters[idx]) return;
     uniqueCounts[idx] = {};
     getAppAvailableRows(idx).forEach(row => {
       const val = trimVal(row[idx]);
@@ -328,9 +332,8 @@ function populateAppDropdownFiltersAndWatchlist() {
     });
   });
 
-  const findIdx = str => appDisplayHeaders.findIndex(h => h.toLowerCase().includes(str));
-  renderAppChips(findIdx('status'), 'appStatusTagsContainer', 'appStatusCountBadge', 'status', uniqueCounts);
-  renderAppChips(findIdx('limit'), 'appLimitTagsContainer', 'appLimitCountBadge', 'limit', uniqueCounts);
+  renderAppChips(statusIdx, 'appStatusTagsContainer', 'appStatusCountBadge', 'status', uniqueCounts);
+  renderAppChips(limitIdx, 'appLimitTagsContainer', 'appLimitCountBadge', 'limit', uniqueCounts);
 }
 
 function renderAppChips(colIdx, containerId, badgeId, typeCategory, uniqueCounts) {
@@ -378,7 +381,8 @@ function renderAppDynamicInsights() {
   const refColIdx = appRawHeaders.findIndex(h => cleanAppStr(h).includes('reference') || cleanAppStr(h).includes('ref'));
 
   const todayStr = getKstDateOnly();
-  const futureCodes = [], recordedShiftIds = new Set();
+  const futureCodes = [], futureIdSet = new Set(), recordedShiftIds = new Set();
+  const shiftGroupSets = {};
   appShiftGroupsMap = {};
 
   applicationDataset.forEach(row => {
@@ -387,21 +391,30 @@ function renderAppDynamicInsights() {
 
     if (beforeIdx !== -1) {
       const bDate = formatAppDateStr(row[beforeIdx]);
-      if (bDate && bDate > todayStr && !futureCodes.some(f => f.id === appId)) futureCodes.push({ id: appId, date: bDate });
+      if (bDate && bDate > todayStr && !futureIdSet.has(appId)) {
+        futureIdSet.add(appId);
+        futureCodes.push({ id: appId, date: bDate });
+      }
     }
 
     const refVal = trimVal(row[refColIdx !== -1 ? refColIdx : 4]);
     const catKey = classifyShiftCategory(refVal, appId);
     if (catKey) {
-      if (!appShiftGroupsMap[catKey]) appShiftGroupsMap[catKey] = [];
-      if (!appShiftGroupsMap[catKey].includes(appId)) appShiftGroupsMap[catKey].push(appId);
+      if (!shiftGroupSets[catKey]) {
+        shiftGroupSets[catKey] = new Set();
+        appShiftGroupsMap[catKey] = [];
+      }
+      if (!shiftGroupSets[catKey].has(appId)) {
+        shiftGroupSets[catKey].add(appId);
+        appShiftGroupsMap[catKey].push(appId);
+      }
       recordedShiftIds.add(appId);
     }
   });
 
   document.getElementById('appFutureCountBadge').textContent = `${futureCodes.length.toLocaleString()} codes`;
   fContainer.innerHTML = futureCodes.length
-    ? futureCodes.map(f => `<span class="insight-chip tag ${appSelectedInsightCodes.has(f.id) ? 'active' : ''}" data-appid="${escapeHtmlAttr(f.id)}" title="Expires Before: ${f.date}" onclick="toggleAppSingleInsightCode(this.getAttribute('data-appid'))">ID ${escapeHtml(f.id)} <span class="insight-chip-badge" style="background:#e0f2fe; color:#0369a1;">${f.date}</span></span>`).join('')
+    ? futureCodes.map(f => `<span class="insight-chip tag ${appSelectedInsightCodes.has(f.id) ? 'active' : ''}" data-appid="${escapeHtmlAttr(f.id)}" title="Expires Before: ${escapeHtmlAttr(f.date)}" onclick="toggleAppSingleInsightCode(this.getAttribute('data-appid'))">ID ${escapeHtml(f.id)} <span class="insight-chip-badge" style="background:#e0f2fe; color:#0369a1;">${escapeHtml(f.date)}</span></span>`).join('')
     : '<span class="text-sm text-muted">No future expiring codes recorded.</span>';
 
   document.getElementById('appShiftCountBadge').textContent = `${recordedShiftIds.size.toLocaleString()} codes`;
@@ -501,7 +514,7 @@ function renderAppCurrentPage() {
       const safeVal = escapeHtml(val), safeAttr = escapeHtmlAttr(val);
 
       if (cIdx === 0 || c.includes('appid') || c === 'id') {
-        return `<td class="data-cell text-center ${cls}"><span class="clickable-cid" onclick="copyAppIdToClipboard('${safeAttr}', this, event)" data-tooltip="Click to copy">${safeVal}</span></td>`;
+        return `<td class="data-cell text-center ${cls}"><span class="clickable-cid" data-appid="${safeAttr}" onclick="copyAppIdToClipboard(this.getAttribute('data-appid'), this, event)" data-tooltip="Click to copy">${safeVal}</span></td>`;
       }
       if (c.includes('name') || c === 'application') {
         return `<td class="data-cell ${cls}"><div class="flex-between gap-1" style="width:100%; min-width:0;"><span class="cell-ellipsis" style="flex:1;" title="${safeAttr}">${safeVal}</span><button type="button" class="btn-view-drawer" onclick="openAppDetailsDrawer(${realIdx})" data-tooltip="Click to View Details">📑</button></div></td>`;
@@ -821,9 +834,16 @@ async function openAppReleaseLogModal() {
   const input = document.getElementById('appReleaseLogSearchInput');
 
   if (input) input.value = '';
+  modal?.style.setProperty('display', 'flex');
+
+  if (appReleaseLogRows.length) {
+    if (badge) badge.textContent = `${appReleaseLogRows.length} releases`;
+    renderAppReleaseLogModalBody('');
+    return;
+  }
+
   if (badge) badge.textContent = 'Loading...';
   if (body) body.innerHTML = '<div class="empty-state-row text-sm">Loading release log...</div>';
-  modal?.style.setProperty('display', 'flex');
 
   try {
     const sb = window.supabaseClient;
@@ -1001,10 +1021,11 @@ async function downloadApplicationExcel() {
       window.saveAs(blob, fileName);
     } else {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      const objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
       a.download = fileName;
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
     }
   } catch (err) {
     console.error('downloadApplicationExcel Error:', err);

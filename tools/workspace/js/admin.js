@@ -583,9 +583,11 @@ function renderAdminTab(tab) {
   else if (tab === 'channels') renderAdminChannelsTable();
 }
 
+const adminTextFilterTimers = {};
 function onAdminTextFilter(tab, col, val) {
-  adminState.textFilters[tab][col] = val.trim();
-  triggerAdminTableRender(tab);
+  adminState.textFilters[tab][col] = val.trim().toLowerCase();
+  clearTimeout(adminTextFilterTimers[tab]);
+  adminTextFilterTimers[tab] = setTimeout(() => triggerAdminTableRender(tab), 120);
 }
 
 function resetAdminFilters(tab) {
@@ -708,14 +710,14 @@ function getFilteredWsUsers() {
   const mf = adminState.multiFilters.wsUsers;
 
   return adminState.wsUsers.filter(row => {
-    if (f.email && !row.email.toLowerCase().includes(f.email.toLowerCase())) return false;
-    if (f.name && !row.name.toLowerCase().includes(f.name.toLowerCase())) return false;
-    if (f.companyName && !row.companyName.toLowerCase().includes(f.companyName.toLowerCase())) return false;
+    if (f.email && !row.email.toLowerCase().includes(f.email)) return false;
+    if (f.name && !row.name.toLowerCase().includes(f.name)) return false;
+    if (f.companyName && !row.companyName.toLowerCase().includes(f.companyName)) return false;
     if (!checkAdminMultiMatch(row.companyId, mf.companyId)) return false;
-    if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText.toLowerCase())) return false;
+    if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText)) return false;
     if (!checkAdminMultiMatch(row.status, mf.status)) return false;
     if (!checkAdminMultiMatch(row.wsRole, mf.wsRole)) return false;
-    if (f.expiresAt && !row.expiresAt.includes(f.expiresAt)) return false;
+    if (f.expiresAt && !row.expiresAt.toLowerCase().includes(f.expiresAt)) return false;
     return true;
   });
 }
@@ -1093,15 +1095,12 @@ function getFilteredAdminContacts() {
   const mf = adminState.multiFilters.contacts;
 
   return adminState.contacts.filter(row => {
-    if (f.nameEmail) {
-      const q = f.nameEmail.toLowerCase();
-      if (!row.name.toLowerCase().includes(q) && !row.email.toLowerCase().includes(q)) return false;
-    }
-    if (f.company && !row.company.toLowerCase().includes(f.company.toLowerCase())) return false;
-    if (f.jobTitle && !row.jobTitle.toLowerCase().includes(f.jobTitle.toLowerCase())) return false;
-    if (f.phone && !row.phone.toLowerCase().includes(f.phone.toLowerCase())) return false;
+    if (f.nameEmail && !row.name.toLowerCase().includes(f.nameEmail) && !row.email.toLowerCase().includes(f.nameEmail)) return false;
+    if (f.company && !row.company.toLowerCase().includes(f.company)) return false;
+    if (f.jobTitle && !row.jobTitle.toLowerCase().includes(f.jobTitle)) return false;
+    if (f.phone && !row.phone.toLowerCase().includes(f.phone)) return false;
     if (['imds', 'regRm', 'supplyChain', 'channel'].some(k => !checkAdminMultiMatch(row[k], mf[k]))) return false;
-    if (f.remarks && !row.remarks.toLowerCase().includes(f.remarks.toLowerCase())) return false;
+    if (f.remarks && !row.remarks.toLowerCase().includes(f.remarks)) return false;
     return true;
   });
 }
@@ -1497,17 +1496,14 @@ function getFilteredAdminInquiries() {
   const mf = adminState.multiFilters.inquiry;
 
   return adminState.inquiries.filter(row => {
-    if (f.createdKst && !row.createdKst.includes(f.createdKst)) return false;
+    if (f.createdKst && !row.createdKst.toLowerCase().includes(f.createdKst)) return false;
     if (!checkAdminMultiMatch(row.status, mf.status)) return false;
-    if (f.company && !row.company.toLowerCase().includes(f.company.toLowerCase())) return false;
-    if (f.nameEmail) {
-      const q = f.nameEmail.toLowerCase();
-      if (!row.name.toLowerCase().includes(q) && !row.email.toLowerCase().includes(q)) return false;
-    }
-    if (f.message && !row.message.toLowerCase().includes(f.message.toLowerCase())) return false;
+    if (f.company && !row.company.toLowerCase().includes(f.company)) return false;
+    if (f.nameEmail && !row.name.toLowerCase().includes(f.nameEmail) && !row.email.toLowerCase().includes(f.nameEmail)) return false;
+    if (f.message && !row.message.toLowerCase().includes(f.message)) return false;
     if (!checkAdminMultiMatch(row.sourcePage, mf.sourcePage)) return false;
     if (!checkAdminMultiMatch(row.syncStatus, mf.syncStatus)) return false;
-    if (f.adminMemo && !row.adminMemo.toLowerCase().includes(f.adminMemo.toLowerCase())) return false;
+    if (f.adminMemo && !row.adminMemo.toLowerCase().includes(f.adminMemo)) return false;
     return true;
   });
 }
@@ -1821,8 +1817,8 @@ function getFilteredAdminChannels() {
   return adminState.channels.filter(row => {
     if (!checkAdminMultiMatch(row.region, mf.region)) return false;
     if (!checkAdminMultiMatch(row.status, mf.status)) return false;
-    if (f.sourceEndpoint && !row.sourceEndpoint.toLowerCase().includes(f.sourceEndpoint.toLowerCase())) return false;
-    if (f.lastVerifiedAt && !row.lastVerifiedAt.toLowerCase().includes(f.lastVerifiedAt.toLowerCase())) return false;
+    if (f.sourceEndpoint && !row.sourceEndpoint.toLowerCase().includes(f.sourceEndpoint)) return false;
+    if (f.lastVerifiedAt && !row.lastVerifiedAt.toLowerCase().includes(f.lastVerifiedAt)) return false;
     return true;
   });
 }

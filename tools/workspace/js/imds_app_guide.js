@@ -17,7 +17,6 @@ const APP_GUIDE_MULTI_COLS = new Set([0, 5, 6]);
 // Module States (appGuideCurrentPage kept global for inline onclick)
 let appGuideInitialized = false;
 let appGuideLastUpdated = '';
-let appGuideSourceFileName = '';
 let appGuideLatestRelease = '';
 let appGuideRows = [];
 let appGuideChangesRows = [];
@@ -75,19 +74,6 @@ function buildAppGuideChangesBlocks() {
   return blocks;
 }
 
-function updateAppGuideMetaBadge() {
-  const badge = document.getElementById('appGuideLatestBadge');
-  if (!badge) return;
-  const latest = trimVal(appGuideLatestRelease) || buildAppGuideChangesBlocks().find(b => b.header)?.header || '';
-  if (latest) {
-    badge.textContent = `Latest: ${latest}`;
-    badge.title = appGuideLastUpdated ? `Synced: ${appGuideLastUpdated} KST` : '';
-  } else {
-    badge.textContent = appGuideLastUpdated ? `Synced: ${appGuideLastUpdated} KST` : 'No DB uploaded yet';
-    badge.title = '';
-  }
-}
-
 async function initImdsAppGuideModule() {
   updateAppGuideAdminUI();
   if (!appGuideInitialized) {
@@ -101,11 +87,9 @@ async function initImdsAppGuideModule() {
 
 function applyAppGuidePayloadToState(payload) {
   appGuideLastUpdated = payload.lastUpdated || '';
-  appGuideSourceFileName = payload.sourceFileName || '';
   appGuideLatestRelease = payload.latestRelease || '';
   appGuideRows = Array.isArray(payload.guideRows) ? payload.guideRows : [];
   appGuideChangesRows = Array.isArray(payload.changesRows) ? payload.changesRows : [];
-  updateAppGuideMetaBadge();
   filterAppGuideRows();
 }
 
@@ -128,7 +112,6 @@ async function fetchAppGuideData(forceReload = false) {
 
     if (!forceReload && appGuideLastUpdated && serverLastUpdated && appGuideLastUpdated === serverLastUpdated && appGuideRows.length > 0) {
       if (serverLatestRelease) appGuideLatestRelease = serverLatestRelease;
-      updateAppGuideMetaBadge();
       return;
     }
 
