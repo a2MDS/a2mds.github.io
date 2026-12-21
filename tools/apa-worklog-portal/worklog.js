@@ -13,7 +13,6 @@ const DEVICE_ID_KEY = 'a2mds_device_id';
 const STORAGE_KEYS = {
   accessToken: 'apa_sb_access_token',
   refreshToken: 'apa_sb_refresh_token',
-  role: 'apa_portal_role',
   user: 'apa_portal_user',
   userName: 'apa_portal_user_name'
 };
@@ -79,14 +78,14 @@ const TAB_IDS = {
 let apaState = {
   token: '',
   refreshToken: '',
-  role: 'viewer',
   userId: '',
   userName: '',
   logs: [],
   minutes: [],
   greencheck: [],
-  lastUpdated: '',
   selectedMonth: '',
+  activeTab: 'monthly',
+  dirtyTabs: { monthly: false, log: false, minutes: false, greencheck: false },
   invoiceConfigCache: null,
   logSelectedCategories: new Set(),
   minSelectedStatuses: new Set(),
@@ -104,6 +103,7 @@ const filterTimers = {};
 let pendingApaDeleteCallback = null;
 let isSyncingApaData = false;
 let lastApaSyncAtMs = 0;
+let refreshSessionPromise = null;
 const AUTO_SYNC_COOLDOWN_MS = 15000;
 
 const $ = (id) => document.getElementById(id);
@@ -113,15 +113,18 @@ const $ = (id) => document.getElementById(id);
 // =========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   bindDelegatedEvents();
-  if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
 
   const savedToken = sessionStorage.getItem(STORAGE_KEYS.accessToken) || '';
+  const savedRefresh = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
   if (savedToken) {
-    const isDeviceValid = await checkApaDevice2faStatus(savedToken);
+    apaState.token = savedToken;
+    apaState.refreshToken = savedRefresh;
+    let isDeviceValid = await checkApaDevice2faStatus(apaState.token);
+    if (!isDeviceValid && apaState.refreshToken) {
+      const refreshed = await refreshSupabaseSession();
+      if (refreshed) isDeviceValid = await checkApaDevice2faStatus(apaState.token);
+    }
     if (isDeviceValid) {
-      apaState.token = savedToken;
-      apaState.refreshToken = sessionStorage.getItem(STORAGE_KEYS.refreshToken) || '';
-      apaState.role = sessionStorage.getItem(STORAGE_KEYS.role) || 'viewer';
       apaState.userId = sessionStorage.getItem(STORAGE_KEYS.user) || '';
       apaState.userName = sessionStorage.getItem(STORAGE_KEYS.userName) || '';
       applyRoleUiState();
@@ -165,8 +168,16 @@ function bindDelegatedEvents() {
 
   window.addEventListener('resize', () => {
     closeAllApaDropdowns();
-    alignStatusCardsBar('apaMinStatusCardsBar');
-    alignStatusCardsBar('apaGcStatusCardsBar');
+  });
+
+  $('apaMinStatusCardsBar')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('button.apa-status-chip');
+    if (chip && chip.dataset.status !== undefined) toggleApaMinStatusCard(chip.dataset.status);
+  });
+
+  $('apaGcStatusCardsBar')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('button.apa-status-chip');
+    if (chip && chip.dataset.status !== undefined) toggleApaGcStatusCard(chip.dataset.status);
   });
 
   window.addEventListener('message', (e) => {
@@ -243,12 +254,10 @@ function bindDelegatedEvents() {
         else if (btn.dataset.action === 'delete-gc') deleteApaGreenCheck(rec.id);
         return;
       }
-      if (apaState.role === 'admin') {
-        const displayEl = e.target.closest('.apa-gc-findings-display');
-        if (displayEl) return activateGreenCheckInlineEditor(displayEl);
-        const inlineCell = e.target.closest('.apa-gc-inline-cell');
-        if (inlineCell) activateGreenCheckInlineControl(inlineCell);
-      }
+      const displayEl = e.target.closest('.apa-gc-findings-display');
+      if (displayEl) return activateGreenCheckInlineEditor(displayEl);
+      const inlineCell = e.target.closest('.apa-gc-inline-cell');
+      if (inlineCell) activateGreenCheckInlineControl(inlineCell);
     });
     gcTbody.addEventListener('input', (e) => {
       if (e.target.classList.contains('apa-inline-gc-findings')) autoResizeInlineTextarea(e.target);
@@ -362,6 +371,11 @@ async function refreshApaUserNameFromServer() {
     });
     if (!resp.ok) return;
     const userObj = await resp.json();
+    const serverRole = String(userObj?.app_metadata?.ws_role || '').toLowerCase();
+    if (serverRole !== 'admin') {
+      handleUnauthorizedSession();
+      return;
+    }
     const freshName = extractApaUserName(userObj, apaState.userId);
     if (freshName && freshName !== apaState.userName) {
       apaState.userName = freshName;
@@ -371,17 +385,15 @@ async function refreshApaUserNameFromServer() {
   } catch {}
 }
 
-async function completeApaLogin(accessToken, refreshToken, apaRole, email, userName = '') {
+async function completeApaLogin(accessToken, refreshToken, email, userName = '') {
   const resolvedName = String(userName || email || '').trim();
   apaState.token = accessToken;
   apaState.refreshToken = refreshToken || '';
-  apaState.role = apaRole;
   apaState.userId = email;
   apaState.userName = resolvedName;
 
   sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
   sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
-  sessionStorage.setItem(STORAGE_KEYS.role, apaState.role);
   sessionStorage.setItem(STORAGE_KEYS.user, apaState.userId);
   sessionStorage.setItem(STORAGE_KEYS.userName, apaState.userName);
 
@@ -433,7 +445,7 @@ async function executeApaLogin() {
       btn.textContent = 'Checking Device...';
       const isDeviceValid = await checkApaDevice2faStatus(res.access_token);
       if (isDeviceValid) {
-        await completeApaLogin(res.access_token, res.refresh_token, apaRole, email, userName);
+        await completeApaLogin(res.access_token, res.refresh_token, email, userName);
         return;
       }
 
@@ -442,7 +454,6 @@ async function executeApaLogin() {
       pendingApa2faContext = {
         token: res.access_token,
         refreshToken: res.refresh_token || '',
-        role: apaRole,
         email,
         userName
       };
@@ -496,9 +507,9 @@ async function executeApaOtpVerify() {
       return;
     }
 
-    const { token, refreshToken, role, email, userName } = pendingApa2faContext;
+    const { token, refreshToken, email, userName } = pendingApa2faContext;
     pendingApa2faContext = null;
-    await completeApaLogin(token, refreshToken, role, email, userName);
+    await completeApaLogin(token, refreshToken, email, userName);
   } catch {
     showLoginError('Verification connection error. Please retry.');
   } finally {
@@ -546,9 +557,10 @@ function clearSensitiveApaData() {
   if ($('apaAuthStepCredentials')) $('apaAuthStepCredentials').style.display = 'block';
   Object.values(STORAGE_KEYS).forEach(k => sessionStorage.removeItem(k));
   Object.assign(apaState, {
-    token: '', refreshToken: '', role: 'viewer', userId: '', userName: '',
+    token: '', refreshToken: '', userId: '', userName: '',
     logs: [], minutes: [], greencheck: [],
-    lastUpdated: '', selectedMonth: '', invoiceConfigCache: null
+    selectedMonth: '', invoiceConfigCache: null,
+    dirtyTabs: { monthly: false, log: false, minutes: false, greencheck: false }
   });
   [
     apaState.logSelectedCategories, apaState.minSelectedStatuses,
@@ -578,7 +590,6 @@ function clearSensitiveApaData() {
     apaLogCountBadge: '0 records', apaMinutesCountBadge: '0 items', apaGreenCheckCountBadge: '0 items'
   }).forEach(([id, val]) => { if ($(id)) $(id).textContent = val; });
 
-  if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
   applyRoleUiState();
 }
 
@@ -596,16 +607,12 @@ async function executeApaLogout() {
 }
 
 function applyRoleUiState() {
-  const isAdmin = apaState.role === 'admin';
-  document.body.classList.toggle('role-admin', isAdmin);
-  document.body.classList.toggle('role-viewer', !isAdmin);
-
   const badge = $('apaUserBadge');
   if (!badge) return;
   const displayName = apaState.userName || apaState.userId;
   if (displayName) {
     badge.style.display = 'inline-flex';
-    badge.innerHTML = `${escapeHtml(displayName)} <span class="apa-role-pill ${isAdmin ? 'admin' : 'viewer'}">${isAdmin ? 'Admin' : 'Viewer'}</span>`;
+    badge.innerHTML = `${escapeHtml(displayName)} <span class="apa-role-pill admin">Admin</span>`;
   } else {
     badge.style.display = 'none';
   }
@@ -616,26 +623,34 @@ function applyRoleUiState() {
 // =========================================================================
 async function refreshSupabaseSession() {
   if (!apaState.refreshToken) return false;
-  try {
-    const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-      method: 'POST',
-      headers: {
-        'apikey': APA_SUPABASE_KEY,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ refresh_token: apaState.refreshToken })
-    });
-    if (!resp.ok) return false;
-    const res = await resp.json();
-    if (res?.access_token) {
-      apaState.token = res.access_token;
-      apaState.refreshToken = res.refresh_token || apaState.refreshToken;
-      sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
-      sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
-      return true;
-    }
-  } catch {}
-  return false;
+  if (refreshSessionPromise) return refreshSessionPromise;
+
+  refreshSessionPromise = (async () => {
+    try {
+      const resp = await fetch(`${APA_SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: {
+          'apikey': APA_SUPABASE_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ refresh_token: apaState.refreshToken })
+      });
+      if (!resp.ok) return false;
+      const res = await resp.json();
+      if (res?.access_token) {
+        apaState.token = res.access_token;
+        apaState.refreshToken = res.refresh_token || apaState.refreshToken;
+        sessionStorage.setItem(STORAGE_KEYS.accessToken, apaState.token);
+        sessionStorage.setItem(STORAGE_KEYS.refreshToken, apaState.refreshToken);
+        return true;
+      }
+    } catch {}
+    return false;
+  })().finally(() => {
+    refreshSessionPromise = null;
+  });
+
+  return refreshSessionPromise;
 }
 
 async function sbRestFetch(path, options = {}, retried = false) {
@@ -682,10 +697,13 @@ function handleUnauthorizedSession() {
   showLoginError('Session expired. Please sign in again.');
 }
 
-function formatNowKstHm() {
-  const now = new Date();
-  const kst = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000));
-  return `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, '0')}-${String(kst.getDate()).padStart(2, '0')} ${String(kst.getHours()).padStart(2, '0')}:${String(kst.getMinutes()).padStart(2, '0')}`;
+function renderActiveTabIfDirty() {
+  const tab = apaState.activeTab || 'monthly';
+  if (!apaState.dirtyTabs[tab]) return;
+  if (tab === 'monthly') renderMonthlyStatusView();
+  else if (tab === 'log') renderApaLogTable();
+  else if (tab === 'minutes') renderApaMinutesTable();
+  else if (tab === 'greencheck') renderApaGreenCheckTable();
 }
 
 async function syncApaData(showAlertOnErr = false) {
@@ -729,16 +747,11 @@ async function syncApaData(showAlertOnErr = false) {
       feedbackDate: r.feedback_date || ''
     }));
 
-    apaState.lastUpdated = formatNowKstHm();
-    if ($('btnViewSheetData')) $('btnViewSheetData').style.display = 'none';
-
     populateMonthSelector();
     populateCategorySelectOptions();
     populateGreenCheckDatalists();
-    renderMonthlyStatusView();
-    renderApaLogTable();
-    renderApaMinutesTable();
-    renderApaGreenCheckTable();
+    apaState.dirtyTabs = { monthly: true, log: true, minutes: true, greencheck: true };
+    renderActiveTabIfDirty();
   } catch (err) {
     if (showAlertOnErr) alert(err.message || 'Network error during sync.');
   } finally {
@@ -746,23 +759,19 @@ async function syncApaData(showAlertOnErr = false) {
   }
 }
 
-function openApaSourceSheet() {}
-
 function switchApaSubTab(tabKey, btnElem) {
   closeAllApaDropdowns();
+  apaState.activeTab = tabKey;
   document.querySelectorAll('.gnb-tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-view-panel').forEach(p => p.classList.remove('active'));
 
   (btnElem || $(TAB_IDS[tabKey]?.btn))?.classList.add('active');
   $(TAB_IDS[tabKey]?.pane)?.classList.add('active');
 
+  renderActiveTabIfDirty();
+
   if (tabKey === 'minutes') {
-    requestAnimationFrame(() => {
-      resizeAllInlineMinuteTextareas();
-      alignStatusCardsBar('apaMinStatusCardsBar');
-    });
-  } else if (tabKey === 'greencheck') {
-    requestAnimationFrame(() => alignStatusCardsBar('apaGcStatusCardsBar'));
+    requestAnimationFrame(resizeAllInlineMinuteTextareas);
   }
 }
 
@@ -826,7 +835,27 @@ function onApaMonthChange(ym) {
   renderMonthlyStatusView();
 }
 
+function aggregateLogsByPrefix(prefix) {
+  const targetLogs = apaState.logs.filter(l => l.date?.startsWith(prefix));
+  const dailyMap = {}, catMap = {}, activeMonthsSet = new Set();
+  let totalHours = 0;
+
+  targetLogs.forEach(l => {
+    const h = Number(l.hours) || 0;
+    totalHours += h;
+    dailyMap[l.date] = (dailyMap[l.date] || 0) + h;
+    if (l.date?.length >= 7) activeMonthsSet.add(l.date.slice(0, 7));
+    const cat = (l.category || 'Others').trim() || 'Others';
+    catMap[cat] = (catMap[cat] || 0) + h;
+  });
+
+  totalHours = Math.round(totalHours * 100) / 100;
+  const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
+  return { targetLogs, dailyMap, catMap, activeMonthsSet, totalHours, sortedCats };
+}
+
 function renderMonthlyStatusView() {
+  apaState.dirtyTabs.monthly = false;
   const ym = apaState.selectedMonth || getTodayKst().slice(0, 7);
   const isAnnual = ym.endsWith('-ALL');
   const yearStr = ym.slice(0, 4);
@@ -845,20 +874,7 @@ function renderMonthlyStatusView() {
   });
 
   const prefix = isAnnual ? `${yearStr}-` : ym;
-  const targetLogs = apaState.logs.filter(l => l.date?.startsWith(prefix));
-  const dailyMap = {}, catMap = {}, activeMonthsSet = new Set();
-  let totalHours = 0;
-
-  targetLogs.forEach(l => {
-    const h = Number(l.hours) || 0;
-    totalHours += h;
-    dailyMap[l.date] = (dailyMap[l.date] || 0) + h;
-    if (l.date?.length >= 7) activeMonthsSet.add(l.date.slice(0, 7));
-    const cat = l.category || 'Others';
-    catMap[cat] = (catMap[cat] || 0) + h;
-  });
-
-  totalHours = Math.round(totalHours * 100) / 100;
+  const { targetLogs, dailyMap, activeMonthsSet, totalHours, sortedCats } = aggregateLogsByPrefix(prefix);
   const activeDaysCount = Object.keys(dailyMap).filter(d => dailyMap[d] > 0).length;
   const bar = $('kpiProgressBar');
   const remEl = $('kpiRemainingHours');
@@ -890,7 +906,6 @@ function renderMonthlyStatusView() {
   $('kpiEntryCount').textContent = `${targetLogs.length} items`;
   $('kpiAvgDailySub').textContent = `Avg ${(activeDaysCount > 0 ? totalHours / activeDaysCount : 0).toFixed(1)} hrs / active day`;
 
-  const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
   if (isAnnual) renderAnnualSummaryGrid(yearStr, targetLogs, totalHours);
   else renderMonthlyCalendarGrid(parseInt(yearStr, 10), parseInt(ym.slice(5, 7), 10) - 1, dailyMap, totalHours);
   renderCategoryBreakdown(sortedCats, totalHours);
@@ -943,7 +958,7 @@ function renderMonthlyCalendarGrid(year, monthIdx, dailyMap, totalHours) {
       if (!d.isCurrentMonth) return `<td style="background:#f8fafc; color:#cbd5e1;"><div class="text-xs">${d.label}</div><div class="text-sm">-</div></td>`;
       const hasHrs = d.hours > 0;
       const style = hasHrs ? 'color:var(--primary-green); font-weight:700; margin-top:2px;' : 'color:var(--text-muted); margin-top:2px;';
-      const attrs = hasHrs ? `class="cal-day-clickable" data-date="${escapeHtmlAttr(d.iso)}" title="Click to view logs on ${escapeHtmlAttr(d.iso)}"` : '';
+      const attrs = hasHrs ? `class="cal-day-clickable" data-date="${escapeHtml(d.iso)}" title="Click to view logs on ${escapeHtml(d.iso)}"` : '';
       return `<td ${attrs}><div class="text-xs text-muted">${d.label}</div><div class="text-sm" style="${style}">${hasHrs ? d.hours.toFixed(1) : '-'}</div></td>`;
     }).join('');
     return `<tr><td class="text-main">${w.weekLabel}</td>${dayCells}<td class="text-main">${w.subtotal.toFixed(1)}</td></tr>`;
@@ -982,7 +997,7 @@ function renderAnnualSummaryGrid(yearStr, yearLogs, totalHours) {
     const label = `${yearStr} ${MONTH_NAMES_FULL[parseInt(mKey.slice(5, 7), 10) - 1]}`;
     const hrs = Math.round(info.hours * 100) / 100;
     totalActiveDays += info.days.size;
-    return `<tr class="cal-month-clickable" data-month="${escapeHtmlAttr(mKey)}" title="Click to view ${escapeHtmlAttr(label)} weekly breakdown"><td class="text-main">${escapeHtml(label)}</td><td class="text-sm">${info.days.size} days</td><td class="text-sm">${info.entries} items</td><td class="text-sm" style="color:var(--primary-green);">${hrs.toFixed(1)} hrs</td><td class="text-sm">${Math.round((hrs / CONTRACT_TARGET_HOURS) * 100)}%</td></tr>`;
+    return `<tr class="cal-month-clickable" data-month="${escapeHtml(mKey)}" title="Click to view ${escapeHtml(label)} weekly breakdown"><td class="text-main">${escapeHtml(label)}</td><td class="text-sm">${info.days.size} days</td><td class="text-sm">${info.entries} items</td><td class="text-sm" style="color:var(--primary-green);">${hrs.toFixed(1)} hrs</td><td class="text-sm">${Math.round((hrs / CONTRACT_TARGET_HOURS) * 100)}%</td></tr>`;
   }).join('');
 
   const avgMo = totalHours / sortedKeys.length;
@@ -1002,8 +1017,8 @@ function renderCategoryBreakdown(sortedCats, totalHours) {
   const colors = ['#16a34a', '#0284c7', '#d97706', '#7c3aed', '#475569'];
   listEl.innerHTML = sortedCats.map(([cat, hrs], idx) => {
     const pct = Math.round((hrs / totalHours) * 100);
-    const safeCat = escapeHtmlAttr(cat);
-    return `<div class="cat-item" data-category="${safeCat}" title="Click to view ${safeCat} logs in ${escapeHtmlAttr(apaState.selectedMonth)}"><div class="cat-item-top"><span class="cat-item-name">${escapeHtml(cat)}</span><span class="cat-item-val">${hrs.toFixed(1)} hrs (${pct}%)</span></div><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${pct}%; background:${colors[idx % colors.length]};"></div></div></div>`;
+    const safeCat = escapeHtml(cat);
+    return `<div class="cat-item" data-category="${safeCat}" title="Click to view ${safeCat} logs in ${escapeHtml(apaState.selectedMonth)}"><div class="cat-item-top"><span class="cat-item-name">${safeCat}</span><span class="cat-item-val">${hrs.toFixed(1)} hrs (${pct}%)</span></div><div class="cat-bar-bg"><div class="cat-bar-fill" style="width:${pct}%; background:${colors[idx % colors.length]};"></div></div></div>`;
   }).join('');
 }
 
@@ -1077,20 +1092,10 @@ async function copyAnnexForInvoice() {
   const [yearStr, monthStr] = ym.split('-');
   const year = parseInt(yearStr, 10), monthIdx = parseInt(monthStr, 10) - 1;
 
-  const dailyMap = {}, catMap = {};
-  let totalHours = 0;
-  apaState.logs.filter(l => l.date?.startsWith(ym)).forEach(l => {
-    const h = Number(l.hours) || 0;
-    totalHours += h;
-    dailyMap[l.date] = (dailyMap[l.date] || 0) + h;
-    const cat = (l.category || 'Others').trim();
-    catMap[cat] = (catMap[cat] || 0) + h;
-  });
-  totalHours = Math.round(totalHours * 100) / 100;
+  const { dailyMap, totalHours, sortedCats } = aggregateLogsByPrefix(ym);
 
   const weeks = buildWeeklyCalendarMatrix(year, monthIdx, dailyMap);
   const summaryText = ($('apaSummaryEditor')?.value || '').trim();
-  const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
   const portalUrl = 'https://a2mds.com/tools/apa-worklog-portal/';
 
   const fPlain = 'font-family:Pretendard,Calibri,Arial,sans-serif; font-size:10pt; font-weight:normal; mso-bidi-font-weight:normal;';
@@ -1184,21 +1189,10 @@ function buildMonthlyInvoicePayload(configData) {
   const year = parseInt(yearStr, 10);
   const monthIdx = parseInt(monthStr, 10) - 1;
 
-  const dailyMap = {}, catMap = {};
-  let totalHours = 0;
-  apaState.logs.filter(l => l.date?.startsWith(ym)).forEach(l => {
-    const h = Number(l.hours) || 0;
-    totalHours += h;
-    dailyMap[l.date] = (dailyMap[l.date] || 0) + h;
-    const cat = (l.category || 'Others').trim();
-    catMap[cat] = (catMap[cat] || 0) + h;
-  });
-  totalHours = Math.round(totalHours * 100) / 100;
-
+  const { dailyMap, totalHours, sortedCats } = aggregateLogsByPrefix(ym);
   const weeks = buildWeeklyCalendarMatrix(year, monthIdx, dailyMap);
   const summaryText = ($('apaSummaryEditor')?.value || '').trim();
   const summaryLines = summaryText ? summaryText.split(/\r?\n/).map(l => l.trim()).filter(Boolean) : [];
-  const sortedCats = Object.entries(catMap).sort((a, b) => b[1] - a[1]);
 
   return {
     config: configData.config || {},
@@ -1210,13 +1204,11 @@ function buildMonthlyInvoicePayload(configData) {
     totalHours,
     weeks,
     summaryLines,
-    sortedCats,
-    portalUrl: 'https://a2mds.com/tools/apa-worklog-portal/'
+    sortedCats
   };
 }
 
 async function openApaInvoiceModal() {
-  if (apaState.role !== 'admin') return;
   const ym = apaState.selectedMonth || getTodayKst().slice(0, 7);
   if (ym.endsWith('-ALL')) return;
 
@@ -1246,7 +1238,7 @@ async function openApaInvoiceModal() {
     const frame = $('apaInvoiceFrame');
     if (modal && frame) {
       modal.style.display = 'flex';
-      frame.src = `invoice.html?v=${Date.now()}`;
+      frame.src = 'invoice.html?v=1.1';
     }
   } catch (err) {
     alert(err.message || 'Error preparing invoice.');
@@ -1294,15 +1286,20 @@ function buildOrderedOptions(baseList, records, fieldKey, selectedValue = '') {
   return ordered;
 }
 
+function sortApaLogs() {
+  apaState.logs.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || '').localeCompare(a.id || ''));
+}
+
 function populateCategorySelectOptions(selectedValue = '') {
   const sel = $('apaLogCategorySelect');
   if (!sel) return;
   const options = buildOrderedOptions(DROPDOWN_OPTIONS.logCategories, apaState.logs, 'category', selectedValue);
   sel.innerHTML = '<option value="">-- Select Category --</option>' +
-    options.map(c => `<option value="${escapeHtmlAttr(c)}" ${c === selectedValue ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+    options.map(c => `<option value="${escapeHtml(c)}" ${c === selectedValue ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
 }
 
 function renderApaLogTable() {
+  apaState.dirtyTabs.log = false;
   const tbody = $('apaLogTableBody');
   if (!tbody) return;
 
@@ -1310,14 +1307,12 @@ function renderApaLogTable() {
   const fHours = ($('filterLogHours')?.value || '').trim().toLowerCase();
   const fDetail = ($('filterLogDetail')?.value || '').trim().toLowerCase();
 
-  const filtered = [...apaState.logs]
-    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || '').localeCompare(a.id || ''))
-    .filter(r =>
-      (!fDate || (r.date || '').toLowerCase().includes(fDate)) &&
-      (!fHours || String(r.hours ?? '').toLowerCase().includes(fHours)) &&
-      (!fDetail || (r.detail || '').toLowerCase().includes(fDetail)) &&
-      matchesMultiSelectFilter(apaState.logSelectedCategories, r.category)
-    );
+  const filtered = apaState.logs.filter(r =>
+    (!fDate || (r.date || '').toLowerCase().includes(fDate)) &&
+    (!fHours || String(r.hours ?? '').toLowerCase().includes(fHours)) &&
+    (!fDetail || (r.detail || '').toLowerCase().includes(fDetail)) &&
+    matchesMultiSelectFilter(apaState.logSelectedCategories, r.category)
+  );
 
   const totalHrs = filtered.reduce((acc, r) => acc + (Number(r.hours) || 0), 0);
   if ($('apaLogCountBadge')) $('apaLogCountBadge').textContent = `${filtered.length} records (${totalHrs.toFixed(1)} hrs)`;
@@ -1325,18 +1320,14 @@ function renderApaLogTable() {
   const pageSlice = getApaPaginatedSlice('log', filtered);
   renderApaPaginationBar('log', filtered.length, pageSlice);
 
-  const isAdmin = apaState.role === 'admin';
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 5 : 4}" class="empty-state-row text-sm">No matching activity logs found.</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state-row text-sm">No matching activity logs found.</td></tr>';
     return;
   }
 
   tbody.innerHTML = pageSlice.items.map(r => {
-    const idAttr = escapeHtmlAttr(r.id);
-    const actionCell = isAdmin
-      ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit" data-action="edit-log" data-id="${idAttr}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-log" data-id="${idAttr}">🗑️</button></td>`
-      : '';
-    return `<tr><td class="text-center text-sm">${escapeHtml(r.date)}</td><td class="text-center text-sm">${Number(r.hours || 0).toFixed(1)}</td><td class="text-left text-sm">${escapeHtml(r.category)}</td><td class="text-left text-sm">${escapeHtml(r.detail)}</td>${actionCell}</tr>`;
+    const idAttr = escapeHtml(r.id);
+    return `<tr><td class="text-center text-sm">${escapeHtml(r.date)}</td><td class="text-center text-sm">${Number(r.hours || 0).toFixed(1)}</td><td class="text-left text-sm">${escapeHtml(r.category)}</td><td class="text-left text-sm">${escapeHtml(r.detail)}</td><td class="text-center" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit" data-action="edit-log" data-id="${idAttr}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-log" data-id="${idAttr}">🗑️</button></td></tr>`;
   }).join('');
 }
 
@@ -1352,7 +1343,6 @@ function resetApaLogFilters() {
 }
 
 function openApaLogModal(editId = '') {
-  if (apaState.role !== 'admin') return;
   $('apaLogModalErr').style.display = 'none';
   $('apaLogEditId').value = editId;
 
@@ -1371,7 +1361,6 @@ function openApaLogModal(editId = '') {
 function closeApaLogModal() { if ($('apaLogModal')) $('apaLogModal').style.display = 'none'; }
 
 async function submitApaLogForm() {
-  if (apaState.role !== 'admin') return;
   const editId = $('apaLogEditId').value.trim();
   const date = $('apaLogDateInput').value.trim();
   const hours = parseFloat($('apaLogHoursInput').value);
@@ -1411,9 +1400,10 @@ async function submitApaLogForm() {
       if (rec) apaState.logs.unshift({ ...rec, hours: Number(rec.hours) || cleanHours });
     }
 
+    sortApaLogs();
     populateMonthSelector();
     populateCategorySelectOptions();
-    renderMonthlyStatusView();
+    apaState.dirtyTabs.monthly = true;
     renderApaLogTable();
     closeApaLogModal();
   } catch (err) {
@@ -1426,7 +1416,7 @@ async function submitApaLogForm() {
 }
 
 function deleteApaLog(id) {
-  if (apaState.role !== 'admin' || !id) return;
+  if (!id) return;
   const t = apaState.logs.find(l => l.id === id);
   openApaDeleteModal({
     title: '🗑️ Delete Activity Log',
@@ -1437,7 +1427,7 @@ function deleteApaLog(id) {
       apaState.logs = apaState.logs.filter(l => l.id !== id);
       populateMonthSelector();
       populateCategorySelectOptions();
-      renderMonthlyStatusView();
+      apaState.dirtyTabs.monthly = true;
       renderApaLogTable();
     }
   });
@@ -1446,17 +1436,16 @@ function deleteApaLog(id) {
 // =========================================================================
 // 6. MEETING MINUTES (ACTION ITEMS) TABLE & ADMIN CRUD
 // =========================================================================
-function renderApaMinutesStatusCards() {
-  const bar = $('apaMinStatusCardsBar');
+function renderStatusCardsBar(barId, records, order, selectedSet) {
+  const bar = $(barId);
   if (!bar) return;
 
   const counts = {};
-  apaState.minutes.forEach(m => {
-    const st = (m.status || '').trim() || '(blank)';
+  records.forEach(item => {
+    const st = (item.status || '').trim() || '(blank)';
     counts[st] = (counts[st] || 0) + 1;
   });
 
-  const order = DROPDOWN_OPTIONS.minuteStatuses || [];
   const keys = Object.keys(counts).sort((a, b) => {
     const iA = order.indexOf(a), iB = order.indexOf(b);
     if (iA !== -1 && iB !== -1) return iA - iB;
@@ -1465,20 +1454,11 @@ function renderApaMinutesStatusCards() {
     return a.localeCompare(b);
   });
 
-  bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${apaState.minSelectedStatuses.has(st) ? 'active' : ''}" onclick="toggleApaMinStatusCard('${escapeHtmlAttr(st)}')"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
-  requestAnimationFrame(() => alignStatusCardsBar('apaMinStatusCardsBar'));
+  bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${selectedSet.has(st) ? 'active' : ''}" data-status="${escapeHtml(st)}"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
 }
 
-function alignStatusCardsBar(barId) {
-  const bar = $(barId);
-  const actionsEl = bar?.closest('.viewer-box')?.querySelector('.viewer-actions');
-  if (!bar || !actionsEl || !bar.children.length) return;
-  bar.style.paddingRight = '0px';
-  const barRect = bar.getBoundingClientRect();
-  const actionsRect = actionsEl.getBoundingClientRect();
-  if (!barRect.width || !actionsRect.width) return;
-  const diff = Math.round(barRect.right - actionsRect.right);
-  if (diff > 0) bar.style.paddingRight = `${diff}px`;
+function renderApaMinutesStatusCards() {
+  renderStatusCardsBar('apaMinStatusCardsBar', apaState.minutes, DROPDOWN_OPTIONS.minuteStatuses || [], apaState.minSelectedStatuses);
 }
 
 function toggleApaMinStatusCard(statusVal) {
@@ -1490,6 +1470,7 @@ function toggleApaMinStatusCard(statusVal) {
 }
 
 function renderApaMinutesTable() {
+  apaState.dirtyTabs.minutes = false;
   const tbody = $('apaMinutesTableBody');
   if (!tbody) return;
   renderApaMinutesStatusCards();
@@ -1529,9 +1510,8 @@ function renderApaMinutesTable() {
   const pageSlice = getApaPaginatedSlice('minutes', filtered);
   renderApaPaginationBar('minutes', filtered.length, pageSlice);
 
-  const isAdmin = apaState.role === 'admin';
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="empty-state-row text-sm">No matching meeting minutes found.</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state-row text-sm">No matching meeting minutes found.</td></tr>';
     return;
   }
 
@@ -1541,18 +1521,14 @@ function renderApaMinutesTable() {
     const stClass = st.toLowerCase() === 'in progress' ? 'status-in-progress' : 'status-plain';
     const rawLink = (m.link || '').trim();
     const linkCell = /^https?:\/\//i.test(rawLink)
-      ? `<td class="text-center text-sm"><a href="${escapeHtmlAttr(rawLink)}" target="_blank" rel="noopener noreferrer" title="${escapeHtmlAttr(rawLink)}" style="text-decoration:none; font-size:1rem;">🔗</a></td>`
+      ? `<td class="text-center text-sm"><a href="${escapeHtml(rawLink)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(rawLink)}" style="text-decoration:none; font-size:1rem;">🔗</a></td>`
       : '<td class="text-center text-sm text-muted">-</td>';
-    const detailsCell = isAdmin
-      ? `<td class="text-left text-sm col-min-details-edit"><textarea class="apa-inline-details" rows="1" spellcheck="false" data-idx="${rawIdx}" data-id="${escapeHtmlAttr(m.id)}" title="Click to edit directly (Auto-saves on blur or Ctrl+Enter)">${escapeHtml(m.details)}</textarea><span class="apa-inline-save-badge" id="minSaveBadge_${rawIdx}"></span></td>`
-      : `<td class="text-left text-sm">${escapeHtml(m.details)}</td>`;
-    const actionCell = isAdmin
-      ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Item / Status" data-action="edit-minute" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-minute" data-idx="${rawIdx}">🗑️</button></td>`
-      : '';
+    const detailsCell = `<td class="text-left text-sm col-min-details-edit"><textarea class="apa-inline-details" rows="1" spellcheck="false" data-idx="${rawIdx}" data-id="${escapeHtml(m.id)}" title="Click to edit directly (Auto-saves on blur or Ctrl+Enter)">${escapeHtml(m.details)}</textarea><span class="apa-inline-save-badge" id="minSaveBadge_${rawIdx}"></span></td>`;
+    const actionCell = `<td class="text-center" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Item / Status" data-action="edit-minute" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-minute" data-idx="${rawIdx}">🗑️</button></td>`;
     return `<tr><td class="text-left text-sm col-min-item">${escapeHtml(m.item)}</td>${linkCell}${detailsCell}<td class="text-center text-sm">${escapeHtml(st === 'Done' ? (m.date || '') : '')}</td><td class="text-center text-sm"><span class="${stClass}">${escapeHtml(st)}</span></td>${actionCell}</tr>`;
   }).join('');
 
-  if (isAdmin) requestAnimationFrame(resizeAllInlineMinuteTextareas);
+  requestAnimationFrame(resizeAllInlineMinuteTextareas);
 }
 
 function autoResizeInlineTextarea(el) {
@@ -1574,7 +1550,7 @@ function handleInlineDetailsKeydown(ev, el) {
 }
 
 async function saveInlineMinuteDetails(el) {
-  if (apaState.role !== 'admin' || !el) return;
+  if (!el) return;
   const idx = parseInt(el.getAttribute('data-idx'), 10);
   const rec = !isNaN(idx) ? apaState.minutes[idx] : apaState.minutes.find(m => m.id === el.getAttribute('data-id'));
   if (!rec) return;
@@ -1634,13 +1610,12 @@ function populateMinuteStatusOptions(selectedValue = '') {
   const options = buildOrderedOptions(DROPDOWN_OPTIONS.minuteStatuses, apaState.minutes, 'status', selectedValue);
   const target = selectedValue || options[0] || '';
   sel.innerHTML = options
-    .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
+    .map(st => `<option value="${escapeHtml(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
     .join('');
   return target;
 }
 
 function openApaMinuteModal(editId = '', recObj = null) {
-  if (apaState.role !== 'admin') return;
   $('apaMinuteModalErr').style.display = 'none';
   const rec = recObj || (editId ? apaState.minutes.find(m => String(m.id).trim() === String(editId).trim()) : null);
   $('apaMinuteEditId').value = rec ? rec.id : '';
@@ -1657,13 +1632,11 @@ function openApaMinuteModal(editId = '', recObj = null) {
 function closeApaMinuteModal() { if ($('apaMinuteModal')) $('apaMinuteModal').style.display = 'none'; }
 
 async function submitApaMinuteForm() {
-  if (apaState.role !== 'admin') return;
   const editId = $('apaMinuteEditId').value.trim();
   const item = $('apaMinuteItemInput').value.trim();
   const status = $('apaMinuteStatusInput').value.trim();
   const date = status === 'Done' ? ($('apaMinuteDateInput').value.trim() || getTodayKst()) : '';
   const link = ($('apaMinuteLinkInput')?.value || '').trim();
-  const existing = editId ? apaState.minutes.find(m => String(m.id).trim() === editId) : null;
   const errEl = $('apaMinuteModalErr'), btn = $('btnSaveApaMinute');
 
   if (!item) { errEl.textContent = 'Item / Agenda title is required.'; errEl.style.display = 'block'; return; }
@@ -1684,7 +1657,7 @@ async function submitApaMinuteForm() {
       }
     } else {
       const newId = `MIN-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const record = { id: newId, item, status, date, link, details: existing ? (existing.details || '') : '' };
+      const record = { id: newId, item, status, date, link, details: '' };
       await sbRestFetch('apa_minutes', {
         method: 'POST',
         body: JSON.stringify(record)
@@ -1740,7 +1713,7 @@ async function executeApaConfirmedDelete() {
 }
 
 function deleteApaMinute(id) {
-  if (apaState.role !== 'admin' || !id) return;
+  if (!id) return;
   const t = apaState.minutes.find(m => m.id === id);
   openApaDeleteModal({
     title: '🗑️ Delete Meeting Item',
@@ -1764,26 +1737,7 @@ function matchesMultiSelectFilter(selectedSet, rawValue) {
 }
 
 function renderApaGreenCheckStatusCards() {
-  const bar = $('apaGcStatusCardsBar');
-  if (!bar) return;
-
-  const counts = {};
-  apaState.greencheck.forEach(g => {
-    const st = (g.status || '').trim() || '(blank)';
-    counts[st] = (counts[st] || 0) + 1;
-  });
-
-  const order = DROPDOWN_OPTIONS.gcStatuses || [];
-  const keys = Object.keys(counts).sort((a, b) => {
-    const iA = order.indexOf(a), iB = order.indexOf(b);
-    if (iA !== -1 && iB !== -1) return iA - iB;
-    if (iA !== -1) return -1;
-    if (iB !== -1) return 1;
-    return a.localeCompare(b);
-  });
-
-  bar.innerHTML = keys.map(st => `<button type="button" class="apa-status-chip ${apaState.gcSelectedStatuses.has(st) ? 'active' : ''}" onclick="toggleApaGcStatusCard('${escapeHtmlAttr(st)}')"><span>${escapeHtml(st)}</span><span class="apa-status-chip-count">(${counts[st]})</span></button>`).join('');
-  requestAnimationFrame(() => alignStatusCardsBar('apaGcStatusCardsBar'));
+  renderStatusCardsBar('apaGcStatusCardsBar', apaState.greencheck, DROPDOWN_OPTIONS.gcStatuses || [], apaState.gcSelectedStatuses);
 }
 
 function toggleApaGcStatusCard(statusVal) {
@@ -1824,7 +1778,6 @@ function getFilteredSortedGreenCheck(indexMap = null) {
 }
 
 async function copyGreenCheckForEmail() {
-  if (apaState.role !== 'admin') return;
   const indexMap = new Map(apaState.greencheck.map((g, i) => [g, i]));
   const items = getFilteredSortedGreenCheck(indexMap);
   if (!items.length) return alert('No matching GreenCheck records to copy.');
@@ -1860,6 +1813,7 @@ async function copyGreenCheckForEmail() {
 }
 
 function renderApaGreenCheckTable() {
+  apaState.dirtyTabs.greencheck = false;
   const tbody = $('apaGreenCheckTableBody');
   if (!tbody) return;
   renderApaGreenCheckStatusCards();
@@ -1871,9 +1825,8 @@ function renderApaGreenCheckTable() {
   const pageSlice = getApaPaginatedSlice('greencheck', filtered);
   renderApaPaginationBar('greencheck', filtered.length, pageSlice);
 
-  const isAdmin = apaState.role === 'admin';
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="${isAdmin ? 9 : 8}" class="empty-state-row text-sm">No matching GreenCheck records found.</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching GreenCheck records found.</td></tr>';
     return;
   }
 
@@ -1881,23 +1834,12 @@ function renderApaGreenCheckTable() {
     const rawIdx = indexMap.get(g);
     const st = (g.status || '').trim();
     const stClass = st.toLowerCase() === 'in progress' ? 'status-in-progress' : 'status-plain';
-    const formatted = formatGreenCheckFindingsHtml(g.findings);
-    const findingsCell = isAdmin
-      ? `<td class="text-left text-sm col-gc-findings-edit"><div class="apa-gc-findings-display" data-idx="${rawIdx}" data-id="${escapeHtmlAttr(g.id)}" title="Click to edit">${formatted}</div><span class="apa-inline-save-badge" id="gcSaveBadge_${rawIdx}"></span></td>`
-      : `<td class="text-left text-sm"><div class="apa-gc-findings-display">${formatted}</div></td>`;
-    const idAttr = escapeHtmlAttr(g.id);
-    const deliveredCell = isAdmin
-      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="delivered" title="Click to edit">${escapeHtml(g.delivered)}</span></td>`
-      : `<td class="text-center text-sm col-gc-compact">${escapeHtml(g.delivered)}</td>`;
-    const statusCell = isAdmin
-      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell ${stClass}" data-idx="${rawIdx}" data-id="${idAttr}" data-field="status" title="Click to edit">${escapeHtml(st)}</span></td>`
-      : `<td class="text-center text-sm col-gc-compact"><span class="${stClass}">${escapeHtml(st)}</span></td>`;
-    const feedbackCell = isAdmin
-      ? `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="feedbackDate" title="Click to edit">${escapeHtml(g.feedbackDate)}</span></td>`
-      : `<td class="text-center text-sm col-gc-compact">${escapeHtml(g.feedbackDate)}</td>`;
-    const actionCell = isAdmin
-      ? `<td class="text-center admin-only" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Metadata" data-action="edit-gc" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-gc" data-idx="${rawIdx}">🗑️</button></td>`
-      : '';
+    const idAttr = escapeHtml(g.id);
+    const findingsCell = `<td class="text-left text-sm col-gc-findings-edit"><div class="apa-gc-findings-display" data-idx="${rawIdx}" data-id="${idAttr}" title="Click to edit">${formatGreenCheckFindingsHtml(g.findings)}</div><span class="apa-inline-save-badge" id="gcSaveBadge_${rawIdx}"></span></td>`;
+    const deliveredCell = `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="delivered" title="Click to edit">${escapeHtml(g.delivered)}</span></td>`;
+    const statusCell = `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell ${stClass}" data-idx="${rawIdx}" data-id="${idAttr}" data-field="status" title="Click to edit">${escapeHtml(st)}</span></td>`;
+    const feedbackCell = `<td class="text-center text-sm col-gc-compact"><span class="apa-gc-inline-cell" data-idx="${rawIdx}" data-id="${idAttr}" data-field="feedbackDate" title="Click to edit">${escapeHtml(g.feedbackDate)}</span></td>`;
+    const actionCell = `<td class="text-center" style="white-space:nowrap !important;"><button type="button" class="btn-row-action btn-edit" title="Edit Metadata" data-action="edit-gc" data-idx="${rawIdx}">✏️</button><button type="button" class="btn-row-action btn-del" title="Delete" data-action="delete-gc" data-idx="${rawIdx}">🗑️</button></td>`;
     return `<tr><td class="text-left text-sm col-gc-compact">${escapeHtml(g.mainMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.subMenu)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.section)}</td><td class="text-left text-sm col-gc-compact">${escapeHtml(g.regulation)}</td>${findingsCell}${deliveredCell}${statusCell}${feedbackCell}${actionCell}</tr>`;
   }).join('');
 }
@@ -1909,7 +1851,7 @@ const GC_INLINE_DB_COL = {
 };
 
 function activateGreenCheckInlineControl(cellEl) {
-  if (!cellEl || apaState.role !== 'admin') return;
+  if (!cellEl) return;
   const idx = parseInt(cellEl.getAttribute('data-idx'), 10);
   const field = cellEl.getAttribute('data-field');
   const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === cellEl.getAttribute('data-id'));
@@ -1922,7 +1864,7 @@ function activateGreenCheckInlineControl(cellEl) {
     const options = buildOrderedOptions(DROPDOWN_OPTIONS.gcStatuses, apaState.greencheck, 'status', rec.status || '');
     const target = (rec.status || '').trim() || options[0] || '';
     ctrl.innerHTML = options
-      .map(st => `<option value="${escapeHtmlAttr(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
+      .map(st => `<option value="${escapeHtml(st)}" ${st === target ? 'selected' : ''}>${escapeHtml(st)}</option>`)
       .join('');
   } else {
     ctrl = document.createElement('input');
@@ -1965,7 +1907,7 @@ function cancelGreenCheckInlineControl(ctrl) {
 }
 
 async function saveInlineGreenCheckControl(ctrl) {
-  if (apaState.role !== 'admin' || !ctrl || ctrl.dataset.done === '1') return;
+  if (!ctrl || ctrl.dataset.done === '1') return;
   ctrl.dataset.done = '1';
 
   const idx = parseInt(ctrl.getAttribute('data-idx'), 10);
@@ -2005,7 +1947,7 @@ function formatGreenCheckFindingsHtml(rawText) {
 }
 
 function activateGreenCheckInlineEditor(displayEl) {
-  if (!displayEl || apaState.role !== 'admin') return;
+  if (!displayEl) return;
   const idx = parseInt(displayEl.getAttribute('data-idx'), 10);
   const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === displayEl.getAttribute('data-id'));
   if (!rec) return;
@@ -2045,7 +1987,7 @@ function cancelGreenCheckInlineEdit(ta) {
 }
 
 async function saveInlineGreenCheckFindings(el) {
-  if (apaState.role !== 'admin' || !el || el.dataset.saving === '1') return;
+  if (!el || el.dataset.saving === '1') return;
   const idx = parseInt(el.getAttribute('data-idx'), 10);
   const rec = !isNaN(idx) ? apaState.greencheck[idx] : apaState.greencheck.find(g => g.id === el.getAttribute('data-id'));
   if (!rec) return;
@@ -2089,12 +2031,11 @@ function populateGreenCheckDatalists() {
     const dl = $(listId);
     if (!dl) return;
     const vals = Array.from(new Set(apaState.greencheck.map(g => (g[key] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
-    dl.innerHTML = vals.map(v => `<option value="${escapeHtmlAttr(v)}"></option>`).join('');
+    dl.innerHTML = vals.map(v => `<option value="${escapeHtml(v)}"></option>`).join('');
   });
 }
 
 function openApaGreenCheckModal(editId = '', recObj = null) {
-  if (apaState.role !== 'admin') return;
   $('apaGcModalErr').style.display = 'none';
   populateGreenCheckDatalists();
 
@@ -2111,7 +2052,6 @@ function openApaGreenCheckModal(editId = '', recObj = null) {
 function closeApaGreenCheckModal() { if ($('apaGreenCheckModal')) $('apaGreenCheckModal').style.display = 'none'; }
 
 async function submitApaGreenCheckForm() {
-  if (apaState.role !== 'admin') return;
   const editId = $('apaGcEditId').value.trim();
   const mainMenu = $('apaGcMainMenuInput').value.trim();
   const subMenu = $('apaGcSubMenuInput').value.trim();
@@ -2183,7 +2123,7 @@ async function submitApaGreenCheckForm() {
 }
 
 function deleteApaGreenCheck(id) {
-  if (apaState.role !== 'admin' || !id) return;
+  if (!id) return;
   const t = apaState.greencheck.find(g => g.id === id);
   openApaDeleteModal({
     title: '🗑️ Delete GreenCheck Item',
@@ -2254,7 +2194,7 @@ function populateApaDropdown(type) {
   if (hasBlank) sorted.unshift('(blank)');
 
   $(cfg.ddId).innerHTML = `<label class="multiselect-item"><input type="checkbox" data-dd-type="${type}" data-dd-role="select-all" ${selectedSet.size === 0 ? 'checked' : ''}><span>(Select All)</span></label><hr style="margin:3px 0; border:0; border-top:1px solid #e5e7eb;">` +
-    sorted.map(val => `<label class="multiselect-item"><input type="checkbox" data-dd-type="${type}" data-dd-role="option" value="${escapeHtmlAttr(val)}" ${selectedSet.has(val) ? 'checked' : ''}><span>${val === '(blank)' ? '<span style="color:#888888;">(blank)</span>' : escapeHtml(val)}</span></label>`).join('');
+    sorted.map(val => `<label class="multiselect-item"><input type="checkbox" data-dd-type="${type}" data-dd-role="option" value="${escapeHtml(val)}" ${selectedSet.has(val) ? 'checked' : ''}><span>${val === '(blank)' ? '<span style="color:#888888;">(blank)</span>' : escapeHtml(val)}</span></label>`).join('');
 }
 
 function selectAllApaDropdown(type) {
@@ -2263,7 +2203,12 @@ function selectAllApaDropdown(type) {
   cfg.selectedSet.clear();
   apaState.pagination[cfg.tabKey].page = 1;
   updateApaDropdownButtonText(type);
-  populateApaDropdown(type);
+  const dd = $(cfg.ddId);
+  if (dd) {
+    const selAll = dd.querySelector('input[data-dd-role="select-all"]');
+    if (selAll) selAll.checked = true;
+    dd.querySelectorAll('input[data-dd-role="option"]').forEach(c => { c.checked = false; });
+  }
   cfg.renderFn();
 }
 
@@ -2274,7 +2219,8 @@ function toggleApaDropdownOption(type, chk) {
   else cfg.selectedSet.delete(chk.value);
   apaState.pagination[cfg.tabKey].page = 1;
   updateApaDropdownButtonText(type);
-  populateApaDropdown(type);
+  const selAll = $(cfg.ddId)?.querySelector('input[data-dd-role="select-all"]');
+  if (selAll) selAll.checked = cfg.selectedSet.size === 0;
   cfg.renderFn();
 }
 
@@ -2387,8 +2333,4 @@ function getTodayKst() {
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-function escapeHtmlAttr(str) {
-  return escapeHtml(str);
 }

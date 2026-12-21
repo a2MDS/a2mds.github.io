@@ -28,10 +28,6 @@ body {
   word-break: keep-all;
 }
 
-/* Role Visibility */
-body.role-viewer .admin-only { display: none !important; }
-body.role-viewer #apaMonthlyBottomGrid { grid-template-columns: 1fr; }
-
 /* =========================================================================
    1. AUTH LOCK OVERLAY (UNIFIED SPLIT CARD)
    ========================================================================= */
@@ -169,6 +165,22 @@ body.role-viewer #apaMonthlyBottomGrid { grid-template-columns: 1fr; }
   margin-top: 18px;
   padding-top: 16px;
   border-top: 1px solid var(--border-gray);
+}
+.auth-support-links {
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.auth-support-link {
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 500;
+}
+.auth-support-link:hover {
+  color: var(--primary-green);
+  text-decoration: underline;
 }
 .auth-support-btn {
   flex: 1;
@@ -315,11 +327,6 @@ body.role-viewer #apaMonthlyBottomGrid { grid-template-columns: 1fr; }
   background: var(--primary-green-light);
   color: var(--primary-green-hover);
   border: 1px solid #86efac;
-}
-.apa-role-pill.viewer {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid var(--border-darker);
 }
 
 /* =========================================================================
@@ -884,12 +891,10 @@ table.data-table td {
   border: 1px solid transparent;
   border-radius: 4px;
   min-height: 24px;
-}
-body.role-admin .apa-gc-findings-display {
   cursor: text;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-body.role-admin .apa-gc-findings-display:hover {
+.apa-gc-findings-display:hover {
   border-color: var(--border-darker);
   background: #ffffff;
 }
@@ -901,12 +906,10 @@ body.role-admin .apa-gc-findings-display:hover {
   border: 1px solid transparent;
   border-radius: 4px;
   vertical-align: middle;
-}
-body.role-admin .apa-gc-inline-cell {
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-body.role-admin .apa-gc-inline-cell:hover {
+.apa-gc-inline-cell:hover {
   border-color: var(--border-darker);
   background: #ffffff;
 }
@@ -952,6 +955,7 @@ body.role-admin .apa-gc-inline-cell:hover {
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
+  padding: 0 18px;
   margin-top: 10px;
   margin-bottom: 12px;
 }

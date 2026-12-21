@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>Invoice Preview - a2MDS Consulting</title>
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
   <style>
     :root {
       --primary-green: #16a34a;
@@ -466,18 +466,6 @@
     .cat-fill {
       height: 100%;
     }
-    .annex-portal-note {
-      margin-top: 38px;
-      padding-bottom: 8px;
-      text-align: right;
-      font-size: 8.5pt;
-      font-style: italic;
-      color: var(--text-muted);
-    }
-    .annex-portal-note a {
-      color: var(--primary-green);
-      text-decoration: underline;
-    }
 
     /* Page 3: Annex II Remittance Table */
     table.remit-table th {
@@ -830,7 +818,7 @@
     }
 
     function renderInvoiceDocument(data) {
-      const { config, signatureDataUrl, defaultInvoiceNo, defaultInvoiceDate, monthFull, year, totalHours, weeks, summaryLines, sortedCats, portalUrl } = data;
+      const { config, signatureDataUrl, defaultInvoiceNo, defaultInvoiceDate, monthFull, year, totalHours, weeks, summaryLines, sortedCats } = data;
 
       document.getElementById('invLoadingState').style.display = 'none';
       document.getElementById('invSheetsRoot').style.display = 'flex';
@@ -877,9 +865,18 @@
       document.getElementById('txtBankAccNo').textContent = bk.accountNo || '';
 
       const sigWrap = document.getElementById('sigImageContainer');
-      sigWrap.innerHTML = signatureDataUrl
-        ? `<img src="${signatureDataUrl}" alt="Authorized Signature">`
-        : '<span style="font-size:8pt; color:#94a3b8;">(Signature)</span>';
+      sigWrap.textContent = '';
+      if (typeof signatureDataUrl === 'string' && /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(signatureDataUrl.trim())) {
+        const img = document.createElement('img');
+        img.src = signatureDataUrl.trim();
+        img.alt = 'Authorized Signature';
+        sigWrap.appendChild(img);
+      } else {
+        const span = document.createElement('span');
+        span.style.cssText = 'font-size:8pt; color:#94a3b8;';
+        span.textContent = '(Signature)';
+        sigWrap.appendChild(span);
+      }
       document.getElementById('txtSigCeo').textContent = v.ceoName || '';
       document.getElementById('txtSigCompany').textContent = v.name || '';
 
@@ -926,11 +923,6 @@
         }).join('');
       } else {
         catWrap.style.display = 'none';
-      }
-
-      if (portalUrl) {
-        const linkEl = document.querySelector('#a4Page2 .annex-portal-note a');
-        if (linkEl) linkEl.href = portalUrl;
       }
 
       // Page 3: Annex II Remittance Table

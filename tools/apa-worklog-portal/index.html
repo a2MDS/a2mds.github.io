@@ -8,17 +8,14 @@
   <title>a2MDS x APA Portal</title>
   <link class="favicon" rel="icon" href="/images/favicon.png" type="image/png">
 
-  <!-- Fonts: Pretendard & Inter Fallback -->
-  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Font: Pretendard Dynamic Subset -->
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
 
   <!-- Portal Standalone Stylesheet -->
-  <link rel="stylesheet" href="portal.css?v=1.1">
+  <link rel="stylesheet" href="portal.css?v=1.2">
 
 </head>
-<body class="role-viewer">
+<body>
 
 <!-- ==================== UNIFIED AUTH OVERLAY ==================== -->
 <div id="apaAuthOverlay">
@@ -118,10 +115,10 @@
 
       <p id="apaLoginError" class="auth-error">Invalid credentials.</p>
 
-      <div class="auth-support-row" style="justify-content:center; align-items:center; gap:12px; font-size:0.82rem; color:var(--text-muted);">
-        <a href="https://a2mds.com/en/contact" target="_blank" rel="noopener noreferrer" style="color:var(--text-muted); text-decoration:none; font-weight:500;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">Support (ENG)</a>
+      <div class="auth-support-row auth-support-links">
+        <a href="https://a2mds.com/en/contact" target="_blank" rel="noopener noreferrer" class="auth-support-link">Support (ENG)</a>
         <span>|</span>
-        <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:var(--text-muted); text-decoration:none; font-weight:500;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">Support (KOR)</a>
+        <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" class="auth-support-link">Support (KOR)</a>
       </div>
     </div>
   </div>
@@ -304,9 +301,6 @@
         <h2><span class="highlight-green">a2MDS x APA</span></h2>
         <p class="header-desc">Worklog · Hours · Technical Advisory</p>
       </div>
-      <div class="flex-start flex-wrap gap-2">
-        <button type="button" class="btn-action-soft admin-only" id="btnViewSheetData" onclick="openApaSourceSheet()" style="display: none;" title="Open Google Spreadsheet">📊 View Data ↗</button>
-      </div>
     </div>
   </div>
 
@@ -321,7 +315,7 @@
           <label for="apaMonthSelect" class="text-sm font-bold text-main" style="margin-left: 6px;">Target Month:</label>
           <select id="apaMonthSelect" class="page-select apa-month-select" onchange="onApaMonthChange(this.value)"></select>
         </div>
-        <div class="flex-start flex-wrap gap-2 admin-only">
+        <div class="flex-start flex-wrap gap-2">
           <button type="button" class="btn-export-excel" id="btnCopyAnnex" onclick="copyAnnexForInvoice()">📋 Copy for Invoice</button>
           <button type="button" class="btn-act btn-save-all" id="btnGenerateInvoice" onclick="openApaInvoiceModal()">🧾 Invoice Generation</button>
         </div>
@@ -409,8 +403,8 @@
         </div>
       </div>
 
-      <!-- Right: Key Activities (Admin Only, On-Demand AI Summarize, Included in Copy for Invoice) -->
-      <div class="cat-breakdown-box apa-summary-card admin-only">
+      <!-- Right: Key Activities (On-Demand AI Summarize, Included in Copy for Invoice) -->
+      <div class="cat-breakdown-box apa-summary-card">
         <div class="cat-breakdown-header" style="margin-bottom: 6px;">
           <h4 class="cat-breakdown-title">📝 Key Activities</h4>
           <div class="flex-start gap-1">
@@ -433,7 +427,7 @@
         </div>
         <div class="viewer-actions">
           <button type="button" class="btn-action-soft" onclick="resetApaLogFilters()">🧹 Clear</button>
-          <button type="button" class="btn-act btn-save-all admin-only" onclick="openApaLogModal()">+ Add Log</button>
+          <button type="button" class="btn-act btn-save-all" onclick="openApaLogModal()">+ Add Log</button>
         </div>
       </div>
 
@@ -444,7 +438,7 @@
             <col style="width: 6%;">
             <col style="width: 15%;">
             <col style="width: auto;">
-            <col class="admin-only" style="width: 8%;">
+            <col style="width: 8%;">
           </colgroup>
           <thead>
             <tr>
@@ -452,7 +446,7 @@
               <th>Log(h)</th>
               <th>Category</th>
               <th>Activity in detail</th>
-              <th class="admin-only">Actions</th>
+              <th>Actions</th>
             </tr>
             <tr id="apaLogFilterRow">
               <th class="filter-th"><input type="text" id="filterLogDate" class="filter-input" placeholder="YYYY-MM..." oninput="onApaLogFilterChange()"></th>
@@ -467,7 +461,7 @@
                 </div>
               </th>
               <th class="filter-th"><input type="text" id="filterLogDetail" class="filter-input" placeholder="Search activity details..." oninput="onApaLogFilterChange()"></th>
-              <th class="filter-th admin-only"></th>
+              <th class="filter-th"></th>
             </tr>
           </thead>
           <tbody id="apaLogTableBody"></tbody>
@@ -487,7 +481,7 @@
         </div>
         <div class="viewer-actions">
           <button type="button" class="btn-action-soft" onclick="resetApaMinutesFilters()">🧹 Clear</button>
-          <button type="button" class="btn-act btn-save-all admin-only" id="btnAddMinute" onclick="openApaMinuteModal()">+ Add Item</button>
+          <button type="button" class="btn-act btn-save-all" id="btnAddMinute" onclick="openApaMinuteModal()">+ Add Item</button>
         </div>
       </div>
 
@@ -501,7 +495,7 @@
             <col style="width: auto;">
             <col style="width: 10%;">
             <col style="width: 10%;">
-            <col class="admin-only" style="width: 6%;">
+            <col style="width: 6%;">
           </colgroup>
           <thead>
             <tr>
@@ -510,7 +504,7 @@
               <th>Details</th>
               <th>Date</th>
               <th>Status</th>
-              <th class="admin-only">Actions</th>
+              <th>Actions</th>
             </tr>
             <tr id="apaMinutesFilterRow">
               <th class="filter-th"><input type="text" id="filterMinItem" class="filter-input" placeholder="Search item..." oninput="onApaMinutesFilterChange()"></th>
@@ -526,7 +520,7 @@
                   <div class="multiselect-dropdown" id="apaMinStatusMsDropdown"></div>
                 </div>
               </th>
-              <th class="filter-th admin-only"></th>
+              <th class="filter-th"></th>
             </tr>
           </thead>
           <tbody id="apaMinutesTableBody"></tbody>
@@ -546,8 +540,8 @@
         </div>
         <div class="viewer-actions">
           <button type="button" class="btn-action-soft" onclick="resetApaGreenCheckFilters()">🧹 Clear</button>
-          <button type="button" class="btn-export-excel admin-only" id="btnCopyGreenCheck" onclick="copyGreenCheckForEmail()" title="Copy filtered records for email">📋 Copy</button>
-          <button type="button" class="btn-act btn-save-all admin-only" id="btnAddGreenCheck" onclick="openApaGreenCheckModal()">+ Add Item</button>
+          <button type="button" class="btn-export-excel" id="btnCopyGreenCheck" onclick="copyGreenCheckForEmail()" title="Copy filtered records for email">📋 Copy</button>
+          <button type="button" class="btn-act btn-save-all" id="btnAddGreenCheck" onclick="openApaGreenCheckModal()">+ Add Item</button>
         </div>
       </div>
 
@@ -564,7 +558,7 @@
             <col style="width: 8%;">
             <col style="width: 8%;">
             <col style="width: 8%;">
-            <col class="admin-only" style="width: 6%;">
+            <col style="width: 6%;">
           </colgroup>
           <thead>
             <tr>
@@ -576,7 +570,7 @@
               <th>Delivered</th>
               <th>Status</th>
               <th>Feedback</th>
-              <th class="admin-only">Actions</th>
+              <th>Actions</th>
             </tr>
             <tr id="apaGreenCheckFilterRow">
               <th class="filter-th" style="padding: 4px 3px;">
@@ -611,7 +605,7 @@
                 </div>
               </th>
               <th class="filter-th"><input type="text" id="filterGcFeedbackDate" class="filter-input" placeholder="Date..." oninput="onApaGreenCheckFilterChange()"></th>
-              <th class="filter-th admin-only"></th>
+              <th class="filter-th"></th>
             </tr>
           </thead>
           <tbody id="apaGreenCheckTableBody"></tbody>
@@ -622,6 +616,6 @@
   </section>
 </div>
 
-<script src="worklog.js?v=3.4"></script>
+<script src="worklog.js?v=3.5"></script>
 </body>
 </html>
