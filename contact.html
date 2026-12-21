@@ -498,6 +498,22 @@
                     return;
                 }
 
+                const params = new URLSearchParams(window.location.search);
+                const rawSrc = (params.get("src") || params.get("utm_source") || "").trim().slice(0, 50);
+                let sourcePage = "/contact (direct_page)";
+                if (rawSrc) {
+                    sourcePage = "/contact (" + rawSrc + ")";
+                } else if (document.referrer) {
+                    try {
+                        const refHost = new URL(document.referrer).hostname;
+                        if (refHost) {
+                            sourcePage = "/contact (direct_page | ref: " + refHost + ")";
+                        }
+                    } catch (_) {
+                        // ignore invalid referrer URL
+                    }
+                }
+
                 const payload = {
                     company: company,
                     email: email,
@@ -505,7 +521,7 @@
                     name: name || null,
                     job_title: jobTitle || null,
                     phone: phone || null,
-                    source_page: "/contact (direct_page)"
+                    source_page: sourcePage
                 };
 
                 submitBtn.disabled = true;
@@ -516,7 +532,6 @@
                         method: "POST",
                         headers: {
                             "apikey": SUPABASE_PUBLISHABLE_KEY,
-                            "Authorization": "Bearer " + SUPABASE_PUBLISHABLE_KEY,
                             "Content-Type": "application/json",
                             "Prefer": "return=minimal"
                         },
