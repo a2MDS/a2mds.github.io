@@ -57,6 +57,11 @@ BASE_TITLE = "RMI Smelter Data Sync"
 UUID_PATTERN = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 
 
+class ExternalServerOutageError(RuntimeError):
+    """외부 데이터 소스(RMI/Caspio) 서버 장애로 수집이 불가능할 때 발생"""
+    pass
+
+
 def get_google_credentials():
     """Service Account Credentials 객체 생성 (Google Drive 백업 전용)"""
     scopes = ["https://www.googleapis.com/auth/drive"]
@@ -250,76 +255,82 @@ def download_caspio_direct(page, target_name, url, max_retries=3):
                 raise last_ex
 
 
-def handle_rmi_public_export(page, url):
+def handle_rmi_public_export(page, url, max_retries=3):
     print(f"\n[PUBLIC] Navigating to direct data page: {url}")
-    try:
-        page.goto(url, wait_until="commit", timeout=60000)
+    for attempt in range(1, max_retries + 1):
         try:
-            page.wait_for_load_state("domcontentloaded", timeout=30000)
-        except Exception:
-            pass
-
-        # 외부 서버(RMI/Caspio) 연동 오류 메시지 즉시 감지
-        body_text = (page.locator("body").inner_text(timeout=5000) or "").strip()
-        if "an error occurred while loading caspio data" in body_text.lower():
-            raise RuntimeError(
-                "[External Server Outage] RMI Public List returned: 'An error occurred while loading Caspio data.'"
-            )
-
-        print("[PUBLIC] Waiting for dataTable rendering...")
-        try:
-            page.locator("#dataTable").wait_for(state="attached", timeout=30000)
-        except Exception as wait_err:
-            snippet = (page.locator("body").inner_text(timeout=3000) or "").strip()[:200]
-            raise RuntimeError(
-                f"[PUBLIC] '#dataTable' not found (Title: '{page.title()}', Body snippet: '{snippet}')"
-            ) from wait_err
-        time.sleep(2)
-
-        page.evaluate("window.scrollTo(0, document.body.scrollHeight);")
-        time.sleep(1)
-
-        print("[PUBLIC] Searching for 'Download Excel' button...")
-        excel_selectors = [
-            "button.buttons-excel",
-            "button:has-text('Download Excel')",
-            "a.buttons-excel",
-            "input[value='Download Excel']"
-        ]
-
-        excel_btn = None
-        for sel in excel_selectors:
-            cand = page.locator(sel).first
+            page.goto(url, wait_until="commit", timeout=60000)
             try:
-                if cand.count() > 0 and cand.is_visible(timeout=2000):
-                    excel_btn = cand
-                    break
+                page.wait_for_load_state("domcontentloaded", timeout=30000)
             except Exception:
-                continue
+                pass
 
-        if not excel_btn:
-            raise Exception("Could not locate 'Download Excel' button on the direct page.")
+            # 외부 서버(RMI/Caspio) 연동 오류 메시지 즉시 감지
+            body_text = (page.locator("body").inner_text(timeout=5000) or "").strip()
+            if "an error occurred while loading caspio data" in body_text.lower():
+                raise ExternalServerOutageError(
+                    "[External Server Outage] RMI Public List returned: 'An error occurred while loading Caspio data.'"
+                )
 
-        print("   -> [PUBLIC] 'Download Excel' button found. Triggering download...")
-        excel_btn.scroll_into_view_if_needed(timeout=3000)
-        time.sleep(1)
+            print("[PUBLIC] Waiting for dataTable rendering...")
+            try:
+                page.locator("#dataTable").wait_for(state="attached", timeout=30000)
+            except Exception as wait_err:
+                snippet = (page.locator("body").inner_text(timeout=3000) or "").strip()[:200]
+                raise RuntimeError(
+                    f"[PUBLIC] '#dataTable' not found (Title: '{page.title()}', Body snippet: '{snippet}')"
+                ) from wait_err
+            time.sleep(2)
 
-        with page.expect_download(timeout=60000) as download_info:
-            excel_btn.click(force=True)
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight);")
+            time.sleep(1)
 
-        download = download_info.value
-        suggested_name = download.suggested_filename
-        ext = os.path.splitext(suggested_name)[1].lower() or ".xlsx"
-        save_path = os.path.join(TEMP_EXPORTS_DIR, f"PUBLIC{ext}")
-        download.save_as(save_path)
+            print("[PUBLIC] Searching for 'Download Excel' button...")
+            excel_selectors = [
+                "button.buttons-excel",
+                "button:has-text('Download Excel')",
+                "a.buttons-excel",
+                "input[value='Download Excel']"
+            ]
 
-        size_kb = os.path.getsize(save_path) / 1024
-        print(f"   -> ✅ [PUBLIC] Downloaded as '{os.path.basename(save_path)}' ({size_kb:.1f} KB)")
-        return save_path
+            excel_btn = None
+            for sel in excel_selectors:
+                cand = page.locator(sel).first
+                try:
+                    if cand.count() > 0 and cand.is_visible(timeout=2000):
+                        excel_btn = cand
+                        break
+                except Exception:
+                    continue
 
-    except Exception as e:
-        print(f"   -> ❌ [PUBLIC] Failed: {e}")
-        raise e
+            if not excel_btn:
+                raise Exception("Could not locate 'Download Excel' button on the direct page.")
+
+            print("   -> [PUBLIC] 'Download Excel' button found. Triggering download...")
+            excel_btn.scroll_into_view_if_needed(timeout=3000)
+            time.sleep(1)
+
+            with page.expect_download(timeout=60000) as download_info:
+                excel_btn.click(force=True)
+
+            download = download_info.value
+            suggested_name = download.suggested_filename
+            ext = os.path.splitext(suggested_name)[1].lower() or ".xlsx"
+            save_path = os.path.join(TEMP_EXPORTS_DIR, f"PUBLIC{ext}")
+            download.save_as(save_path)
+
+            size_kb = os.path.getsize(save_path) / 1024
+            print(f"   -> ✅ [PUBLIC] Downloaded as '{os.path.basename(save_path)}' ({size_kb:.1f} KB)")
+            return save_path
+
+        except Exception as e:
+            if attempt < max_retries:
+                wait_sec = attempt * 5
+                print(f"   ⚠️ [PUBLIC] Attempt {attempt}/{max_retries} failed ({e}). Retrying in {wait_sec}s...")
+                time.sleep(wait_sec)
+            else:
+                print(f"   -> ❌ [PUBLIC] Failed after {max_retries} attempts: {e}")
+                raise
 
 
 def run_live_pipeline():
@@ -349,7 +360,7 @@ def run_live_pipeline():
             download_caspio_direct(page, name, TARGET_URLS[name], max_retries=3)
             time.sleep(1)
 
-        handle_rmi_public_export(page, TARGET_URLS["PUBLIC"])
+        handle_rmi_public_export(page, TARGET_URLS["PUBLIC"], max_retries=3)
         time.sleep(2)
 
         browser.close()
@@ -1442,9 +1453,10 @@ if __name__ == "__main__":
         send_email_report(success_subject, success_body, attachment_path=excel_path)
 
     except Exception as e:
+        is_external_outage = isinstance(e, ExternalServerOutageError)
         error_trace = sanitize_traceback(traceback.format_exc())
         print("\n" + "=" * 57)
-        print(" ❌ PIPELINE ERROR OCCURRED")
+        print(" ❌ EXTERNAL SERVER OUTAGE DETECTED" if is_external_outage else " ❌ PIPELINE ERROR OCCURRED")
         print("=" * 57)
         print(f"Error Type: {type(e).__name__}")
         print(f"Error Message: {str(e)}\n")
@@ -1452,7 +1464,22 @@ if __name__ == "__main__":
         print(error_trace)
         print("=" * 57 + "\n")
 
-        fail_subject = f"RMI Facility Sync Error Alert ({today_file_tag})"
+        if is_external_outage:
+            fail_subject = f"[External Outage] RMI Facility Sync Delayed ({today_file_tag})"
+            fail_heading = "RMI Facility Monitoring (External Server Outage)"
+            fail_intro = (
+                "Dear Mr. CEO,<br>"
+                "An external server outage was detected on the RMI/Caspio data source after retries. "
+                "The synchronization pipeline was safely halted to preserve data integrity."
+            )
+        else:
+            fail_subject = f"RMI Facility Sync Error Alert ({today_file_tag})"
+            fail_heading = "RMI Facility Monitoring (Error Alert)"
+            fail_intro = (
+                "Dear Mr. CEO,<br>"
+                "An error occurred during the automated synchronization pipeline. The operation has been halted."
+            )
+
         fail_body = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1466,7 +1493,7 @@ if __name__ == "__main__":
         
         <div style="padding: 20px 18px 14px 18px; box-sizing: border-box;">
             <h1 style="margin: 0 0 14px 0; font-size: 20px; font-weight: 800; color: #991b1b; letter-spacing: -0.4px; line-height: 1.3;">
-                RMI Facility Monitoring (Error Alert)
+                {fail_heading}
             </h1>
             <div style="height: 3px; background-color: #dc2626; border-radius: 2px; margin-bottom: 14px;"></div>
             <p style="margin: 0; font-size: 12px; color: #64748b; line-height: 1.5;">
@@ -1476,8 +1503,7 @@ if __name__ == "__main__":
 
         <div style="padding: 0 18px 18px 18px; box-sizing: border-box;">
             <p style="margin: 0 0 14px 0; font-size: 13px; line-height: 1.5; color: #334155;">
-                Dear Mr. CEO,<br>
-                An error occurred during the automated synchronization pipeline. The operation has been halted.
+                {fail_intro}
             </p>
             <div style="background-color: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px;">
                 <div style="font-size: 12px; color: #9f1239; margin-bottom: 4px;"><strong>Error Type:</strong> {type(e).__name__}</div>
