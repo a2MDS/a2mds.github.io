@@ -294,6 +294,8 @@ def scrape_rmi_pw(context):
             }]
 
         soup = BeautifulSoup(page.content(), "html.parser")
+        base_tag = soup.find("base", href=True)
+        base_url = urljoin(url, base_tag["href"]) if base_tag else url
         items = soup.select("div.newsItem, .newsList .row")
         results = []
         for item in items[:MAX_SCAN_COUNT]:
@@ -301,7 +303,7 @@ def scrape_rmi_pw(context):
             if not a_tag:
                 continue
             title_str = a_tag.get_text(strip=True)
-            link_url = urljoin(url, a_tag.get("href", ""))
+            link_url = urljoin(base_url, a_tag.get("href", ""))
 
             date_elem = item.select_one("p.date, .date")
             date_str = date_elem.get_text(strip=True) if date_elem else "N/A"
