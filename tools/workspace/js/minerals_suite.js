@@ -34,8 +34,9 @@ window.MineralsSuite = (function () {
     submissions: [],
     vendors: [],
     activeProjectId: null,
-    activeProjectData: null, // { snapshot, backupsBySlotId }
+    activeProjectData: null, // { snapshot, backupsBySlotId, backupsLoaded }
     activeProjectSubTab: 'slots',
+    activeSmeltersInnerTab: 'allSmelters',
     uploadTargetSlotId: null,
     activeModalSlot: null,
     allSmeltersFilterExceptConf: false,
@@ -56,6 +57,9 @@ window.MineralsSuite = (function () {
       slots: { tmplName: '', masterName: '', version: '', status: '', verify: '', file: '', remarks: '' },
       allSmelters: { supplier: new Set(), metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '' },
       uniqueSmelters: { metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '', supplier: new Set() },
+      products: { supplier: new Set(), responderPartNum: '', responderPartName: '', requesterPartNum: '', requesterPartName: '', comments: '' },
+      mines: { supplier: new Set(), metal: '', smelterName: '', mineName: '', mineId: '', status: new Set(), country: '', contactName: '', contactEmail: '', comments: '' },
+      batterySc: { supplier: new Set(), eb1: new Set(), stage: new Set(), materials: '', facilityName: '', facilityId: '', status: new Set(), contactName: '', contactEmail: '', associatedSmelters: '', comments: '' },
       vendors: { name: '', code: '', status: new Set(['Active']), contact: '', remarks: '' }
     }
   };
@@ -250,15 +254,87 @@ window.MineralsSuite = (function () {
     else if (tabKey === 'vendors') { document.getElementById('mineralsSubPaneVendors')?.classList.add('active'); renderVendorMasterTable(); }
   }
 
-  function switchProjectSubTab(subTabKey, btnElem) {
-    state.activeProjectSubTab = subTabKey;
-    document.querySelectorAll('#mineralsProjectDetailView .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('#mineralsProjectDetailView .smelter-sub-pane').forEach(p => p.classList.remove('active'));
+  async function ensureProjectBackupsLoaded() {
+    if (!state.activeProjectId) return;
+    if (!state.activeProjectData) state.activeProjectData = { snapshot: null, backupsBySlotId: {}, backupsLoaded: false };
+    if (state.activeProjectData.backupsLoaded) return;
+
+    const projectId = state.activeProjectId;
+    updateSyncBadge('Loading Sheet Data...');
+    try {
+      const { data, error } = await getSb()
+        .from('ws_minerals_submissions')
+        .select('id, full_backup')
+        .eq('project_id', projectId)
+        .eq('status', 'Submitted');
+      if (error) throw error;
+      if (state.activeProjectId !== projectId) return;
+
+      const map = state.activeProjectData.backupsBySlotId || {};
+      (data || []).forEach(r => { if (r.full_backup) map[r.id] = r.full_backup; });
+      state.activeProjectData.backupsBySlotId = map;
+      state.activeProjectData.backupsLoaded = true;
+      invalidateSmelterAggregationCache();
+      updateProjectSubTabBadges();
+      updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
+    } catch (err) {
+      console.error('[MineralsSuite] Backup batch load error:', err);
+      updateSyncBadge('Sync Error');
+      showToast(`[Load Error] ${err.message}`, true);
+    }
+  }
+
+  function renderActiveProjectTab() {
+    if (state.activeProjectSubTab === 'slots') renderSlotsTable();
+    else if (state.activeProjectSubTab === 'smelters') {
+      if (state.activeSmeltersInnerTab === 'uniqueSmelters') renderUniqueSmeltersTable();
+      else renderAllSmeltersTable();
+    } else if (state.activeProjectSubTab === 'products') renderProductsTable();
+    else if (state.activeProjectSubTab === 'mines') renderMinesTable();
+    else if (state.activeProjectSubTab === 'batterySc') renderBatteryScTable();
+  }
+
+  function switchSmeltersInnerTab(innerKey, btnElem) {
+    state.activeSmeltersInnerTab = innerKey;
+    document.querySelectorAll('#projPaneSmelters > .smelter-sub-tabs-wrapper .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#projPaneSmelters > .smelter-sub-pane').forEach(p => p.classList.remove('active'));
     if (btnElem) btnElem.classList.add('active');
 
-    if (subTabKey === 'slots') { document.getElementById('projPaneSlots')?.classList.add('active'); renderSlotsTable(); }
-    else if (subTabKey === 'allSmelters') { document.getElementById('projPaneAllSmelters')?.classList.add('active'); renderAllSmeltersTable(); }
-    else if (subTabKey === 'uniqueSmelters') { document.getElementById('projPaneUniqueSmelters')?.classList.add('active'); renderUniqueSmeltersTable(); }
+    if (innerKey === 'uniqueSmelters') {
+      document.getElementById('projPaneUniqueSmelters')?.classList.add('active');
+      renderUniqueSmeltersTable();
+    } else {
+      document.getElementById('projPaneAllSmelters')?.classList.add('active');
+      renderAllSmeltersTable();
+    }
+  }
+
+  async function switchProjectSubTab(subTabKey, btnElem) {
+    state.activeProjectSubTab = subTabKey;
+    document.querySelectorAll('#mineralsProjectDetailView > .smelter-sub-tabs-wrapper .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#mineralsProjectDetailView > .smelter-sub-pane').forEach(p => p.classList.remove('active'));
+    if (btnElem) btnElem.classList.add('active');
+
+    if (subTabKey === 'slots') {
+      document.getElementById('projPaneSlots')?.classList.add('active');
+      renderSlotsTable();
+    } else if (subTabKey === 'smelters') {
+      document.getElementById('projPaneSmelters')?.classList.add('active');
+      const innerBtn = document.getElementById(state.activeSmeltersInnerTab === 'uniqueSmelters' ? 'btnSmelterInnerUnique' : 'btnSmelterInnerAll');
+      switchSmeltersInnerTab(state.activeSmeltersInnerTab, innerBtn);
+    } else if (subTabKey === 'products' || subTabKey === 'mines' || subTabKey === 'batterySc') {
+      const paneMap = { products: 'projPaneProducts', mines: 'projPaneMines', batterySc: 'projPaneBatterySc' };
+      const bodyMap = { products: 'mineralsProductsTableBody', mines: 'mineralsMinesTableBody', batterySc: 'mineralsBatteryScTableBody' };
+      const colSpanMap = { products: 6, mines: 10, batterySc: 11 };
+      document.getElementById(paneMap[subTabKey])?.classList.add('active');
+
+      if (!state.activeProjectData?.backupsLoaded) {
+        const tbody = document.getElementById(bodyMap[subTabKey]);
+        if (tbody) tbody.innerHTML = `<tr><td colspan="${colSpanMap[subTabKey]}" class="empty-state-row text-info text-sm">⏳ Loading submission sheet data...</td></tr>`;
+        await ensureProjectBackupsLoaded();
+      }
+      if (state.activeProjectSubTab === subTabKey) renderActiveProjectTab();
+    }
   }
 
   function goToProjectsDirectory() {
@@ -271,7 +347,8 @@ window.MineralsSuite = (function () {
 
   async function openProjectWorkspace(projectId) {
     state.activeProjectId = projectId;
-    state.activeProjectData = { snapshot: null, backupsBySlotId: {} };
+    state.activeProjectData = { snapshot: null, backupsBySlotId: {}, backupsLoaded: false };
+    state.activeSmeltersInnerTab = 'allSmelters';
     state.uniqueSmeltersFilterChangedOnly = false;
 
     const project = state.projects.find(p => p['Project ID'] === projectId);
@@ -575,10 +652,30 @@ window.MineralsSuite = (function () {
     renderAllSmeltersTable();
   }
 
-  const smelterAggregationCache = { all: null, unique: null };
+  const smelterAggregationCache = { all: null, unique: null, products: null, mines: null, batterySc: null };
   function invalidateSmelterAggregationCache() {
     smelterAggregationCache.all = null;
     smelterAggregationCache.unique = null;
+    smelterAggregationCache.products = null;
+    smelterAggregationCache.mines = null;
+    smelterAggregationCache.batterySc = null;
+  }
+
+  function getActiveSheetRows(sheetKey) {
+    const masterDb = window.consolidatedDataStore || [];
+    const backups = state.activeProjectData?.backupsBySlotId || {};
+    const cached = smelterAggregationCache[sheetKey];
+    if (cached && cached.projectId === state.activeProjectId && cached.masterDb === masterDb && cached.backups === backups) {
+      return cached.rows;
+    }
+
+    let rows = [];
+    if (sheetKey === 'products') rows = MineralsParser.aggregateProducts(state.submissions, state.activeProjectId, backups).rows;
+    else if (sheetKey === 'mines') rows = MineralsParser.aggregateMines(state.submissions, state.activeProjectId, backups, masterDb).rows;
+    else if (sheetKey === 'batterySc') rows = MineralsParser.aggregateBatterySc(state.submissions, state.activeProjectId, backups, masterDb).rows;
+
+    smelterAggregationCache[sheetKey] = { projectId: state.activeProjectId, masterDb, backups, rows };
+    return rows;
   }
 
   function getActiveSmelterRows(tableType) {
@@ -728,6 +825,153 @@ window.MineralsSuite = (function () {
     }
   }
 
+  // ---- PRODUCTS TAB ----
+  function onProductsFilterChange(field, val) {
+    state.filters.products[field] = val.trim();
+    clearTimeout(filterDebounceTimers.products);
+    filterDebounceTimers.products = setTimeout(renderProductsTable, 120);
+  }
+
+  function resetProductsFilters() {
+    state.filters.products = { supplier: new Set(), responderPartNum: '', responderPartName: '', requesterPartNum: '', requesterPartName: '', comments: '' };
+    document.querySelectorAll('#mineralsProductsFilterRow input').forEach(inp => { inp.value = ''; });
+    WsDropdown.syncLabel('prodMsText_supplier', state.filters.products.supplier, 'prodChkAll_supplier');
+    renderProductsTable();
+  }
+
+  function renderProductsTable() {
+    const tbody = document.getElementById('mineralsProductsTableBody');
+    if (!tbody) return;
+
+    const f = state.filters.products;
+    const filtered = getActiveSheetRows('products').filter(r => {
+      if (!checkMultiMatch(r.supplierLabel, f.supplier)) return false;
+      if (f.responderPartNum && !r.responderPartNum.toLowerCase().includes(f.responderPartNum.toLowerCase())) return false;
+      if (f.responderPartName && !r.responderPartName.toLowerCase().includes(f.responderPartName.toLowerCase())) return false;
+      if (f.requesterPartNum && !r.requesterPartNum.toLowerCase().includes(f.requesterPartNum.toLowerCase())) return false;
+      if (f.requesterPartName && !r.requesterPartName.toLowerCase().includes(f.requesterPartName.toLowerCase())) return false;
+      if (f.comments && !r.comments.toLowerCase().includes(f.comments.toLowerCase())) return false;
+      return true;
+    });
+
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="data-cell cell-left cell-ellipsis text-main" style="padding-left:10px; max-width:220px;" title="${escapeHtmlAttr(r.supplierLabel)}">${escapeHtml(r.supplierLabel)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-mono" style="max-width:200px;" title="${escapeHtmlAttr(r.responderPartNum)}">${escapeHtml(r.responderPartNum)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:240px;" title="${escapeHtmlAttr(r.responderPartName)}">${escapeHtml(r.responderPartName)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-mono" style="max-width:200px;" title="${escapeHtmlAttr(r.requesterPartNum)}">${escapeHtml(r.requesterPartNum)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:240px;" title="${escapeHtmlAttr(r.requesterPartName)}">${escapeHtml(r.requesterPartName)}</td>
+        <td class="data-cell cell-left cell-ellipsis text-muted" style="max-width:240px;" title="${escapeHtmlAttr(r.comments)}">${escapeHtml(r.comments)}</td>
+      </tr>`).join('') || '<tr><td colspan="6" class="empty-state-row text-sm">No matching products found.</td></tr>';
+
+    const badge = document.getElementById('mineralsProductsBadge');
+    if (badge) badge.textContent = `${filtered.length} records`;
+  }
+
+  // ---- MINES TAB ----
+  function onMinesFilterChange(field, val) {
+    state.filters.mines[field] = val.trim();
+    clearTimeout(filterDebounceTimers.mines);
+    filterDebounceTimers.mines = setTimeout(renderMinesTable, 120);
+  }
+
+  function resetMinesFilters() {
+    state.filters.mines = { supplier: new Set(), metal: '', smelterName: '', mineName: '', mineId: '', status: new Set(), country: '', contactName: '', contactEmail: '', comments: '' };
+    document.querySelectorAll('#mineralsMinesFilterRow input').forEach(inp => { inp.value = ''; });
+    ['supplier', 'status'].forEach(k => WsDropdown.syncLabel(`mineMsText_${k}`, state.filters.mines[k], `mineChkAll_${k}`));
+    renderMinesTable();
+  }
+
+  function renderMinesTable() {
+    const tbody = document.getElementById('mineralsMinesTableBody');
+    if (!tbody) return;
+
+    const f = state.filters.mines;
+    const filtered = getActiveSheetRows('mines').filter(r => {
+      if (!checkMultiMatch(r.supplierLabel, f.supplier)) return false;
+      if (f.metal && !r.metal.toLowerCase().includes(f.metal.toLowerCase())) return false;
+      if (f.smelterName && !r.smelterName.toLowerCase().includes(f.smelterName.toLowerCase())) return false;
+      if (f.mineName && !r.mineName.toLowerCase().includes(f.mineName.toLowerCase())) return false;
+      if (f.mineId && !r.mineId.toLowerCase().includes(f.mineId.toLowerCase())) return false;
+      if (!checkMultiMatch(r.ddStatus, f.status)) return false;
+      if (f.country && !r.country.toLowerCase().includes(f.country.toLowerCase())) return false;
+      if (f.contactName && !r.contactName.toLowerCase().includes(f.contactName.toLowerCase())) return false;
+      if (f.contactEmail && !r.contactEmail.toLowerCase().includes(f.contactEmail.toLowerCase())) return false;
+      if (f.comments && !r.comments.toLowerCase().includes(f.comments.toLowerCase())) return false;
+      return true;
+    });
+
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="data-cell cell-left cell-ellipsis text-main" style="padding-left:10px; max-width:210px;" title="${escapeHtmlAttr(r.supplierLabel)}">${escapeHtml(r.supplierLabel)}</td>
+        <td class="data-cell cell-center cell-ellipsis" style="max-width:120px;" title="${escapeHtmlAttr(r.metal)}">${escapeHtml(r.metal)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:240px;" title="${escapeHtmlAttr(r.smelterName)}">${escapeHtml(r.smelterName)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:220px;" title="${escapeHtmlAttr(r.mineName)}">${escapeHtml(r.mineName)}</td>
+        <td class="data-cell cell-center font-mono">${r.mineIdHtml || ''}</td>
+        <td class="data-cell cell-center">${r.statusHtml || ''}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:170px;" title="${escapeHtmlAttr(r.country)}">${escapeHtml(r.country)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:180px;" title="${escapeHtmlAttr(r.contactName)}">${escapeHtml(r.contactName)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:210px;" title="${escapeHtmlAttr(r.contactEmail)}">${escapeHtml(r.contactEmail)}</td>
+        <td class="data-cell cell-left cell-ellipsis text-muted" style="max-width:220px;" title="${escapeHtmlAttr(r.comments)}">${escapeHtml(r.comments)}</td>
+      </tr>`).join('') || '<tr><td colspan="10" class="empty-state-row text-sm">No matching mine records found.</td></tr>';
+
+    const badge = document.getElementById('mineralsMinesBadge');
+    if (badge) badge.textContent = `${filtered.length} records`;
+  }
+
+  // ---- BATTERY SC TAB ----
+  function onBatteryScFilterChange(field, val) {
+    state.filters.batterySc[field] = val.trim();
+    clearTimeout(filterDebounceTimers.batterySc);
+    filterDebounceTimers.batterySc = setTimeout(renderBatteryScTable, 120);
+  }
+
+  function resetBatteryScFilters() {
+    state.filters.batterySc = { supplier: new Set(), eb1: new Set(), stage: new Set(), materials: '', facilityName: '', facilityId: '', status: new Set(), contactName: '', contactEmail: '', associatedSmelters: '', comments: '' };
+    document.querySelectorAll('#mineralsBatteryScFilterRow input').forEach(inp => { inp.value = ''; });
+    ['supplier', 'eb1', 'stage', 'status'].forEach(k => WsDropdown.syncLabel(`bscMsText_${k}`, state.filters.batterySc[k], `bscChkAll_${k}`));
+    renderBatteryScTable();
+  }
+
+  function renderBatteryScTable() {
+    const tbody = document.getElementById('mineralsBatteryScTableBody');
+    if (!tbody) return;
+
+    const f = state.filters.batterySc;
+    const filtered = getActiveSheetRows('batterySc').filter(r => {
+      if (!checkMultiMatch(r.supplierLabel, f.supplier)) return false;
+      if (!checkMultiMatch(r.eb1Answer, f.eb1)) return false;
+      if (!checkMultiMatch(r.stage, f.stage)) return false;
+      if (f.materials && !r.materials.toLowerCase().includes(f.materials.toLowerCase())) return false;
+      if (f.facilityName && !r.facilityName.toLowerCase().includes(f.facilityName.toLowerCase())) return false;
+      if (f.facilityId && !r.facilityId.toLowerCase().includes(f.facilityId.toLowerCase())) return false;
+      if (!checkMultiMatch(r.ddStatus, f.status)) return false;
+      if (f.contactName && !r.contactName.toLowerCase().includes(f.contactName.toLowerCase())) return false;
+      if (f.contactEmail && !r.contactEmail.toLowerCase().includes(f.contactEmail.toLowerCase())) return false;
+      if (f.associatedSmelters && !r.associatedSmelters.toLowerCase().includes(f.associatedSmelters.toLowerCase())) return false;
+      if (f.comments && !r.comments.toLowerCase().includes(f.comments.toLowerCase())) return false;
+      return true;
+    });
+
+    tbody.innerHTML = filtered.map(r => `
+      <tr>
+        <td class="data-cell cell-left cell-ellipsis text-main" style="padding-left:10px; max-width:210px;" title="${escapeHtmlAttr(r.supplierLabel)}">${escapeHtml(r.supplierLabel)}</td>
+        <td class="data-cell cell-center cell-ellipsis" style="max-width:120px;" title="${escapeHtmlAttr(r.eb1Answer)}">${escapeHtml(r.eb1Answer)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:200px;" title="${escapeHtmlAttr(r.stage)}">${escapeHtml(r.stage)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:160px;" title="${escapeHtmlAttr(r.materials)}">${escapeHtml(r.materials)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:220px;" title="${escapeHtmlAttr(r.facilityName)}">${escapeHtml(r.facilityName)}</td>
+        <td class="data-cell cell-center font-mono">${r.facilityIdHtml || ''}</td>
+        <td class="data-cell cell-center">${r.statusHtml || ''}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:180px;" title="${escapeHtmlAttr(r.contactName)}">${escapeHtml(r.contactName)}</td>
+        <td class="data-cell cell-left cell-ellipsis" style="max-width:210px;" title="${escapeHtmlAttr(r.contactEmail)}">${escapeHtml(r.contactEmail)}</td>
+        <td class="data-cell cell-left cell-ellipsis font-mono" style="max-width:220px;" title="${escapeHtmlAttr(r.associatedSmelters)}">${escapeHtml(r.associatedSmelters)}</td>
+        <td class="data-cell cell-left cell-ellipsis text-muted" style="max-width:220px;" title="${escapeHtmlAttr(r.comments)}">${escapeHtml(r.comments)}</td>
+      </tr>`).join('') || '<tr><td colspan="11" class="empty-state-row text-sm">No matching Battery SC records found.</td></tr>';
+
+    const badge = document.getElementById('mineralsBatteryScBadge');
+    if (badge) badge.textContent = `${filtered.length} records`;
+  }
+
   // ==========================================
   // 6. EXPORT & CLIPBOARD HELPERS
   // ==========================================
@@ -741,6 +985,9 @@ window.MineralsSuite = (function () {
 
   const exportAllSmeltersExcel = () => exportSmeltersTable('mineralsAllSmeltersTable', 'All_Reported_Smelters', 'All Smelters', 'All Smelters');
   const exportUniqueSmeltersExcel = () => exportSmeltersTable('mineralsUniqueSmeltersTable', 'Unique_Smelters', 'Unique Smelters', 'Unique Smelters');
+  const exportProductsExcel = () => exportSmeltersTable('mineralsProductsTable', 'Products_List', 'Products', 'Products');
+  const exportMinesExcel = () => exportSmeltersTable('mineralsMinesTable', 'Mines_List', 'Mines', 'Mines');
+  const exportBatteryScExcel = () => exportSmeltersTable('mineralsBatteryScTable', 'Battery_SC_List', 'Battery SC', 'Battery SC');
 
   function copyCidsFromContainer(selector) {
     const cids = Array.from(document.querySelectorAll(`${selector} .clickable-cid`))
@@ -788,9 +1035,21 @@ window.MineralsSuite = (function () {
       totalReported += cids.length;
       cids.forEach(c => uniqueSet.add(String(c).toUpperCase()));
     });
-    document.getElementById('badgeProjSlotsCount').textContent = slots.length;
-    document.getElementById('badgeProjAllSmeltersCount').textContent = totalReported;
-    document.getElementById('badgeProjUniqueSmeltersCount').textContent = uniqueSet.size;
+    const setBadge = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setBadge('badgeProjSlotsCount', slots.length);
+    setBadge('badgeProjSmeltersCount', uniqueSet.size);
+    setBadge('badgeProjAllSmeltersCount', totalReported);
+    setBadge('badgeProjUniqueSmeltersCount', uniqueSet.size);
+
+    if (state.activeProjectData?.backupsLoaded) {
+      setBadge('badgeProjProductsCount', getActiveSheetRows('products').length);
+      setBadge('badgeProjMinesCount', getActiveSheetRows('mines').length);
+      setBadge('badgeProjBatteryScCount', getActiveSheetRows('batterySc').length);
+    } else {
+      setBadge('badgeProjProductsCount', '-');
+      setBadge('badgeProjMinesCount', '-');
+      setBadge('badgeProjBatteryScCount', '-');
+    }
   }
 
   // ==========================================
@@ -915,8 +1174,7 @@ window.MineralsSuite = (function () {
 
       invalidateSmelterAggregationCache();
       renderSlotsTable();
-      if (state.activeProjectSubTab === 'allSmelters') renderAllSmeltersTable();
-      else if (state.activeProjectSubTab === 'uniqueSmelters') renderUniqueSmeltersTable();
+      if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
       showToast(`Uploaded ${parsed.summary.companyNameTemplate} (${parsed.summary.verificationResult})`);
       updateSyncBadge(`Saved: ${getKstTimestamp()}`);
     } catch (err) {
@@ -1076,8 +1334,7 @@ window.MineralsSuite = (function () {
         slot['Company Name (Master)'] = selectedMappingVendorName;
         invalidateSmelterAggregationCache();
         renderSlotsTable();
-        if (state.activeProjectSubTab === 'allSmelters') renderAllSmeltersTable();
-        else if (state.activeProjectSubTab === 'uniqueSmelters') renderUniqueSmeltersTable();
+        if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
         modal.style.display = 'none';
         showToast(selectedMappingVendorName ? `Master vendor mapped to [${selectedMappingVendorName}]` : 'Master mapping cleared.');
       } catch (err) { showToast(`[Mapping Error] ${err.message}`, true); }
@@ -1168,10 +1425,10 @@ window.MineralsSuite = (function () {
         const { error } = await getSb().from('ws_minerals_submissions').update({ status: 'Deleted' }).eq('id', slotId);
         if (error) throw error;
         state.submissions = state.submissions.filter(s => s['Slot ID'] !== slotId);
+        if (state.activeProjectData?.backupsBySlotId) delete state.activeProjectData.backupsBySlotId[slotId];
         invalidateSmelterAggregationCache();
         renderSlotsTable();
-        if (state.activeProjectSubTab === 'allSmelters') renderAllSmeltersTable();
-        else if (state.activeProjectSubTab === 'uniqueSmelters') renderUniqueSmeltersTable();
+        if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
         showToast('Slot deleted.');
       } catch (err) { showToast(`[Delete Error] ${err.message}`, true); }
     }, true);
@@ -1250,8 +1507,7 @@ window.MineralsSuite = (function () {
         applyProjectLockState(project);
         invalidateSmelterAggregationCache();
         renderSlotsTable();
-        if (state.activeProjectSubTab === 'allSmelters') renderAllSmeltersTable();
-        else if (state.activeProjectSubTab === 'uniqueSmelters') renderUniqueSmeltersTable();
+        if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
       }
       document.getElementById('modalMineralsEditProject').style.display = 'none';
       showToast(newStatus === 'Completed' ? 'Project marked as Completed & Snapshot Frozen.' : 'Project details updated.');
@@ -1707,6 +1963,23 @@ window.MineralsSuite = (function () {
         currentSet = state.filters.vendors[key];
         rawList = state.vendors.filter(v => v['Status'] !== 'Deleted').map(v => v['Status']);
         rerender = () => { state.vendorsCurrentPage = 1; renderVendorMasterTable(); };
+      } else if (tableType === 'prod') {
+        currentSet = state.filters.products[key];
+        rawList = getActiveSheetRows('products').map(r => r.supplierLabel);
+        rerender = () => renderProductsTable();
+      } else if (tableType === 'mine') {
+        currentSet = state.filters.mines[key];
+        rawList = getActiveSheetRows('mines').map(r => (key === 'supplier' ? r.supplierLabel : r.ddStatus));
+        rerender = () => renderMinesTable();
+      } else if (tableType === 'bsc') {
+        currentSet = state.filters.batterySc[key];
+        rawList = getActiveSheetRows('batterySc').map(r => {
+          if (key === 'supplier') return r.supplierLabel;
+          if (key === 'eb1') return r.eb1Answer;
+          if (key === 'stage') return r.stage;
+          return r.ddStatus;
+        });
+        rerender = () => renderBatteryScTable();
       } else {
         currentSet = (tableType === 'all' ? state.filters.allSmelters : state.filters.uniqueSmelters)[key];
         getActiveSmelterRows(tableType).forEach(r => {
@@ -1734,7 +2007,7 @@ window.MineralsSuite = (function () {
         selectedSet: currentSet,
         chkAllId: `${tableType}ChkAll_${key}`,
         formatLabel: v => {
-          if ((tableType === 'all' || tableType === 'unique') && key === 'status') return MineralsParser.getStatusBadge(v);
+          if ((tableType === 'all' || tableType === 'unique' || tableType === 'mine' || tableType === 'bsc') && key === 'status') return MineralsParser.getStatusBadge(v);
           if (key === 'cahra') return MineralsParser.getCahraBadge(v);
           if (key === 'level') return MineralsParser.getLevelBadge(v);
           if (key === 'socs' && v.startsWith('Y')) return `<span class="text-danger font-semibold">${escapeHtml(v)}</span>`;
@@ -1756,12 +2029,15 @@ window.MineralsSuite = (function () {
   }
 
   return {
-    init, switchSubTab, switchProjectSubTab, goToProjectsDirectory, openProjectWorkspace,
+    init, switchSubTab, switchProjectSubTab, switchSmeltersInnerTab, goToProjectsDirectory, openProjectWorkspace,
     renderProjectsDirectory, onProjectFilterChange, resetProjectFilters, goToProjectsPage, changeProjectsPageSize,
     getProjectsCurrentPage: () => state.projectsCurrentPage,
     renderSlotsTable, onSlotFilterChange, resetSlotFilters, downloadSubmissionFile,
     renderAllSmeltersTable, onAllSmeltersFilterChange, resetAllSmeltersFilters, filterAllSmeltersExceptConf, exportAllSmeltersExcel,
     renderUniqueSmeltersTable, onUniqueSmeltersFilterChange, resetUniqueSmeltersFilters, filterUniqueSmeltersExceptConf, toggleUniqueChangedOnlyFilter, exportUniqueSmeltersExcel, copyUniqueCidsOnly, copyUniqueSmeltersAll,
+    renderProductsTable, onProductsFilterChange, resetProductsFilters, exportProductsExcel,
+    renderMinesTable, onMinesFilterChange, resetMinesFilters, exportMinesExcel,
+    renderBatteryScTable, onBatteryScFilterChange, resetBatteryScFilters, exportBatteryScExcel,
     renderVendorMasterTable, onVendorFilterChange, resetVendorFilters, goToVendorsPage, changeVendorsPageSize,
     getVendorsCurrentPage: () => state.vendorsCurrentPage,
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,

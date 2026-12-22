@@ -1902,8 +1902,10 @@
         <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2" style="margin-top:2px; margin-bottom:4px;">
           <div class="smelter-sub-tabs">
             <button type="button" class="smelter-sub-tab-btn active" id="btnProjTabSlots" onclick="MineralsSuite.switchProjectSubTab('slots', this)">📑 Survey Progress <span class="viewer-badge" id="badgeProjSlotsCount">0</span></button>
-            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabAllSmelters" onclick="MineralsSuite.switchProjectSubTab('allSmelters', this)">🏭 Smelters (All by vendor) <span class="viewer-badge" id="badgeProjAllSmeltersCount">0</span></button>
-            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabUniqueSmelters" onclick="MineralsSuite.switchProjectSubTab('uniqueSmelters', this)">💎 Smelters (Unique IDs) <span class="viewer-badge" id="badgeProjUniqueSmeltersCount">0</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabSmelters" onclick="MineralsSuite.switchProjectSubTab('smelters', this)">🏭 Smelters <span class="viewer-badge" id="badgeProjSmeltersCount">0</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabProducts" onclick="MineralsSuite.switchProjectSubTab('products', this)">📦 Products <span class="viewer-badge" id="badgeProjProductsCount">-</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabMines" onclick="MineralsSuite.switchProjectSubTab('mines', this)">⛏️ Mines <span class="viewer-badge" id="badgeProjMinesCount">-</span></button>
+            <button type="button" class="smelter-sub-tab-btn" id="btnProjTabBatterySc" onclick="MineralsSuite.switchProjectSubTab('batterySc', this)">🔋 Battery SC <span class="viewer-badge" id="badgeProjBatteryScCount">-</span></button>
           </div>
           <div class="flex-start gap-2">
             <button type="button" class="btn-action-soft" onclick="MineralsSuite.openAddSlotModal()">+ Add Vendor(s) to the Project</button>
@@ -1963,8 +1965,17 @@
           </div>
         </div>
 
-        <!-- PANE 2: Smelters (All by Supplier) -->
-        <div id="projPaneAllSmelters" class="smelter-sub-pane">
+        <!-- PANE 2: Smelters (All by Vendor & Unique IDs only) -->
+        <div id="projPaneSmelters" class="smelter-sub-pane">
+          <div class="smelter-sub-tabs-wrapper flex-between flex-wrap gap-2" style="margin-bottom:8px;">
+            <div class="smelter-sub-tabs">
+              <button type="button" class="smelter-sub-tab-btn active" id="btnSmelterInnerAll" onclick="MineralsSuite.switchSmeltersInnerTab('allSmelters', this)">🏭 All by Vendor <span class="viewer-badge" id="badgeProjAllSmeltersCount">0</span></button>
+              <button type="button" class="smelter-sub-tab-btn" id="btnSmelterInnerUnique" onclick="MineralsSuite.switchSmeltersInnerTab('uniqueSmelters', this)">💎 Unique IDs only <span class="viewer-badge" id="badgeProjUniqueSmeltersCount">0</span></button>
+            </div>
+          </div>
+
+          <!-- INNER PANE 2-A: Smelters (All by Supplier) -->
+          <div id="projPaneAllSmelters" class="smelter-sub-pane active">
           <div class="viewer-box">
             <div class="viewer-header">
               <div class="viewer-title">
@@ -2158,6 +2169,198 @@
             </div>
           </div>
         </div>
+        </div>
+
+        <!-- PANE 3: Products -->
+        <div id="projPaneProducts" class="smelter-sub-pane">
+          <div class="viewer-box">
+            <div class="viewer-header">
+              <div class="viewer-title">
+                <span>Products</span>
+                <span class="viewer-badge" id="mineralsProductsBadge">0 records</span>
+              </div>
+              <div class="viewer-actions">
+                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportProductsExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
+                <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProductsFilters()" data-tooltip="Clear filters">🧹 Clear</button>
+              </div>
+            </div>
+            <div class="table-wrapper" style="max-height:500px; overflow-x:auto;">
+              <table class="data-table" id="mineralsProductsTable" style="min-width:100%;">
+                <thead>
+                  <tr>
+                    <th class="data-table-th" style="min-width:180px;">Reported by (Vendor)</th>
+                    <th class="data-table-th" style="min-width:180px;">Responder Product Number (*)</th>
+                    <th class="data-table-th" style="min-width:200px;">Responder Product Name</th>
+                    <th class="data-table-th" style="min-width:180px;">Requester Product Number</th>
+                    <th class="data-table-th" style="min-width:200px;">Requester Product Name</th>
+                    <th class="data-table-th" style="min-width:180px;">Comments</th>
+                  </tr>
+                  <tr id="mineralsProductsFilterRow">
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="prodMsBtn_supplier" onclick="MineralsSuite.toggleDropdown('prod', 'supplier')">
+                          <span class="multiselect-btn-text" id="prodMsText_supplier">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="prodMsDropdown_supplier"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Product number..." oninput="MineralsSuite.onProductsFilterChange('responderPartNum', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Product name..." oninput="MineralsSuite.onProductsFilterChange('responderPartName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Req. number..." oninput="MineralsSuite.onProductsFilterChange('requesterPartNum', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Req. name..." oninput="MineralsSuite.onProductsFilterChange('requesterPartName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Comments..." oninput="MineralsSuite.onProductsFilterChange('comments', this.value)"></th>
+                  </tr>
+                </thead>
+                <tbody id="mineralsProductsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 4: Mines -->
+        <div id="projPaneMines" class="smelter-sub-pane">
+          <div class="viewer-box">
+            <div class="viewer-header">
+              <div class="viewer-title">
+                <span>Mines</span>
+                <span class="viewer-badge" id="mineralsMinesBadge">0 records</span>
+              </div>
+              <div class="viewer-actions">
+                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportMinesExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
+                <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetMinesFilters()" data-tooltip="Clear filters">🧹 Clear</button>
+              </div>
+            </div>
+            <div class="table-wrapper" style="max-height:500px; overflow-x:auto;">
+              <table class="data-table" id="mineralsMinesTable" style="width:max-content; min-width:100%;">
+                <thead>
+                  <tr>
+                    <th class="data-table-th" style="min-width:170px;">Reported by (Vendor)</th>
+                    <th class="data-table-th" style="min-width:110px;">Metal</th>
+                    <th class="data-table-th" style="min-width:220px;">Name of Smelter(s) sourcing from this Mine Facility</th>
+                    <th class="data-table-th" style="min-width:200px;">Mine Facility (Site) Name</th>
+                    <th class="data-table-th" style="min-width:160px;">Mine Identification (e.g. CID)</th>
+                    <th class="data-table-th" style="min-width:130px;">DD Status</th>
+                    <th class="data-table-th" style="min-width:150px;">Mine Facility Country</th>
+                    <th class="data-table-th" style="min-width:160px;">Mine Facility Contact Name</th>
+                    <th class="data-table-th" style="min-width:190px;">Mine Facility Contact Email</th>
+                    <th class="data-table-th" style="min-width:180px;">Comments</th>
+                  </tr>
+                  <tr id="mineralsMinesFilterRow">
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="mineMsBtn_supplier" onclick="MineralsSuite.toggleDropdown('mine', 'supplier')">
+                          <span class="multiselect-btn-text" id="mineMsText_supplier">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="mineMsDropdown_supplier"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Metal..." oninput="MineralsSuite.onMinesFilterChange('metal', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Smelter..." oninput="MineralsSuite.onMinesFilterChange('smelterName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Mine name..." oninput="MineralsSuite.onMinesFilterChange('mineName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Mine ID..." oninput="MineralsSuite.onMinesFilterChange('mineId', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="mineMsBtn_status" onclick="MineralsSuite.toggleDropdown('mine', 'status')">
+                          <span class="multiselect-btn-text" id="mineMsText_status">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="mineMsDropdown_status"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Country..." oninput="MineralsSuite.onMinesFilterChange('country', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Contact..." oninput="MineralsSuite.onMinesFilterChange('contactName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Email..." oninput="MineralsSuite.onMinesFilterChange('contactEmail', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Comments..." oninput="MineralsSuite.onMinesFilterChange('comments', this.value)"></th>
+                  </tr>
+                </thead>
+                <tbody id="mineralsMinesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 5: Battery SC -->
+        <div id="projPaneBatterySc" class="smelter-sub-pane">
+          <div class="viewer-box">
+            <div class="viewer-header">
+              <div class="viewer-title">
+                <span>Battery SC</span>
+                <span class="viewer-badge" id="mineralsBatteryScBadge">0 records</span>
+              </div>
+              <div class="viewer-actions">
+                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportBatteryScExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
+                <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetBatteryScFilters()" data-tooltip="Clear filters">🧹 Clear</button>
+              </div>
+            </div>
+            <div class="table-wrapper" style="max-height:500px; overflow-x:auto;">
+              <table class="data-table" id="mineralsBatteryScTable" style="width:max-content; min-width:100%;">
+                <thead>
+                  <tr>
+                    <th class="data-table-th" style="min-width:170px;">Reported by (Vendor)</th>
+                    <th class="data-table-th" style="min-width:110px;">EB1</th>
+                    <th class="data-table-th" style="min-width:180px;">Battery Supply Chain Stage (*)</th>
+                    <th class="data-table-th" style="min-width:140px;">Materials</th>
+                    <th class="data-table-th" style="min-width:210px;">Battery Supply Chain Facility (Site) Name (*)</th>
+                    <th class="data-table-th" style="min-width:170px;">Battery Supply Chain Facility Identification</th>
+                    <th class="data-table-th" style="min-width:130px;">DD Status</th>
+                    <th class="data-table-th" style="min-width:170px;">Battery Supply Chain Facility Contact Name</th>
+                    <th class="data-table-th" style="min-width:190px;">Battery Supply Chain Facility Contact Email</th>
+                    <th class="data-table-th" style="min-width:200px;">Associated Smelter(s) / Refiner(s) (e.g. CID)</th>
+                    <th class="data-table-th" style="min-width:180px;">Comments</th>
+                  </tr>
+                  <tr id="mineralsBatteryScFilterRow">
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="bscMsBtn_supplier" onclick="MineralsSuite.toggleDropdown('bsc', 'supplier')">
+                          <span class="multiselect-btn-text" id="bscMsText_supplier">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="bscMsDropdown_supplier"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="bscMsBtn_eb1" onclick="MineralsSuite.toggleDropdown('bsc', 'eb1')">
+                          <span class="multiselect-btn-text" id="bscMsText_eb1">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="bscMsDropdown_eb1"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="bscMsBtn_stage" onclick="MineralsSuite.toggleDropdown('bsc', 'stage')">
+                          <span class="multiselect-btn-text" id="bscMsText_stage">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="bscMsDropdown_stage"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Materials..." oninput="MineralsSuite.onBatteryScFilterChange('materials', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Facility name..." oninput="MineralsSuite.onBatteryScFilterChange('facilityName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Facility ID..." oninput="MineralsSuite.onBatteryScFilterChange('facilityId', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="bscMsBtn_status" onclick="MineralsSuite.toggleDropdown('bsc', 'status')">
+                          <span class="multiselect-btn-text" id="bscMsText_status">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="bscMsDropdown_status"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Contact..." oninput="MineralsSuite.onBatteryScFilterChange('contactName', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Email..." oninput="MineralsSuite.onBatteryScFilterChange('contactEmail', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Smelter / CID..." oninput="MineralsSuite.onBatteryScFilterChange('associatedSmelters', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Comments..." oninput="MineralsSuite.onBatteryScFilterChange('comments', this.value)"></th>
+                  </tr>
+                </thead>
+                <tbody id="mineralsBatteryScTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2259,8 +2462,8 @@
 <script src="js/imds_classification.js?v=2.0"></script>
 <script src="js/imds_ew.js?v=2.0"></script>
 <script src="js/smelter.js?v=4.1"></script>
-<script src="js/minerals_parser.js?v=3.0"></script>
-<script src="js/minerals_suite.js?v=4.0"></script>
+<script src="js/minerals_parser.js?v=3.1"></script>
+<script src="js/minerals_suite.js?v=4.1"></script>
 <script src="js/admin.js?v=1.5"></script>
 
 </body>
