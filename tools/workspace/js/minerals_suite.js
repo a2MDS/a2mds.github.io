@@ -66,7 +66,6 @@ window.MineralsSuite = (function () {
 
   let isMrtUploading = false;
   let editingProjectId = null;
-  let editingSlotIdForRemarks = null;
   let editingVendorId = null;
   let selectedMappingVendorName = '';
   let modalFilterExceptConf = false;
@@ -587,6 +586,7 @@ window.MineralsSuite = (function () {
   function renderSlotsTable() {
     const tbody = document.getElementById('mineralsSlotsTableBody');
     if (!tbody) return;
+    bindSlotRemarksInlineEvents(tbody);
 
     const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
     const slots = state.submissions.filter(s => s['Project ID'] === state.activeProjectId && s['Status'] !== 'Deleted');
@@ -628,9 +628,12 @@ window.MineralsSuite = (function () {
       const actionBtns = isCompleted ? '<span class="text-muted">🔒 Locked</span>' : `
         <div class="flex-center gap-1">
           <button type="button" class="btn-row-action text-info" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" title="Replace / Re-upload Revision File">🔄</button>
-          <button type="button" class="btn-row-action btn-edit" data-sid="${sid}" onclick="MineralsSuite.openEditRemarksModal(this.getAttribute('data-sid'))" title="Edit Remarks">📝</button>
           <button type="button" class="btn-row-action btn-del" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" title="Delete Slot">🗑️</button>
         </div>`;
+
+      const remarksCellHtml = isCompleted
+        ? `<td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(remarks)}">${escapeHtml(remarks)}</td>`
+        : `<td class="data-cell cell-left ms-inline-remarks-cell"><div class="ms-inline-remarks-display" data-sid="${sid}" title="${escapeHtmlAttr(remarks || 'Click to edit')}">${escapeHtml(remarks)}</div><span class="ms-inline-save-badge"></span></td>`;
 
       return `
         <tr>
@@ -640,7 +643,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center" style="color:${isSubmitted ? 'var(--primary-green)' : '#94a3b8'};">${escapeHtml(slot['Status'])}</td>
           <td class="data-cell cell-center">${verifyHtml}</td>
           <td class="data-cell cell-center">${fileCell}</td>
-          <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(remarks)}">${escapeHtml(remarks)}</td>
+          ${remarksCellHtml}
           <td class="data-cell cell-center">${actionBtns}</td>
         </tr>`;
     }).join('') || '<tr><td colspan="8" class="empty-state-row text-sm">No matching slots found.</td></tr>';
@@ -1388,47 +1391,109 @@ window.MineralsSuite = (function () {
     if (lbl) { lbl.textContent = selectedMappingVendorName ? `Selected: ${selectedMappingVendorName}` : 'Selected: None (Unmapped)'; lbl.style.color = selectedMappingVendorName ? '#0284c7' : '#94a3b8'; }
   }
 
-  function openEditRemarksModal(slotId) {
-    if (state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed') {
-      return showToast('Completed project is locked. Remarks cannot be modified.', true);
-    }
-    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
-    if (!slot) return;
-    editingSlotIdForRemarks = slotId;
-
-    let modal = document.getElementById('modalMineralsEditRemarks');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'modalMineralsEditRemarks';
-      modal.className = 'modal-overlay';
-      modal.innerHTML = `
-        <div class="modal-card" style="max-width:480px;">
-          <div class="modal-header-row"><div class="modal-title-wrap"><span>📝</span><h3 class="modal-title-text" id="lblEditRemarksTarget">Edit Remarks</h3></div><button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsEditRemarks').style.display='none'">&times;</button></div>
-          <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks</label><textarea id="taSlotRemarksContent" rows="4"></textarea></div>
-          <div class="modal-footer-row"><button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsEditRemarks').style.display='none'">Cancel</button><button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.submitEditRemarksModal()">Apply &amp; Save</button></div>
-        </div>`;
-      document.body.appendChild(modal);
-    }
-    document.getElementById('lblEditRemarksTarget').textContent = `Edit Remarks: ${slot['Company Name (Template)'] || slot['Company Name (Master)'] || 'Supplier Slot'}`;
-    const ta = document.getElementById('taSlotRemarksContent');
-    if (ta) { ta.value = slot['Remarks'] || ''; setTimeout(() => ta.focus(), 50); }
-    modal.style.display = 'flex';
+  function bindSlotRemarksInlineEvents(tbody) {
+    if (!tbody || tbody.dataset.inlineRemarksBound === '1') return;
+    tbody.dataset.inlineRemarksBound = '1';
+    tbody.addEventListener('click', (e) => {
+      const displayEl = e.target.closest('.ms-inline-remarks-display');
+      if (displayEl) activateSlotRemarksInlineEditor(displayEl);
+    });
+    tbody.addEventListener('input', (e) => {
+      if (e.target.classList.contains('ms-inline-remarks-editor')) autoResizeSlotRemarksTextarea(e.target);
+    });
+    tbody.addEventListener('keydown', (e) => {
+      if (!e.target.classList.contains('ms-inline-remarks-editor')) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancelSlotRemarksInlineEdit(e.target); }
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    });
+    tbody.addEventListener('focusout', (e) => {
+      if (e.target.classList.contains('ms-inline-remarks-editor')) saveSlotRemarksInlineEdit(e.target);
+    });
   }
 
-  async function submitEditRemarksModal() {
-    if (!editingSlotIdForRemarks) return;
-    const slot = state.submissions.find(s => s['Slot ID'] === editingSlotIdForRemarks);
+  function autoResizeSlotRemarksTextarea(el) {
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${Math.max(24, el.scrollHeight)}px`;
+  }
+
+  function activateSlotRemarksInlineEditor(displayEl) {
+    if (!displayEl) return;
+    if (state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed') return;
+    const slotId = displayEl.getAttribute('data-sid');
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
     if (!slot) return;
-    const newRemarks = trimVal(document.getElementById('taSlotRemarksContent')?.value);
+
+    const td = displayEl.closest('td');
+    const badge = td?.querySelector('.ms-inline-save-badge');
+    if (badge) badge.textContent = '';
+    if (td) td.classList.add('is-editing');
+
+    const ta = document.createElement('textarea');
+    ta.className = 'ms-inline-remarks-editor';
+    ta.rows = 1;
+    ta.spellcheck = false;
+    ta.dataset.sid = slotId;
+    ta.title = 'Auto-saves on blur or Ctrl+Enter (Esc to cancel)';
+    ta.value = cleanVal(slot['Remarks']);
+
+    displayEl.replaceWith(ta);
+    autoResizeSlotRemarksTextarea(ta);
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function restoreSlotRemarksDisplayView(ta, slot, badgeText = '') {
+    if (!ta?.parentNode) return;
+    const td = ta.closest('td');
+    if (td) td.classList.remove('is-editing');
+    const remarks = cleanVal(slot['Remarks']);
+    const div = document.createElement('div');
+    div.className = 'ms-inline-remarks-display';
+    div.dataset.sid = slot['Slot ID'];
+    div.title = remarks || 'Click to edit';
+    div.textContent = remarks;
+    ta.replaceWith(div);
+
+    const badge = td?.querySelector('.ms-inline-save-badge');
+    if (badge) {
+      badge.textContent = badgeText;
+      if (badgeText === '✓ Saved') {
+        setTimeout(() => { if (badge.textContent === '✓ Saved') badge.textContent = ''; }, 1800);
+      }
+    }
+  }
+
+  function cancelSlotRemarksInlineEdit(ta) {
+    if (!ta) return;
+    ta.dataset.cancelled = '1';
+    const slot = state.submissions.find(s => s['Slot ID'] === ta.getAttribute('data-sid'));
+    if (slot) restoreSlotRemarksDisplayView(ta, slot, '');
+  }
+
+  async function saveSlotRemarksInlineEdit(el) {
+    if (!el || el.dataset.cancelled === '1' || el.dataset.saving === '1') return;
+    const slotId = el.getAttribute('data-sid');
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
+    if (!slot) return;
+
+    const newRemarks = trimVal(el.value);
+    if (newRemarks === cleanVal(slot['Remarks'])) return restoreSlotRemarksDisplayView(el, slot, '');
+
+    el.dataset.saving = '1';
+    el.disabled = true;
+    const badge = el.closest('td')?.querySelector('.ms-inline-save-badge');
+    if (badge) badge.textContent = 'Saving...';
+
     try {
-      const { error } = await getSb().from('ws_minerals_submissions').update({ remarks: newRemarks }).eq('id', editingSlotIdForRemarks);
+      const { error } = await getSb().from('ws_minerals_submissions').update({ remarks: newRemarks }).eq('id', slotId);
       if (error) throw error;
       slot['Remarks'] = newRemarks;
-      renderSlotsTable();
-      document.getElementById('modalMineralsEditRemarks').style.display = 'none';
-      showToast('Remarks updated.');
-    } catch (err) { showToast(`[Remarks Error] ${err.message}`, true); }
-    finally { editingSlotIdForRemarks = null; }
+      restoreSlotRemarksDisplayView(el, slot, '✓ Saved');
+    } catch (err) {
+      restoreSlotRemarksDisplayView(el, slot, '');
+      showToast(`[Remarks Error] ${err.message}`, true);
+    }
   }
 
   function deleteSlot(slotId) {
@@ -2064,7 +2129,6 @@ window.MineralsSuite = (function () {
     openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail,
     openCreateProjectModal, submitCreateProject, openEditProjectModal, submitEditProjectModal,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
-    openEditRemarksModal, submitEditRemarksModal,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,
     deleteProject, deleteSlot,
     openAddVendorModal, openEditVendorModal, submitVendorFormModal,

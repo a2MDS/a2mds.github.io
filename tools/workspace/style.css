@@ -957,11 +957,11 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #cahraUnifiedTable .col-cahra-no        { width: 3%; }    /* No. */
 #cahraUnifiedTable .col-cahra-scope     { width: 7.5%; }  /* Scope */
 #cahraUnifiedTable .col-cahra-type      { width: 8.5%; }  /* Type */
-#cahraUnifiedTable .col-cahra-iso       { width: 6%; }    /* ISO Alpha-2 */
+#cahraUnifiedTable .col-cahra-iso       { width: 6%; }    /* ISO-2 */
 #cahraUnifiedTable .col-cahra-canonical { width: 19%; }   /* Canonical Country */
 #cahraUnifiedTable .col-cahra-country   { width: 20%; }   /* Country */
 #cahraUnifiedTable .col-cahra-remarks   { width: auto; }  /* Remarks */
-#cahraUnifiedTable .col-cahra-updated   { width: 11%; }   /* Updated (KST) */
+#cahraUnifiedTable .col-cahra-updated   { width: 9%; }   /* Updated (KST) */
 #cahraUnifiedTable .col-cahra-action    { width: 5.5%; }  /* Action */
 
 /* CAHRA Release Log Modal */
@@ -988,7 +988,7 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #socsUnifiedTable .col-socs-name    { width: 15%; }  /* Standard Facility Name */
 #socsUnifiedTable .col-socs-country { width: 10%; }  /* Country */
 #socsUnifiedTable .col-socs-remarks { width: auto; } /* Remarks */
-#socsUnifiedTable .col-socs-updated { width: 11%; }  /* Updated (KST) */
+#socsUnifiedTable .col-socs-updated { width: 9%; }  /* Updated (KST) */
 #socsUnifiedTable .col-socs-action  { width: 6%; }   /* Action */
 
 /* --- [MINERALS] 1. Projects Directory (#mineralsProjectsTable) --- */
@@ -1011,6 +1011,62 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsSlotsTable .col-ms-file    { width: 9%; }   /* Uploaded File */
 #mineralsSlotsTable .col-ms-remarks { width: auto; } /* Remarks */
 #mineralsSlotsTable .col-ms-actions { width: 9%; }   /* Actions */
+#mineralsSlotsTable td.ms-inline-remarks-cell {
+  position: relative;
+  padding: 3px 6px !important;
+}
+#mineralsSlotsTable td.ms-inline-remarks-cell.is-editing {
+  white-space: normal !important;
+}
+.ms-inline-remarks-display {
+  width: 100%;
+  min-height: 24px;
+  line-height: 22px;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--text-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.ms-inline-remarks-display:hover {
+  border-color: var(--border-darker);
+  background: #ffffff;
+}
+.ms-inline-remarks-editor {
+  width: 100% !important;
+  max-width: 100% !important;
+  border: 1px solid var(--primary-green);
+  border-radius: 4px;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.48;
+  color: var(--text-body);
+  padding: 3px 6px;
+  margin: 0 !important;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  display: block;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+}
+.ms-inline-save-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 3px;
+  font-size: 0.70rem;
+  color: var(--primary-green);
+  background: rgba(255, 255, 255, 0.92);
+  padding: 0 4px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.ms-inline-save-badge:empty { display: none; }
 
 /* --- [MINERALS] 3. Smelters All by Vendor (#mineralsAllSmeltersTable) --- */
 #mineralsAllSmeltersTable .col-ma-vendor  { width: 14%; } /* Reported by (Vendor) */

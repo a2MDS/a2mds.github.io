@@ -439,7 +439,7 @@ function downloadCurrentSettingsExcel() {
   } else {
     const rows = getUnifiedCahraRows();
     if (!rows.length) return alert('No records to export.');
-    const headers = ['No.', 'Scope', 'Type', 'ISO Alpha-2', 'Canonical Country', 'Country', 'Remarks', 'Updated (KST)'];
+    const headers = ['No.', 'Scope', 'Type', 'ISO-2', 'Canonical Country', 'Country', 'Remarks', 'Updated (KST)'];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.type, r.isoAlpha2 || '', r.canonicalCountry || '', r.country, r.remarks, r.updated])]), 'CAHRAs');
     XLSX.writeFile(wb, `CAHRA_List_${stamp}.xlsx`);
   }
@@ -551,7 +551,7 @@ function renderCahraUnifiedTable() {
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(canonicalVal)}">${escapeHtml(canonicalVal)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}">${escapeHtml(r.country)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
-        <td class="data-cell text-center text-sm">${escapeHtml(r.updated)}</td>
+        <td class="data-cell text-center text-sm" title="${escapeHtmlAttr(r.updated)}">${escapeHtml((r.updated || '').slice(0, 10))}</td>
         <td class="data-cell text-center">${actionHtml}</td>
       </tr>`;
   }).join('');
@@ -713,7 +713,7 @@ function renderSocsUnifiedTable() {
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.facilityName)}">${escapeHtml(r.facilityName)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}">${escapeHtml(r.country)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
-        <td class="data-cell text-center text-sm">${escapeHtml(r.updated)}</td>
+        <td class="data-cell text-center text-sm" title="${escapeHtmlAttr(r.updated)}">${escapeHtml((r.updated || '').slice(0, 10))}</td>
         <td class="data-cell text-center">${actionHtml}</td>
       </tr>`;
   }).join('');
@@ -968,7 +968,7 @@ function parseCahraUploadFile(file) {
             country: cIdx,
             scope: norm.indexOf('scope'),
             type: norm.indexOf('type'),
-            iso: norm.findIndex(h => h === 'iso alpha-2' || h === 'iso_alpha2' || h === 'iso'),
+            iso: norm.findIndex(h => h === 'iso-2' || h === 'iso alpha-2' || h === 'iso_alpha2' || h === 'iso'),
             canonical: norm.findIndex(h => h === 'canonical country' || h === 'canonical_country'),
             remarks: norm.indexOf('remarks')
           };
