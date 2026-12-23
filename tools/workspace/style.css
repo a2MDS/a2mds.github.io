@@ -954,13 +954,30 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #smelterAnalysisTable .col-sa-remarks { width: 18%; }   /* Remarks */
 
 /* --- [SMELTER] 3. CAHRAs (#cahraUnifiedTable) --- */
-#cahraUnifiedTable .col-cahra-no      { width: 3%; }   /* No. */
-#cahraUnifiedTable .col-cahra-scope   { width: 9%; }   /* Scope */
-#cahraUnifiedTable .col-cahra-type    { width: 9%; }   /* Type */
-#cahraUnifiedTable .col-cahra-country { width: 25%; }  /* Country */
-#cahraUnifiedTable .col-cahra-remarks { width: auto; } /* Remarks */
-#cahraUnifiedTable .col-cahra-updated { width: 12%; }  /* Updated (KST) */
-#cahraUnifiedTable .col-cahra-action  { width: 6%; }   /* Action */
+#cahraUnifiedTable .col-cahra-no        { width: 3%; }    /* No. */
+#cahraUnifiedTable .col-cahra-scope     { width: 7.5%; }  /* Scope */
+#cahraUnifiedTable .col-cahra-type      { width: 8.5%; }  /* Type */
+#cahraUnifiedTable .col-cahra-iso       { width: 6%; }    /* ISO Alpha-2 */
+#cahraUnifiedTable .col-cahra-canonical { width: 19%; }   /* Canonical Country */
+#cahraUnifiedTable .col-cahra-country   { width: 20%; }   /* Country */
+#cahraUnifiedTable .col-cahra-remarks   { width: auto; }  /* Remarks */
+#cahraUnifiedTable .col-cahra-updated   { width: 11%; }   /* Updated (KST) */
+#cahraUnifiedTable .col-cahra-action    { width: 5.5%; }  /* Action */
+
+/* CAHRA Release Log Modal */
+.cahra-rel-section-title { font-size: 13px; font-weight: 700; color: #14532d; margin: 14px 0 8px 0; }
+.cahra-rel-section-title:first-child { margin-top: 0; }
+.cahra-rel-note { font-size: 11.5px; color: #64748b; margin-top: 6px; }
+.cahra-rel-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.cahra-rel-table th { background: #14532d; color: #ffffff; font-weight: 600; padding: 7px 10px; border: 1px solid #14532d; text-align: center; }
+.cahra-rel-table td { padding: 7px 10px; border: 1px solid #e2e8f0; color: #1e293b; font-weight: normal; font-style: normal; vertical-align: middle; }
+.cahra-rel-table tbody tr:nth-child(even) { background: #f0fdf4; }
+.cahra-rel-table tbody tr.cahra-rel-total-row { background: #e5e7eb; }
+.cahra-rel-status-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: normal; line-height: 1.4; white-space: nowrap; }
+.cahra-rel-status-badge.is-added   { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.cahra-rel-status-badge.is-removed { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.cahra-rel-status-badge.is-fixed,
+.cahra-rel-status-badge.is-cleaned { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
 
 /* --- [SMELTER] 4. SoCs (#socsUnifiedTable) --- */
 #socsUnifiedTable .col-socs-no      { width: 3%; }   /* No. */

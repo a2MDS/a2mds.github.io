@@ -76,8 +76,28 @@ let activeUserDefinedSocsMap = new Map();
 
 // Settings Sub-Tab State
 let currentSettingsInnerTab = 'cahra';
-let cahraSettingsFilters = { country: '', remarks: '' };
+let cahraSettingsFilters = { iso: '', canonical: '', country: '', remarks: '' };
 let cahraSettingsMultiFilters = { scope: new Set(), type: new Set() };
+
+const CAHRA_RELEASE_LOG_META = {
+  title: 'CAHRA Master List — December 2026 Update Summary',
+  badge: 'Dec 2026',
+  subtitle: 'EU CAHRA (Dec 2026 Official List) & US Dodd-Frank Sec. 1502 | Updated: 2026-12-23 (KST)',
+  latestUpdateDate: '2026-12-23',
+  logHeading: '2. Update & QA Enhancement Log (Sep 2026 → Dec 2026)',
+  entries: [
+    { category: 'EU CAHRA Update', status: 'Added', targetType: 'EU CAHRA', item: 'INDONESIA (ID)', details: 'Added per Dec 2026 EU CAHRA list (ISO 3166-1 Short Name). Note: verify sub-national scope on cahraslist.net for Tin/Nickel smelters.' },
+    { category: 'EU CAHRA Update', status: 'Added', targetType: 'EU CAHRA', item: 'KENYA (KE)', details: 'Added per Dec 2026 EU CAHRA list (ISO 3166-1 Short Name).' },
+    { category: 'EU CAHRA Update', status: 'Removed', targetType: 'EU CAHRA', item: 'TOGO (TG)', details: 'Removed per Dec 2026 EU CAHRA list (previously No. 34).' },
+    { category: 'Critical Bug Fix', status: 'Fixed', targetType: 'US Dodd-Frank', item: 'DEMOCRATIC REPUBLIC OF THE CONGO (CD)', details: 'Missing standard DRC alias in US Dodd-Frank; added to prevent CMRT/EMRT matching failures.' },
+    { category: 'Alias Consistency', status: 'Added', targetType: 'EU CAHRA', item: 'BOLIVARIAN REPUBLIC OF VENEZUELA (VE)', details: 'Aligned full official name alias pattern with Iran and Tanzania.' },
+    { category: 'Alias Consistency', status: 'Added', targetType: 'EU CAHRA', item: 'BURMA (MM)', details: 'Added legacy/US document alias for Myanmar.' },
+    { category: 'Alias Consistency', status: 'Added', targetType: 'US Dodd-Frank', item: 'REPUBLIC OF CONGO (CG)', details: 'Added article-less alias for Republic of the Congo.' },
+    { category: 'ISO Format', status: 'Added', targetType: 'EU / US', item: 'Parenthesis ISO Forms (CD, IR, VE, TZ)', details: "Added 'CONGO (THE DEMOCRATIC REPUBLIC OF THE)', 'IRAN (ISLAMIC REPUBLIC OF)', 'VENEZUELA (BOLIVARIAN REPUBLIC OF)', 'TANZANIA (UNITED REPUBLIC OF)'." },
+    { category: 'Data Hygiene', status: 'Cleaned', targetType: 'User-Defined', item: 'CHINA (Test), PERU (Blank)', details: "Removed test/draft User-Defined rows (previously No. 57-58) and standardized Data Validation to 'User-Defined'." },
+    { category: 'Schema Enhancement', status: 'Added', targetType: 'All', item: 'ISO Alpha-2 & Canonical Country', details: "Added ISO Alpha-2 and Canonical Country columns in 'CAHRAs' sheet; retained 6-column compatibility in 'CAHRAs_Import'." }
+  ]
+};
 let socsSettingsFilters = { cid: '', facilityName: '', country: '', remarks: '' };
 let socsSettingsMultiFilters = { scope: new Set(), ddStatus: new Set(), metal: new Set() };
 let parsedCahraUploadPayload = null;
@@ -220,6 +240,8 @@ function processCahraCommonData(rows = []) {
     id: item.id ?? null,
     scope: 'common',
     type: normalizeCahraTypeLabel(item.type, 'common'),
+    isoAlpha2: trimVal(item.isoAlpha2 || item.iso_alpha2).toUpperCase(),
+    canonicalCountry: trimVal(item.canonicalCountry || item.canonical_country).toUpperCase(),
     country: trimVal(item.country || item.country_name).toUpperCase(),
     remarks: cleanVal(item.remarks),
     updated: item.updated || (item.updated_at ? formatKstDateTime(item.updated_at) : ''),
@@ -235,6 +257,8 @@ function processUserCahraData(items = []) {
     id: i.id ?? null,
     scope: 'company',
     type: 'User-defined',
+    isoAlpha2: trimVal(i.isoAlpha2 || i.iso_alpha2).toUpperCase(),
+    canonicalCountry: trimVal(i.canonicalCountry || i.canonical_country).toUpperCase(),
     country: trimVal(i.country || i.country_name).toUpperCase(),
     remarks: cleanVal(i.remarks),
     updated: i.updated || (i.updated_at ? formatKstDateTime(i.updated_at) : ''),
@@ -265,6 +289,8 @@ function updateCahraModalUI() {
   const isAdmin = isSmelterAdmin();
   const badge = document.getElementById('settingsCahraCountBadge');
   if (badge) badge.textContent = isAdmin ? (cahraCommonRecords.length + cahraUserRecords.length) : cahraUserRecords.length;
+  const relBtn = document.getElementById('btnCahraReleaseLog');
+  if (relBtn) relBtn.style.display = currentSettingsInnerTab === 'cahra' ? 'inline-flex' : 'none';
   const uploadBtn = document.getElementById('btnCahraAdminUpload');
   if (uploadBtn) uploadBtn.style.display = (isAdmin && currentSettingsInnerTab === 'cahra') ? 'inline-flex' : 'none';
   renderCahraUnifiedTable();
@@ -375,6 +401,8 @@ function switchSettingsInnerTab(tab, btnElem) {
   (btnElem || document.getElementById(isCahra ? 'btnSettingsTabCahra' : 'btnSettingsTabSocs'))?.classList.add('active');
   document.getElementById(isCahra ? 'settingsInnerPaneCahra' : 'settingsInnerPaneSocs')?.classList.add('active');
 
+  const relBtn = document.getElementById('btnCahraReleaseLog');
+  if (relBtn) relBtn.style.display = isCahra ? 'inline-flex' : 'none';
   const uploadBtn = document.getElementById('btnCahraAdminUpload');
   if (uploadBtn) uploadBtn.style.display = (isCahra && isSmelterAdmin()) ? 'inline-flex' : 'none';
   renderCurrentSettingsTable();
@@ -390,8 +418,8 @@ function resetCurrentSettingsFilters() {
     ['scope', 'ddStatus', 'metal'].forEach(k => { socsSettingsMultiFilters[k].clear(); WsDropdown.syncLabel(`socsCfgMsText_${k}`, socsSettingsMultiFilters[k], `socsCfgChkAll_${k}`); });
     renderSocsUnifiedTable();
   } else {
-    cahraSettingsFilters = { country: '', remarks: '' };
-    ['cahraCfgFilterCountry', 'cahraCfgFilterRemarks'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    cahraSettingsFilters = { iso: '', canonical: '', country: '', remarks: '' };
+    ['cahraCfgFilterIso', 'cahraCfgFilterCanonical', 'cahraCfgFilterCountry', 'cahraCfgFilterRemarks'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     ['scope', 'type'].forEach(k => { cahraSettingsMultiFilters[k].clear(); WsDropdown.syncLabel(`cahraCfgMsText_${k}`, cahraSettingsMultiFilters[k], `cahraCfgChkAll_${k}`); });
     renderCahraUnifiedTable();
   }
@@ -411,8 +439,8 @@ function downloadCurrentSettingsExcel() {
   } else {
     const rows = getUnifiedCahraRows();
     if (!rows.length) return alert('No records to export.');
-    const headers = ['No.', 'Scope', 'Type', 'Country', 'Remarks', 'Updated (KST)'];
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.type, r.country, r.remarks, r.updated])]), 'CAHRAs');
+    const headers = ['No.', 'Scope', 'Type', 'ISO Alpha-2', 'Canonical Country', 'Country', 'Remarks', 'Updated (KST)'];
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers, ...rows.map((r, i) => [i + 1, scopeDisplayLabel(r.scope), r.type, r.isoAlpha2 || '', r.canonicalCountry || '', r.country, r.remarks, r.updated])]), 'CAHRAs');
     XLSX.writeFile(wb, `CAHRA_List_${stamp}.xlsx`);
   }
 }
@@ -494,19 +522,23 @@ function renderCahraUnifiedTable() {
   const filtered = getUnifiedCahraRows().filter(r => {
     if (cahraSettingsMultiFilters.scope.size && !cahraSettingsMultiFilters.scope.has(scopeDisplayLabel(r.scope))) return false;
     if (cahraSettingsMultiFilters.type.size && !cahraSettingsMultiFilters.type.has(r.type || '(blank)')) return false;
+    if (cahraSettingsFilters.iso && !(r.isoAlpha2 || '').toLowerCase().includes(cahraSettingsFilters.iso)) return false;
+    if (cahraSettingsFilters.canonical && !(r.canonicalCountry || '').toLowerCase().includes(cahraSettingsFilters.canonical)) return false;
     if (cahraSettingsFilters.country && !r.country.toLowerCase().includes(cahraSettingsFilters.country)) return false;
     if (cahraSettingsFilters.remarks && !r.remarks.toLowerCase().includes(cahraSettingsFilters.remarks)) return false;
     return true;
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state-row text-sm">No CAHRA records found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No CAHRA records found.</td></tr>';
     return;
   }
 
   tbody.innerHTML = filtered.map((r, i) => {
     const canEdit = (isAdmin || r.scope === 'company') && r.id != null;
     const safeIdAttr = escapeHtmlAttr(r.id);
+    const isoVal = r.isoAlpha2 || '';
+    const canonicalVal = r.canonicalCountry || '';
     const actionHtml = canEdit
       ? `<button type="button" class="btn-row-action btn-edit" data-id="${safeIdAttr}" onclick="openCahraEditModal(this.getAttribute('data-id'))" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" data-id="${safeIdAttr}" onclick="deleteCahraRecord(this.getAttribute('data-id'))" title="Delete">🗑️</button>`
       : '';
@@ -515,13 +547,134 @@ function renderCahraUnifiedTable() {
         <td class="data-cell text-center text-sm">${i + 1}</td>
         <td class="data-cell text-center text-sm">${scopeDisplayLabel(r.scope)}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(r.type)}</td>
-        <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}"><span class="clickable-cid" data-copy="${escapeHtmlAttr(r.country)}" onclick="copyTextToClipboard(this.getAttribute('data-copy'), this, event)" data-tooltip="Click to copy">${escapeHtml(r.country)}</span></td>
+        <td class="data-cell text-center font-mono text-sm cell-ellipsis" title="${escapeHtmlAttr(isoVal)}">${escapeHtml(isoVal)}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(canonicalVal)}">${escapeHtml(canonicalVal)}</td>
+        <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.country)}">${escapeHtml(r.country)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.remarks)}">${escapeHtml(r.remarks)}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(r.updated)}</td>
         <td class="data-cell text-center">${actionHtml}</td>
       </tr>`;
   }).join('');
 }
+
+function openCahraReleaseLogModal() {
+  const meta = CAHRA_RELEASE_LOG_META;
+  const titleEl = document.getElementById('cahraReleaseLogTitle');
+  const badgeEl = document.getElementById('cahraReleaseLogVersionBadge');
+  const subEl = document.getElementById('cahraReleaseLogSub');
+  const bodyEl = document.getElementById('cahraReleaseLogBody');
+  if (!bodyEl) return;
+
+  if (titleEl) titleEl.textContent = `📋 ${meta.title}`;
+  if (badgeEl) badgeEl.textContent = meta.badge;
+  if (subEl) subEl.textContent = meta.subtitle;
+
+  const euRows = cahraCommonRecords.filter(r => r.type === 'EU CAHRA');
+  const usRows = cahraCommonRecords.filter(r => r.type === 'US Dodd-Frank');
+  const calcStats = list => {
+    const isoSet = new Set(list.map(r => r.isoAlpha2).filter(Boolean));
+    const aliasCnt = list.filter(r => (r.remarks || '').toLowerCase().includes('alias')).length;
+    const newlyAdded = list.filter(r => (r.updated || '').startsWith(meta.latestUpdateDate)).length;
+    return { isoSet, uniqueIso: isoSet.size, aliasCnt, total: list.length, newlyAdded };
+  };
+  const euStat = calcStats(euRows);
+  const usStat = calcStats(usRows);
+  const overlapIso = [...euStat.isoSet].filter(code => usStat.isoSet.has(code));
+  const overlapNames = overlapIso.map(code => {
+    const found = euRows.find(r => r.isoAlpha2 === code && r.canonicalCountry) || usRows.find(r => r.isoAlpha2 === code && r.canonicalCountry);
+    return found ? found.canonicalCountry : code;
+  }).sort();
+
+  const statusBadgeHtml = status => {
+    const s = trimVal(status);
+    const cls = s.toLowerCase() === 'added' ? 'is-added'
+      : s.toLowerCase() === 'removed' ? 'is-removed'
+      : s.toLowerCase() === 'fixed' ? 'is-fixed'
+      : 'is-cleaned';
+    return `<span class="cahra-rel-status-badge ${cls}">${escapeHtml(s)}</span>`;
+  };
+
+  const logRowsHtml = meta.entries.map(e => `
+    <tr>
+      <td class="cell-ellipsis" title="${escapeHtmlAttr(e.category)}">${escapeHtml(e.category)}</td>
+      <td class="text-center">${statusBadgeHtml(e.status)}</td>
+      <td class="text-center cell-ellipsis" title="${escapeHtmlAttr(e.targetType)}">${escapeHtml(e.targetType)}</td>
+      <td class="cell-ellipsis" title="${escapeHtmlAttr(e.item)}">${escapeHtml(e.item)}</td>
+      <td class="cell-ellipsis" title="${escapeHtmlAttr(e.details)}">${escapeHtml(e.details)}</td>
+    </tr>
+  `).join('');
+
+  bodyEl.innerHTML = `
+    <div class="cahra-rel-section-title">1. Master Data Overview (Live Summary from Common Master)</div>
+    <table class="cahra-rel-table">
+      <colgroup>
+        <col style="width:24%;">
+        <col style="width:19%;">
+        <col style="width:19%;">
+        <col style="width:19%;">
+        <col style="width:19%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Regulatory Type</th>
+          <th>Unique ISO Countries</th>
+          <th>Alias Mapping Rows</th>
+          <th>Total Entries</th>
+          <th>Newly Added (${escapeHtml(meta.latestUpdateDate)})</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>EU CAHRA</td>
+          <td class="text-center">${euStat.uniqueIso.toLocaleString()}</td>
+          <td class="text-center">${euStat.aliasCnt.toLocaleString()}</td>
+          <td class="text-center">${euStat.total.toLocaleString()}</td>
+          <td class="text-center">${euStat.newlyAdded.toLocaleString()}</td>
+        </tr>
+        <tr>
+          <td>US Dodd-Frank</td>
+          <td class="text-center">${usStat.uniqueIso.toLocaleString()}</td>
+          <td class="text-center">${usStat.aliasCnt.toLocaleString()}</td>
+          <td class="text-center">${usStat.total.toLocaleString()}</td>
+          <td class="text-center">${usStat.newlyAdded.toLocaleString()}</td>
+        </tr>
+        <tr class="cahra-rel-total-row">
+          <td>Total (Master)</td>
+          <td class="text-center">${(euStat.uniqueIso + usStat.uniqueIso).toLocaleString()}</td>
+          <td class="text-center">${(euStat.aliasCnt + usStat.aliasCnt).toLocaleString()}</td>
+          <td class="text-center">${(euStat.total + usStat.total).toLocaleString()}</td>
+          <td class="text-center">${(euStat.newlyAdded + usStat.newlyAdded).toLocaleString()}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="cahra-rel-note">* Note: ${overlapIso.length} countries (${escapeHtml(overlapNames.join(', '))}) appear in both EU CAHRA and US Dodd-Frank lists.</div>
+
+    <div class="cahra-rel-section-title">${escapeHtml(meta.logHeading)}</div>
+    <table class="cahra-rel-table">
+      <colgroup>
+        <col style="width:15%;">
+        <col style="width:10%;">
+        <col style="width:13%;">
+        <col style="width:24%;">
+        <col style="width:38%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Status</th>
+          <th>Target Type</th>
+          <th>Item / Country</th>
+          <th>Details &amp; Rationale</th>
+        </tr>
+      </thead>
+      <tbody>${logRowsHtml}</tbody>
+    </table>
+  `;
+
+  document.getElementById('cahraReleaseLogModal')?.style.setProperty('display', 'flex');
+}
+
+const closeCahraReleaseLogModal = () => document.getElementById('cahraReleaseLogModal')?.style.setProperty('display', 'none');
 
 function renderSocsUnifiedTable() {
   const tbody = document.getElementById('socsUnifiedTableBody');
@@ -603,6 +756,11 @@ function openCahraEditModal(recordId = null) {
     if (scopeSel) { scopeSel.value = 'company'; scopeSel.disabled = true; }
   }
 
+  const isoInp = document.getElementById('cahraModalIso');
+  const canonInp = document.getElementById('cahraModalCanonical');
+  if (isoInp) isoInp.value = isEdit ? (rec.isoAlpha2 || '') : '';
+  if (canonInp) canonInp.value = isEdit ? (rec.canonicalCountry || '') : '';
+
   const countryInp = document.getElementById('cahraModalCountry');
   if (countryInp) { countryInp.value = isEdit ? rec.country : ''; countryInp.rows = isEdit ? 1 : 3; }
   document.getElementById('cahraModalRemarks').value = isEdit ? rec.remarks : '';
@@ -622,6 +780,8 @@ async function saveCahraRecord() {
   const isAdmin = isSmelterAdmin();
   const scope = isAdmin ? (document.getElementById('cahraModalScope')?.value || 'company') : 'company';
   const type = scope === 'common' ? (document.getElementById('cahraModalType')?.value || 'EU CAHRA') : 'User-defined';
+  const rawIso = trimVal(document.getElementById('cahraModalIso')?.value).toUpperCase();
+  const rawCanonical = trimVal(document.getElementById('cahraModalCanonical')?.value).toUpperCase();
   const rawCountry = document.getElementById('cahraModalCountry')?.value || '';
   const rawRemarks = trimVal(document.getElementById('cahraModalRemarks')?.value);
   const errEl = document.getElementById('cahraModalErrorMsg');
@@ -633,11 +793,14 @@ async function saveCahraRecord() {
   if (scope === 'company' && !companyId) return showErr('Missing company_id for User-Defined record.');
 
   const nowIso = new Date().toISOString();
+  const selectCols = 'id, scope, type, company_id, user_id, iso_alpha2, canonical_country, country_name, remarks, updated_at';
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
 
   try {
     const mapRow = d => ({
       id: d.id, scope: d.scope, type: normalizeCahraTypeLabel(d.type, d.scope),
+      isoAlpha2: trimVal(d.iso_alpha2).toUpperCase(),
+      canonicalCountry: trimVal(d.canonical_country).toUpperCase(),
       country: trimVal(d.country_name).toUpperCase(), remarks: cleanVal(d.remarks),
       updated: formatKstDateTime(d.updated_at), userId: trimVal(d.user_id || userId)
     });
@@ -645,12 +808,19 @@ async function saveCahraRecord() {
     if (mode === 'edit' && recordId) {
       const country = rawCountry.split(/[\r\n\t]+/)[0].trim().toUpperCase();
       if (!country) return showErr('Invalid country name.');
-      const payload = { country_name: country, remarks: rawRemarks || null, user_id: userId, updated_at: nowIso };
+      const payload = {
+        iso_alpha2: rawIso || null,
+        canonical_country: rawCanonical || null,
+        country_name: country,
+        remarks: rawRemarks || null,
+        user_id: userId,
+        updated_at: nowIso
+      };
       if (scope === 'common') payload.type = type;
       else payload.company_name = companyName || null;
 
       const { data, error } = await sb.from('ws_smelter_cahra').update(payload).eq('id', recordId)
-        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at').single();
+        .select(selectCols).single();
       if (error) throw error;
 
       const list = scope === 'common' ? cahraCommonRecords : cahraUserRecords;
@@ -665,7 +835,12 @@ async function saveCahraRecord() {
         const c = trimVal(parts[0]).toUpperCase();
         if (!c || seen.has(c)) return;
         seen.add(c);
-        parsed.push({ country: c, remarks: (parts[1] && parts[1].trim()) ? parts[1].trim() : (rawRemarks || null) });
+        parsed.push({
+          isoAlpha2: rawIso || null,
+          canonicalCountry: rawCanonical || null,
+          country: c,
+          remarks: (parts[1] && parts[1].trim()) ? parts[1].trim() : (rawRemarks || null)
+        });
       });
       if (!parsed.length) return showErr('No valid country names found.');
 
@@ -673,17 +848,37 @@ async function saveCahraRecord() {
       const toInsert = [], toUpdate = [];
       parsed.forEach(item => {
         const existing = targetList.find(r => r.country === item.country && (scope === 'company' || r.type === type));
-        if (existing?.id != null) toUpdate.push({ id: existing.id, remarks: item.remarks });
-        else toInsert.push({ scope, type, company_id: scope === 'company' ? companyId : null, company_name: scope === 'company' ? (companyName || null) : null, user_id: userId, country_name: item.country, remarks: item.remarks, updated_at: nowIso });
+        if (existing?.id != null) {
+          toUpdate.push({
+            id: existing.id,
+            iso_alpha2: item.isoAlpha2 ?? (existing.isoAlpha2 || null),
+            canonical_country: item.canonicalCountry ?? (existing.canonicalCountry || null),
+            remarks: item.remarks
+          });
+        } else {
+          toInsert.push({
+            scope, type,
+            company_id: scope === 'company' ? companyId : null,
+            company_name: scope === 'company' ? (companyName || null) : null,
+            user_id: userId,
+            iso_alpha2: item.isoAlpha2,
+            canonical_country: item.canonicalCountry,
+            country_name: item.country,
+            remarks: item.remarks,
+            updated_at: nowIso
+          });
+        }
       });
 
       if (toInsert.length) {
-        const { data, error } = await sb.from('ws_smelter_cahra').insert(toInsert).select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+        const { data, error } = await sb.from('ws_smelter_cahra').insert(toInsert).select(selectCols);
         if (error) throw error;
         (data || []).forEach(d => targetList.push(mapRow(d)));
       }
       for (const upd of toUpdate) {
-        const { data, error } = await sb.from('ws_smelter_cahra').update({ remarks: upd.remarks, user_id: userId, updated_at: nowIso }).eq('id', upd.id).select('id, scope, type, company_id, user_id, country_name, remarks, updated_at').single();
+        const { data, error } = await sb.from('ws_smelter_cahra')
+          .update({ iso_alpha2: upd.iso_alpha2, canonical_country: upd.canonical_country, remarks: upd.remarks, user_id: userId, updated_at: nowIso })
+          .eq('id', upd.id).select(selectCols).single();
         if (error) throw error;
         const idx = targetList.findIndex(r => String(r.id) === String(upd.id));
         if (idx >= 0) targetList[idx] = mapRow(data);
@@ -763,13 +958,20 @@ function parseCahraUploadFile(file) {
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
       if (!aoa.length) return showErr('The uploaded sheet is empty.');
 
-      let headerRowIdx = -1, colMap = { scope: -1, type: -1, country: -1, remarks: -1 };
+      let headerRowIdx = -1, colMap = { scope: -1, type: -1, iso: -1, canonical: -1, country: -1, remarks: -1 };
       for (let i = 0; i < Math.min(aoa.length, 10); i++) {
         const norm = aoa[i].map(c => trimVal(c).toLowerCase());
         const cIdx = norm.findIndex(h => h === 'country' || h === 'country name' || h === 'country_name');
         if (cIdx !== -1) {
           headerRowIdx = i;
-          colMap = { country: cIdx, scope: norm.indexOf('scope'), type: norm.indexOf('type'), remarks: norm.indexOf('remarks') };
+          colMap = {
+            country: cIdx,
+            scope: norm.indexOf('scope'),
+            type: norm.indexOf('type'),
+            iso: norm.findIndex(h => h === 'iso alpha-2' || h === 'iso_alpha2' || h === 'iso'),
+            canonical: norm.findIndex(h => h === 'canonical country' || h === 'canonical_country'),
+            remarks: norm.indexOf('remarks')
+          };
           break;
         }
       }
@@ -786,12 +988,20 @@ function parseCahraUploadFile(file) {
         const rawScope = colMap.scope >= 0 ? trimVal(row[colMap.scope]).toLowerCase() : 'common';
         const scope = (rawScope.includes('user') || rawScope === 'company') ? 'company' : 'common';
         const type = normalizeCahraTypeLabel(colMap.type >= 0 ? row[colMap.type] : '', scope);
+        const isoAlpha2 = colMap.iso >= 0 ? trimVal(row[colMap.iso]).toUpperCase() : '';
+        const canonicalCountry = colMap.canonical >= 0 ? trimVal(row[colMap.canonical]).toUpperCase() : '';
         const remarks = colMap.remarks >= 0 ? cleanVal(row[colMap.remarks]) : '';
         const dedupKey = `${scope}|${type}|${country}`;
         if (seenKeys.has(dedupKey)) { duplicateCount++; continue; }
         seenKeys.add(dedupKey);
 
-        (scope === 'common' ? commonItems : companyItems).push({ scope, type, country, remarks: remarks || null });
+        (scope === 'common' ? commonItems : companyItems).push({
+          scope, type,
+          isoAlpha2: isoAlpha2 || null,
+          canonicalCountry: canonicalCountry || null,
+          country,
+          remarks: remarks || null
+        });
       }
       if (!commonItems.length && !companyItems.length) return showErr('No valid CAHRA rows found in the uploaded file.');
 
@@ -832,8 +1042,11 @@ async function submitCahraParsedUpload() {
   if (statBox) { statBox.className = 'ew-upload-status is-info'; statBox.textContent = 'Synchronizing records with database...'; statBox.style.display = 'block'; }
 
   const nowIso = new Date().toISOString();
+  const selectCols = 'id, scope, type, company_id, user_id, iso_alpha2, canonical_country, country_name, remarks, updated_at';
   const mapRow = (d, scope) => ({
     id: d.id, scope, type: scope === 'common' ? normalizeCahraTypeLabel(d.type, 'common') : 'User-defined',
+    isoAlpha2: trimVal(d.iso_alpha2).toUpperCase(),
+    canonicalCountry: trimVal(d.canonical_country).toUpperCase(),
     country: trimVal(d.country_name).toUpperCase(), remarks: cleanVal(d.remarks),
     updated: formatKstDateTime(d.updated_at), userId: trimVal(d.user_id || userId)
   });
@@ -843,8 +1056,8 @@ async function submitCahraParsedUpload() {
       const { error: delErr } = await sb.from('ws_smelter_cahra').delete().eq('scope', 'common');
       if (delErr) throw delErr;
       const { data, error: insErr } = await sb.from('ws_smelter_cahra')
-        .insert(commonItems.map(i => ({ scope: 'common', type: i.type, company_id: null, company_name: null, user_id: userId, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
-        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+        .insert(commonItems.map(i => ({ scope: 'common', type: i.type, company_id: null, company_name: null, user_id: userId, iso_alpha2: i.isoAlpha2, canonical_country: i.canonicalCountry, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
+        .select(selectCols);
       if (insErr) throw insErr;
       cahraCommonRecords = (data || []).map(d => mapRow(d, 'common'));
     }
@@ -853,8 +1066,8 @@ async function submitCahraParsedUpload() {
       const { error: delErr } = await sb.from('ws_smelter_cahra').delete().eq('scope', 'company').eq('company_id', companyId);
       if (delErr) throw delErr;
       const { data, error: insErr } = await sb.from('ws_smelter_cahra')
-        .insert(companyItems.map(i => ({ scope: 'company', type: 'User-defined', company_id: companyId, company_name: companyName || null, user_id: userId, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
-        .select('id, scope, type, company_id, user_id, country_name, remarks, updated_at');
+        .insert(companyItems.map(i => ({ scope: 'company', type: 'User-defined', company_id: companyId, company_name: companyName || null, user_id: userId, iso_alpha2: i.isoAlpha2, canonical_country: i.canonicalCountry, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
+        .select(selectCols);
       if (insErr) throw insErr;
       cahraUserRecords = (data || []).map(d => mapRow(d, 'company'));
     }
@@ -1294,7 +1507,7 @@ async function fetchSmelterData() {
   try {
     const [supaData, cahraRes, socsRes, histRes] = await Promise.all([
       fetchSmelterRowsFromSupabase(),
-      sb.from('ws_smelter_cahra').select('id, scope, type, company_id, user_id, country_name, remarks, updated_at'),
+      sb.from('ws_smelter_cahra').select('id, scope, type, company_id, user_id, iso_alpha2, canonical_country, country_name, remarks, updated_at'),
       sb.from('ws_smelter_socs').select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
       sb.from('ws_smelter_summary_history')
         .select('id, logged_at, cmrt, emrt, amrt, revision, eligible, public, total, unique_id, conformant, active, identified, removed, others')
@@ -1304,11 +1517,14 @@ async function fetchSmelterData() {
 
     const cahraRows = Array.isArray(cahraRes.data) ? cahraRes.data : [];
     const cahraCommonRows = cahraRows.filter(r => r.scope === 'common').map(r => ({
-      id: r.id, scope: 'common', type: r.type, country: r.country_name, remarks: r.remarks,
+      id: r.id, scope: 'common', type: r.type,
+      isoAlpha2: r.iso_alpha2 || '', canonicalCountry: r.canonical_country || '',
+      country: r.country_name, remarks: r.remarks,
       updated: formatKstDateTime(r.updated_at), userId: r.user_id || ''
     }));
     const userCahraItems = companyId ? cahraRows.filter(r => r.scope === 'company' && r.company_id === companyId).map(r => ({
       id: r.id, scope: 'company', type: 'User-defined', userId: r.user_id || currentUserId,
+      isoAlpha2: r.iso_alpha2 || '', canonicalCountry: r.canonical_country || '',
       country: r.country_name, updated: formatKstDateTime(r.updated_at), remarks: r.remarks
     })) : [];
     processCahraCommonData(cahraCommonRows);

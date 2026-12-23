@@ -738,6 +738,17 @@
         </div>
       </div>
 
+      <div class="modal-grid-2">
+        <div class="modal-field">
+          <label class="text-sm font-semibold text-muted">ISO Alpha-2</label>
+          <input type="text" id="cahraModalIso" class="filter-input" maxlength="2" style="text-transform:uppercase;" placeholder="e.g. CD, ID, VE">
+        </div>
+        <div class="modal-field">
+          <label class="text-sm font-semibold text-muted">Canonical Country</label>
+          <input type="text" id="cahraModalCanonical" class="filter-input" style="text-transform:uppercase;" placeholder="e.g. VENEZUELA, BOLIVARIAN REPUBLIC OF">
+        </div>
+      </div>
+
       <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Country Name *</label>
         <textarea id="cahraModalCountry" rows="3" style="text-transform:uppercase;" placeholder="e.g. VENEZUELA"></textarea>
@@ -840,6 +851,24 @@
     <div class="modal-footer-row">
       <button type="button" class="btn-action-soft" id="btnCahraUploadCancel" onclick="closeCahraUploadModal()">Close</button>
       <button type="button" class="btn-act btn-save-all" id="btnCahraUploadSubmit" style="display:none;" onclick="submitCahraParsedUpload()">Confirm &amp; Refresh DB</button>
+    </div>
+  </div>
+</div>
+
+<!-- Smelter: CAHRA Release Log & Summary Modal -->
+<div id="cahraReleaseLogModal" class="modal-overlay" onclick="if(event.target.id==='cahraReleaseLogModal') closeCahraReleaseLogModal()">
+  <div class="modal-card" style="max-width:960px; width:94%; max-height:86vh; display:flex; flex-direction:column;" onclick="event.stopPropagation()">
+    <div class="modal-header-row">
+      <div class="modal-title-wrap">
+        <h3 class="modal-title-text" id="cahraReleaseLogTitle">📋 CAHRA Master List — Release Log</h3>
+        <span class="viewer-badge" id="cahraReleaseLogVersionBadge">Dec 2026</span>
+      </div>
+      <button type="button" class="drawer-close" onclick="closeCahraReleaseLogModal()">&times;</button>
+    </div>
+    <div id="cahraReleaseLogSub" class="text-xs text-muted" style="margin:-6px 0 12px 0;"></div>
+    <div id="cahraReleaseLogBody" style="overflow-y:auto; flex:1; padding-right:2px;"></div>
+    <div class="modal-footer-row" style="margin-top:12px;">
+      <button type="button" class="btn-action-soft" onclick="closeCahraReleaseLogModal()">Close</button>
     </div>
   </div>
 </div>
@@ -1644,6 +1673,7 @@
           </div>
           <div class="viewer-actions flex-start gap-2">
             <button type="button" class="btn-act btn-save-all" onclick="openCurrentSettingsAddModal()">+ Add</button>
+            <button type="button" class="btn-action-soft" id="btnCahraReleaseLog" onclick="openCahraReleaseLogModal()" data-tooltip="View CAHRA Master Data Overview &amp; Update Log">📋 Release Log</button>
             <button type="button" class="btn-action-soft" id="btnCahraAdminUpload" style="display:none;" onclick="openCahraUploadModal()" data-tooltip="Admin Only: Upload CAHRA Excel to refresh DB">📤 Upload</button>
             <button type="button" class="btn-action-soft" onclick="downloadCurrentSettingsExcel()" data-tooltip="Export current list to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="resetCurrentSettingsFilters()" data-tooltip="Clear all filters in current view">🧹 Clear</button>
@@ -1657,6 +1687,8 @@
                 <col class="col-cahra-no">
                 <col class="col-cahra-scope">
                 <col class="col-cahra-type">
+                <col class="col-cahra-iso">
+                <col class="col-cahra-canonical">
                 <col class="col-cahra-country">
                 <col class="col-cahra-remarks">
                 <col class="col-cahra-updated">
@@ -1667,6 +1699,8 @@
                   <th class="data-table-th">No.</th>
                   <th class="data-table-th">Scope</th>
                   <th class="data-table-th">Type</th>
+                  <th class="data-table-th">ISO Alpha-2</th>
+                  <th class="data-table-th">Canonical Country</th>
                   <th class="data-table-th">Country</th>
                   <th class="data-table-th">Remarks</th>
                   <th class="data-table-th">Updated (KST)</th>
@@ -1692,6 +1726,8 @@
                       <div class="multiselect-dropdown" id="cahraCfgMsDropdown_type"></div>
                     </div>
                   </th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterIso" placeholder="ISO..." oninput="onCahraSettingsFilterChange('iso', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCanonical" placeholder="Canonical..." oninput="onCahraSettingsFilterChange('canonical', this.value)"></th>
                   <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCountry" placeholder="Country..." oninput="onCahraSettingsFilterChange('country', this.value)"></th>
                   <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterRemarks" placeholder="Remarks..." oninput="onCahraSettingsFilterChange('remarks', this.value)"></th>
                   <th class="filter-th"></th>
