@@ -256,32 +256,42 @@ window.MineralsSuite = (function () {
 
   async function ensureProjectBackupsLoaded() {
     if (!state.activeProjectId) return;
-    if (!state.activeProjectData) state.activeProjectData = { snapshot: null, backupsBySlotId: {}, backupsLoaded: false };
+    if (!state.activeProjectData) state.activeProjectData = { snapshot: null, backupsBySlotId: {}, backupsLoaded: false, backupsLoadingPromise: null };
     if (state.activeProjectData.backupsLoaded) return;
+    if (state.activeProjectData.backupsLoadingPromise) return state.activeProjectData.backupsLoadingPromise;
 
     const projectId = state.activeProjectId;
-    updateSyncBadge('Loading Sheet Data...');
-    try {
-      const { data, error } = await getSb()
-        .from('ws_minerals_submissions')
-        .select('id, full_backup')
-        .eq('project_id', projectId)
-        .eq('status', 'Submitted');
-      if (error) throw error;
-      if (state.activeProjectId !== projectId) return;
+    const loadPromise = (async () => {
+      updateSyncBadge('Loading Sheet Data...');
+      try {
+        const { data, error } = await getSb()
+          .from('ws_minerals_submissions')
+          .select('id, full_backup')
+          .eq('project_id', projectId)
+          .eq('status', 'Submitted');
+        if (error) throw error;
+        if (state.activeProjectId !== projectId) return;
 
-      const map = state.activeProjectData.backupsBySlotId || {};
-      (data || []).forEach(r => { if (r.full_backup) map[r.id] = r.full_backup; });
-      state.activeProjectData.backupsBySlotId = map;
-      state.activeProjectData.backupsLoaded = true;
-      invalidateSmelterAggregationCache();
-      updateProjectSubTabBadges();
-      updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
-    } catch (err) {
-      console.error('[MineralsSuite] Backup batch load error:', err);
-      updateSyncBadge('Sync Error');
-      showToast(`[Load Error] ${err.message}`, true);
-    }
+        const map = state.activeProjectData.backupsBySlotId || {};
+        (data || []).forEach(r => { if (r.full_backup) map[r.id] = r.full_backup; });
+        state.activeProjectData.backupsBySlotId = map;
+        state.activeProjectData.backupsLoaded = true;
+        invalidateSmelterAggregationCache();
+        updateProjectSubTabBadges();
+        updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
+      } catch (err) {
+        console.error('[MineralsSuite] Backup batch load error:', err);
+        updateSyncBadge('Sync Error');
+        showToast(`[Load Error] ${err.message}`, true);
+      } finally {
+        if (state.activeProjectId === projectId && state.activeProjectData) {
+          state.activeProjectData.backupsLoadingPromise = null;
+        }
+      }
+    })();
+
+    state.activeProjectData.backupsLoadingPromise = loadPromise;
+    return loadPromise;
   }
 
   function renderActiveProjectTab() {
@@ -383,8 +393,15 @@ window.MineralsSuite = (function () {
 
       invalidateSmelterAggregationCache();
       renderSlotsTable();
-      updateProjectSubTabBadges();
-      updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
+      if (!mappedSlots.some(s => s['Status'] === 'Submitted')) {
+        state.activeProjectData.backupsLoaded = true;
+        updateProjectSubTabBadges();
+        updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
+      } else {
+        updateProjectSubTabBadges();
+        updateSyncBadge(`Last Synced: ${getKstTimestamp()}`);
+        ensureProjectBackupsLoaded();
+      }
     } catch (err) {
       console.error('[MineralsSuite] Project Detail Load Error:', err);
       updateSyncBadge('Sync Error');
@@ -1671,8 +1688,10 @@ window.MineralsSuite = (function () {
       drawer = document.createElement('div');
       drawer.id = 'modalMrtInspectionDrawer';
       drawer.className = 'modal-overlay';
+      drawer.style.alignItems = 'flex-start';
+      drawer.style.paddingTop = '6vh';
       drawer.innerHTML = `
-        <div class="modal-card modal-card-flex" style="max-width:760px; width:95%; padding:18px 22px;">
+        <div class="modal-card modal-card-flex" style="max-width:760px; width:95%; height:82vh; max-height:82vh; padding:18px 22px;">
           <div class="modal-header-row"><div class="modal-title-wrap"><span>📑</span><h3 class="modal-title-text" id="lblMrtInspectTitle">Template Declaration Details</h3></div><button type="button" class="drawer-close" onclick="document.getElementById('modalMrtInspectionDrawer').style.display='none'">&times;</button></div>
           <div id="mrtInspectBodyContainer" style="flex:1; overflow-y:auto; padding-right:4px;"></div>
           <div class="modal-footer-row"><button type="button" class="btn-action-soft" onclick="document.getElementById('modalMrtInspectionDrawer').style.display='none'">Close</button></div>

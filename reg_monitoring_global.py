@@ -1159,6 +1159,11 @@ def scrape_eu_cahra():
         "september": 9, "october": 10, "november": 11, "december": 12,
     }
     month_names = {v: k.capitalize() for k, v in month_map.items()}
+    month_abbr = {
+        1: "Jan", 2: "Feb", 3: "Mar", 4: "Apr",
+        5: "May", 6: "Jun", 7: "Jul", 8: "Aug",
+        9: "Sep", 10: "Oct", 11: "Nov", 12: "Dec",
+    }
     month_year_re = re.compile(
         r"\b(January|February|March|April|May|June|July|August|September|October|November|December)"
         r"(?:\s+\d{1,2}\s*,\s*(\d{4})|\s+(\d{4})|\s+(\d{2})(?!\s*,?\s*\d{4}))\b",
@@ -1179,7 +1184,8 @@ def scrape_eu_cahra():
         return found
 
     title_ym_candidates = []
-    iso_ym_candidates = []
+    updated_ymd_candidates = []
+    created_ymd_candidates = []
 
     try:
         payload = resp.json()
@@ -1193,31 +1199,39 @@ def scrape_eu_cahra():
                 rep_title = str(rep.get("title") or "")
                 title_ym_candidates.extend(extract_ym_from_text(rep_title))
 
-                for ts_key in ("updated_at", "created_at"):
+                for ts_key, bucket in (("updated_at", updated_ymd_candidates), ("created_at", created_ymd_candidates)):
                     ts_obj = rep.get(ts_key)
                     ts_val = ts_obj.get("$date", "") if isinstance(ts_obj, dict) else str(ts_obj or "")
-                    m_iso = re.search(r"\b(\d{4})-(\d{2})-\d{2}\b", ts_val)
+                    m_iso = re.search(r"\b(\d{4})-(\d{2})-(\d{2})\b", ts_val)
                     if m_iso:
-                        y_num, m_num = int(m_iso.group(1)), int(m_iso.group(2))
-                        if 1 <= m_num <= 12:
-                            iso_ym_candidates.append((y_num, m_num))
+                        y_num, m_num, d_num = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+                        if 1 <= m_num <= 12 and 1 <= d_num <= 31:
+                            bucket.append((y_num, m_num, d_num))
     except Exception:
         pass
 
-    date_str = "N/A"
+    latest_ymd = max(updated_ymd_candidates) if updated_ymd_candidates else (
+        max(created_ymd_candidates) if created_ymd_candidates else None
+    )
+
+    quarter_label = "N/A"
     if title_ym_candidates:
         latest_y, latest_m = max(title_ym_candidates)
-        date_str = f"{month_names[latest_m]} {latest_y}"
-    elif iso_ym_candidates:
-        latest_y, latest_m = max(iso_ym_candidates)
-        date_str = f"{month_names[latest_m]} {latest_y}"
+        quarter_label = f"{month_names[latest_m]} {latest_y}"
+    elif latest_ymd:
+        quarter_label = f"{month_names[latest_ymd[1]]} {latest_ymd[0]}"
     else:
         raw_matches = extract_ym_from_text(resp.text)
         if raw_matches:
             latest_y, latest_m = max(raw_matches)
-            date_str = f"{month_names[latest_m]} {latest_y}"
+            quarter_label = f"{month_names[latest_m]} {latest_y}"
 
-    title_str = f"Latest CAHRA Reports ({date_str})" if date_str != "N/A" else "Latest CAHRA Reports"
+    if latest_ymd:
+        date_str = f"{month_abbr[latest_ymd[1]]} {latest_ymd[2]:02d}, {latest_ymd[0]}"
+    else:
+        date_str = quarter_label
+
+    title_str = f"Latest CAHRA Reports ({quarter_label})" if quarter_label != "N/A" else "Latest CAHRA Reports"
 
     return [{
         "channel": channel_name,
