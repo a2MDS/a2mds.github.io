@@ -992,8 +992,8 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #socsUnifiedTable .col-socs-action  { width: 6%; }   /* Action */
 
 /* --- [MINERALS] 1. Projects Directory (#mineralsProjectsTable) --- */
-#mineralsProjectsTable .col-mp-name          { width: 14%; }  /* Project Name */
-#mineralsProjectsTable .col-mp-progress      { width: 15%; }  /* Progress */
+#mineralsProjectsTable .col-mp-name          { width: 18%; }  /* Project Name */
+#mineralsProjectsTable .col-mp-progress      { width: 14%; }  /* Progress */
 #mineralsProjectsTable .col-mp-scope         { width: 6%; }   /* Scope */
 #mineralsProjectsTable .col-mp-creator       { width: 8%; }   /* Created By */
 #mineralsProjectsTable .col-mp-date          { width: 8%; }   /* Created At */
