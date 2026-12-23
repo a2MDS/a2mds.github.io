@@ -53,6 +53,15 @@ TARGET_URLS = {
     "ELIGIBLE": "https://c0eku224.caspio.com/dp/0c4a30001fb4dc1742cd4c88bda8"
 }
 
+TARGET_PAGE_URLS = {
+    "CMRT": "https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists-export/",
+    "EMRT": "https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists-export/",
+    "AMRT": "https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists-export/",
+    "REVISIONS": "https://www.responsiblemineralsinitiative.org/facilities-lists/smelter-reference-lists-export/",
+    "PUBLIC": "https://www.responsiblemineralsinitiative.org/facilities-lists/public-list/",
+    "ELIGIBLE": "https://www.responsiblemineralsinitiative.org/facilities-lists/eligible-facilities-list/"
+}
+
 BASE_TITLE = "RMI Smelter Data Sync"
 UUID_PATTERN = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
 
@@ -252,6 +261,9 @@ def download_caspio_direct(page, target_name, url, max_retries=3):
                 time.sleep(wait_sec)
             else:
                 print(f"   -> ❌ [{target_name}] Failed after {max_retries} attempts: {e}")
+                last_ex.source_name = target_name
+                last_ex.source_url = TARGET_PAGE_URLS.get(target_name, url)
+                last_ex.endpoint_url = url
                 raise last_ex
 
 
@@ -330,6 +342,9 @@ def handle_rmi_public_export(page, url, max_retries=3):
                 time.sleep(wait_sec)
             else:
                 print(f"   -> ❌ [PUBLIC] Failed after {max_retries} attempts: {e}")
+                e.source_name = "RMI Public List"
+                e.source_url = TARGET_PAGE_URLS["PUBLIC"]
+                e.endpoint_url = url
                 raise
 
 
@@ -1480,6 +1495,26 @@ if __name__ == "__main__":
                 "An error occurred during the automated synchronization pipeline. The operation has been halted."
             )
 
+        source_name = getattr(e, "source_name", "")
+        source_url = getattr(e, "source_url", "")
+        endpoint_url = getattr(e, "endpoint_url", "")
+        source_link_html = ""
+        if source_url:
+            label = f"{source_name} — " if source_name else ""
+            source_link_html += (
+                f'<div style="font-size: 12px; color: #9f1239; margin-top: 6px; word-break: break-all;">'
+                f'<strong>Affected Site:</strong> {label}'
+                f'<a href="{source_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline;">{source_url}</a>'
+                f'</div>'
+            )
+        if endpoint_url and endpoint_url != source_url:
+            source_link_html += (
+                f'<div style="font-size: 12px; color: #9f1239; margin-top: 4px; word-break: break-all;">'
+                f'<strong>Direct Endpoint:</strong> '
+                f'<a href="{endpoint_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline;">{endpoint_url}</a>'
+                f'</div>'
+            )
+
         fail_body = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1507,7 +1542,7 @@ if __name__ == "__main__":
             </p>
             <div style="background-color: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px;">
                 <div style="font-size: 12px; color: #9f1239; margin-bottom: 4px;"><strong>Error Type:</strong> {type(e).__name__}</div>
-                <div style="font-size: 12px; color: #9f1239; word-break: break-all;"><strong>Error Message:</strong> {str(e)}</div>
+                <div style="font-size: 12px; color: #9f1239; word-break: break-all;"><strong>Error Message:</strong> {str(e)}</div>{source_link_html}
             </div>
             <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">
                 Sanitized Traceback:
