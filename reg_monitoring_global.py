@@ -52,6 +52,10 @@ MAX_SCAN_COUNT = int(os.environ.get("MAX_SCAN_COUNT", 5))
 
 CHANNEL_BASE_URLS = {
     "RMI News": "https://www.responsiblemineralsinitiative.org/news/",
+    "EU CAHRA": "https://www.cahraslist.net/cahras",
+    "RMI CMRT": "https://www.responsiblemineralsinitiative.org/reporting-templates/cmrt/",
+    "RMI EMRT": "https://www.responsiblemineralsinitiative.org/reporting-templates/emrt/",
+    "RMI AMRT": "https://www.responsiblemineralsinitiative.org/reporting-templates/amrt/",
     "IMDS News": "https://public.mdsystem.com/en/web/imds-public-pages/imds-news",
     "IMDS News (Services)": "https://public.mdsystem.com/en/web/imds-extended-services-news",
     "IMDS Release Notes(Next)": "https://public.mdsystem.com/en/web/imds-public-pages/release-notes-mof-next",
@@ -65,7 +69,6 @@ CHANNEL_BASE_URLS = {
     "COMPASS News": "https://www.compass.or.kr/news/list",
     "EUR-Lex": "https://eur-lex.europa.eu/homepage.html",
     "ECHACHEM": "https://chem.echa.europa.eu/",
-    "EU CAHRA": "https://www.cahraslist.net/cahras",
 }
 
 MAINTENANCE_KEYWORDS = [
@@ -321,6 +324,91 @@ def scrape_rmi_pw(context):
         return results
     finally:
         page.close()
+
+
+# [1-1] RMI Reporting Templates (CMRT / EMRT / AMRT)
+def scrape_rmi_template(channel_name: str, template_code: str):
+    url = CHANNEL_BASE_URLS[channel_name]
+    resp = requests.get(
+        url,
+        headers=HTTP_HEADERS,
+        cookies={"rmiViewAgree": "true"},
+        timeout=25,
+    )
+    resp.raise_for_status()
+
+    if is_maintenance_content(resp.text):
+        return [{
+            "channel": channel_name,
+            "target_name": channel_name,
+            "date": "-",
+            "title": "Site Maintenance (Temporarily Unavailable - 점검 중 모니터링 불가)",
+            "key": generate_unique_key(channel_name, "-", "Maintenance"),
+            "url": url,
+            "source_url": url,
+            "is_maintenance": True,
+        }]
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+    text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
+
+    code_re = re.escape(template_code)
+
+    ver_match = re.search(
+        rf"latest\s+version\s+of\s+the\s+{code_re}\s*\(\s*version\s+([0-9]+(?:\.[0-9]+)+)\s*\)",
+        text,
+        re.IGNORECASE,
+    )
+    if not ver_match:
+        ver_match = re.search(
+            rf"changes\s+you\s+will\s+see\s+in\s+{code_re}\s+v\.?\s*([0-9]+(?:\.[0-9]+)+)",
+            text,
+            re.IGNORECASE,
+        )
+    latest_ver = ver_match.group(1) if ver_match else ""
+
+    if latest_ver:
+        date_match = re.search(
+            rf"{code_re}\s+v\.?\s*{re.escape(latest_ver)}\s*\(\s*released\s+([^)]+?)\s*\)",
+            text,
+            re.IGNORECASE,
+        )
+    else:
+        date_match = None
+    if not date_match:
+        date_match = re.search(
+            rf"{code_re}\s+v\.?\s*[0-9]+(?:\.[0-9]+)+\s*\(\s*released\s+([^)]+?)\s*\)",
+            text,
+            re.IGNORECASE,
+        )
+    date_str = date_match.group(1).strip() if date_match else "N/A"
+
+    unbranded_match = re.search(
+        rf"{code_re}\s+v\.?\s*([0-9]+(?:\.[0-9]+)+)\s+is\s+an\s+unbranded\s+version",
+        text,
+        re.IGNORECASE,
+    )
+    unbranded_ver = unbranded_match.group(1) if unbranded_match else ""
+
+    if not latest_ver:
+        raise RuntimeError(f"Could not parse latest {template_code} version from {url}")
+
+    if unbranded_ver:
+        title_str = f"{template_code} v. {latest_ver} (Unbranded: v. {unbranded_ver})"
+    else:
+        title_str = f"{template_code} v. {latest_ver}"
+
+    return [{
+        "channel": channel_name,
+        "target_name": channel_name,
+        "date": date_str,
+        "title": title_str,
+        "key": generate_unique_key(channel_name, date_str, title_str),
+        "url": url,
+        "source_url": url,
+    }]
 
 
 # [2] IMDS News
@@ -1039,7 +1127,6 @@ def scrape_eu_cahra():
     channel_name = "EU CAHRA"
     web_url = CHANNEL_BASE_URLS[channel_name]
     api_url = "https://cahra-api.cahraslist.net/api/v1/cahras"
-    download_url = "https://cahra-api.cahraslist.net/api/v1/cahras/latest"
 
     cahra_headers = {
         **HTTP_HEADERS,
@@ -1071,23 +1158,64 @@ def scrape_eu_cahra():
         "may": 5, "june": 6, "july": 7, "august": 8,
         "september": 9, "october": 10, "november": 11, "december": 12,
     }
-
-    date_matches = re.findall(
-        r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b",
-        resp.text,
+    month_names = {v: k.capitalize() for k, v in month_map.items()}
+    month_year_re = re.compile(
+        r"\b(January|February|March|April|May|June|July|August|September|October|November|December)"
+        r"(?:\s+\d{1,2}\s*,\s*(\d{4})|\s+(\d{4})|\s+(\d{2})(?!\s*,?\s*\d{4}))\b",
         re.IGNORECASE,
     )
 
+    def normalize_year(year_str: str) -> int:
+        y = int(year_str)
+        return (2000 + y) if len(year_str) == 2 else y
+
+    def extract_ym_from_text(text: str):
+        found = []
+        for m_name, y_mdy, y_4, y_2 in month_year_re.findall(text):
+            y_str = y_mdy or y_4 or y_2
+            m_num = month_map.get(m_name.lower(), 0)
+            if m_num and y_str:
+                found.append((normalize_year(y_str), m_num))
+        return found
+
+    title_ym_candidates = []
+    iso_ym_candidates = []
+
+    try:
+        payload = resp.json()
+        groups = payload if isinstance(payload, list) else [payload]
+        for grp in groups:
+            if not isinstance(grp, dict):
+                continue
+            for rep in grp.get("reports", []) or []:
+                if not isinstance(rep, dict):
+                    continue
+                rep_title = str(rep.get("title") or "")
+                title_ym_candidates.extend(extract_ym_from_text(rep_title))
+
+                for ts_key in ("updated_at", "created_at"):
+                    ts_obj = rep.get(ts_key)
+                    ts_val = ts_obj.get("$date", "") if isinstance(ts_obj, dict) else str(ts_obj or "")
+                    m_iso = re.search(r"\b(\d{4})-(\d{2})-\d{2}\b", ts_val)
+                    if m_iso:
+                        y_num, m_num = int(m_iso.group(1)), int(m_iso.group(2))
+                        if 1 <= m_num <= 12:
+                            iso_ym_candidates.append((y_num, m_num))
+    except Exception:
+        pass
+
     date_str = "N/A"
-    if date_matches:
-        latest_match = max(date_matches, key=lambda m: (int(m[1]), month_map.get(m[0].lower(), 0)))
-        month_name = latest_match[0].capitalize()
-        year_val = latest_match[1]
-        date_str = f"{month_name} {year_val}"
+    if title_ym_candidates:
+        latest_y, latest_m = max(title_ym_candidates)
+        date_str = f"{month_names[latest_m]} {latest_y}"
+    elif iso_ym_candidates:
+        latest_y, latest_m = max(iso_ym_candidates)
+        date_str = f"{month_names[latest_m]} {latest_y}"
     else:
-        iso_matches = re.findall(r"\b(\d{4}-\d{2}-\d{2})\b", resp.text)
-        if iso_matches:
-            date_str = max(iso_matches)
+        raw_matches = extract_ym_from_text(resp.text)
+        if raw_matches:
+            latest_y, latest_m = max(raw_matches)
+            date_str = f"{month_names[latest_m]} {latest_y}"
 
     title_str = f"Latest CAHRA Reports ({date_str})" if date_str != "N/A" else "Latest CAHRA Reports"
 
@@ -1097,7 +1225,7 @@ def scrape_eu_cahra():
         "date": date_str,
         "title": title_str,
         "key": generate_unique_key(channel_name, date_str, title_str),
-        "url": download_url,
+        "url": web_url,
         "source_url": web_url,
     }]
 
@@ -1665,6 +1793,10 @@ def main():
 
     channel_items = {
         "RMI News": [],
+        "EU CAHRA": [],
+        "RMI CMRT": [],
+        "RMI EMRT": [],
+        "RMI AMRT": [],
         "IMDS News": [],
         "IMDS News (Services)": [],
         "IMDS Release Notes(Next)": [],
@@ -1677,7 +1809,6 @@ def main():
         "ECHA News": [],
         "COMPASS News": [],
         "EUR-Lex": [],
-        "EU CAHRA": [],
         "ECHACHEM": [],
     }
     errors = []
@@ -1760,9 +1891,21 @@ def main():
     try:
         items = scrape_eu_cahra()
         channel_items["EU CAHRA"] = items
-        print(f"[7/15] EU CAHRA (API): Scanned {len(items)} item(s)", flush=True)
+        print(f"[7/18] EU CAHRA (API): Scanned {len(items)} item(s)", flush=True)
     except Exception as e:
         errors.append({"channel": "EU CAHRA", "error": str(e)})
+
+    # [8~10] RMI Reporting Templates (CMRT / EMRT / AMRT)
+    for idx_num, (ch_name, tpl_code) in enumerate(
+        [("RMI CMRT", "CMRT"), ("RMI EMRT", "EMRT"), ("RMI AMRT", "AMRT")],
+        start=8,
+    ):
+        try:
+            items = scrape_rmi_template(ch_name, tpl_code)
+            channel_items[ch_name] = items
+            print(f"[{idx_num}/18] {ch_name}: Scanned {len(items)} item(s)", flush=True)
+        except Exception as e:
+            errors.append({"channel": ch_name, "error": str(e)})
 
     # [8] ECHACHEM
     items = scrape_echachem_api(errors)
@@ -1827,6 +1970,10 @@ def main():
 
     desired_order = [
         "RMI News",
+        "EU CAHRA",
+        "RMI CMRT",
+        "RMI EMRT",
+        "RMI AMRT",
         "IMDS News",
         "IMDS News (Services)",
         "IMDS Release Notes(Next)",
@@ -1840,7 +1987,6 @@ def main():
         "COMPASS News",
         "EUR-Lex",
         "ECHACHEM",
-        "EU CAHRA",
     ]
 
     now_kst_str = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
