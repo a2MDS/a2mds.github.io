@@ -65,7 +65,6 @@ window.MineralsSuite = (function () {
   };
 
   let isMrtUploading = false;
-  let editingProjectId = null;
   let editingVendorId = null;
   let selectedMappingVendorName = '';
   let modalFilterExceptConf = false;
@@ -469,6 +468,7 @@ window.MineralsSuite = (function () {
   function renderProjectsDirectory() {
     const tbody = document.getElementById('mineralsProjectsTableBody');
     if (!tbody) return;
+    bindProjectDirectoryInlineEvents(tbody);
 
     const f = state.filters.projects;
     const matched = state.projects.filter(proj => {
@@ -522,12 +522,14 @@ window.MineralsSuite = (function () {
       }
 
       const scopeHtml = rawScope ? `<span class="font-mono ${scopeClsMap[rawScope] || 'text-muted'}" ${rawScope === 'AMRT' ? 'style="color:#7c3aed;"' : ''}>${escapeHtml(rawScope)}</span>` : '';
-      const statusHtml = rawStatus ? `<span class="${statusClsMap[rawStatus] || 'text-muted'}">${escapeHtml(rawStatus)}</span>` : '';
+      const safePid = escapeHtmlAttr(pId);
+      const projRemarks = cleanVal(proj['Remarks']);
+      const statusHtml = `<select class="ms-inline-status-select ${statusClsMap[rawStatus] || 'text-muted'}" data-pid="${safePid}" title="Change project status"><option value="In Progress"${rawStatus === 'In Progress' ? ' selected' : ''}>In Progress</option><option value="Completed"${rawStatus === 'Completed' ? ' selected' : ''}>Completed</option></select>`;
 
       return `
         <tr>
           <td class="data-cell cell-left cell-ellipsis" style="padding:8px 12px;">
-            <a href="javascript:void(0)" data-pid="${escapeHtmlAttr(pId)}" onclick="MineralsSuite.openProjectWorkspace(this.getAttribute('data-pid'))" class="text-info flex-start gap-1" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="${escapeHtmlAttr(pName)}">
+            <a href="javascript:void(0)" data-pid="${safePid}" onclick="MineralsSuite.openProjectWorkspace(this.getAttribute('data-pid'))" class="text-info flex-start gap-1" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="${escapeHtmlAttr(pName)}">
               <span>📁</span><span class="cell-ellipsis" style="max-width:200px;">${escapeHtml(pName)}</span>
             </a>
           </td>
@@ -537,11 +539,10 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center font-mono text-muted">${escapeHtml((proj['Created At'] || '').slice(0, 10))}</td>
           <td class="data-cell cell-center">${statusHtml}</td>
           <td class="data-cell cell-center font-mono text-muted">${escapeHtml((proj['Status Changed'] || '').slice(0, 10))}</td>
-          <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(proj['Remarks'])}">${escapeHtml(proj['Remarks'])}</td>
+          <td class="data-cell cell-left ms-inline-remarks-cell"><div class="ms-inline-remarks-display" data-pid="${safePid}" title="${escapeHtmlAttr(projRemarks || 'Click to edit')}">${escapeHtml(projRemarks)}</div><span class="ms-inline-save-badge"></span></td>
           <td class="data-cell cell-center">
             <div class="flex-center gap-1">
-              <button type="button" class="btn-row-action btn-edit" data-pid="${escapeHtmlAttr(pId)}" onclick="MineralsSuite.openEditProjectModal(this.getAttribute('data-pid'))" title="Edit Project Status & Remarks">📝</button>
-              <button type="button" class="btn-row-action btn-del" data-pid="${escapeHtmlAttr(pId)}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" title="Delete Project">🗑️</button>
+              <button type="button" class="btn-row-action btn-del" data-pid="${safePid}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" title="Delete Project">🗑️</button>
             </div>
           </td>
         </tr>`;
@@ -1516,43 +1517,41 @@ window.MineralsSuite = (function () {
     }, true);
   }
 
-  function openEditProjectModal(projectId) {
-    const project = state.projects.find(p => p['Project ID'] === projectId);
-    if (!project) return;
-    editingProjectId = projectId;
-
-    let modal = document.getElementById('modalMineralsEditProject');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'modalMineralsEditProject';
-      modal.className = 'modal-overlay';
-      modal.innerHTML = `
-        <div class="modal-card" style="max-width:440px;">
-          <div class="modal-header-row"><div class="modal-title-wrap"><span>📝</span><h3 class="modal-title-text">Edit Project Details</h3></div><button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsEditProject').style.display='none'">&times;</button></div>
-          <div class="flex-col gap-3">
-            <div class="modal-field"><div class="flex-between"><label class="text-sm font-medium text-muted">Project Identifier (Immutable)</label><span class="text-xs text-muted">🔒 Locked</span></div><input type="text" id="inpEditProjName" readonly style="background:#f1f5f9; color:#475569; cursor:not-allowed;"></div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Project Status</label><select id="selEditProjStatus" class="page-select"><option value="In Progress">In Progress</option><option value="Completed">Completed</option></select></div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Project Remarks</label><textarea id="taEditProjRemarks" rows="4"></textarea></div>
-          </div>
-          <div class="modal-footer-row"><button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsEditProject').style.display='none'">Cancel</button><button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.submitEditProjectModal()">Save Changes</button></div>
-        </div>`;
-      document.body.appendChild(modal);
-    }
-    document.getElementById('inpEditProjName').value = project['Project Name'] || '';
-    document.getElementById('selEditProjStatus').value = project['Status'] || 'In Progress';
-    document.getElementById('taEditProjRemarks').value = project['Remarks'] || '';
-    modal.style.display = 'flex';
+  function bindProjectDirectoryInlineEvents(tbody) {
+    if (!tbody || tbody.dataset.inlineProjBound === '1') return;
+    tbody.dataset.inlineProjBound = '1';
+    tbody.addEventListener('change', (e) => {
+      if (e.target.classList.contains('ms-inline-status-select')) handleInlineProjectStatusChange(e.target);
+    });
+    tbody.addEventListener('click', (e) => {
+      const displayEl = e.target.closest('.ms-inline-remarks-display');
+      if (displayEl) activateProjectRemarksInlineEditor(displayEl);
+    });
+    tbody.addEventListener('input', (e) => {
+      if (e.target.classList.contains('ms-inline-remarks-editor')) autoResizeSlotRemarksTextarea(e.target);
+    });
+    tbody.addEventListener('keydown', (e) => {
+      if (!e.target.classList.contains('ms-inline-remarks-editor')) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancelProjectRemarksInlineEdit(e.target); }
+      else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    });
+    tbody.addEventListener('focusout', (e) => {
+      if (e.target.classList.contains('ms-inline-remarks-editor')) saveProjectRemarksInlineEdit(e.target);
+    });
   }
 
-  async function submitEditProjectModal() {
-    if (!editingProjectId) return;
-    const targetProjId = editingProjectId;
+  async function handleInlineProjectStatusChange(selectEl) {
+    if (!selectEl || selectEl.dataset.saving === '1') return;
+    const targetProjId = selectEl.getAttribute('data-pid');
     const project = state.projects.find(p => p['Project ID'] === targetProjId);
     if (!project) return;
 
-    const oldStatus = project['Status'];
-    const newStatus = document.getElementById('selEditProjStatus')?.value || 'In Progress';
-    const newRemarks = trimVal(document.getElementById('taEditProjRemarks')?.value);
+    const oldStatus = project['Status'] || 'In Progress';
+    const newStatus = selectEl.value || 'In Progress';
+    if (newStatus === oldStatus) return;
+
+    selectEl.dataset.saving = '1';
+    selectEl.disabled = true;
 
     try {
       const sb = getSb();
@@ -1570,17 +1569,15 @@ window.MineralsSuite = (function () {
         generatedSnapshot = MineralsParser.buildProjectSnapshot(project, state.submissions, window.consolidatedDataStore || [], getUserContext().userName, harvestDate);
       }
 
-      const updatePayload = { status: newStatus, remarks: newRemarks };
-      if (newStatus !== oldStatus) updatePayload.status_changed_at = new Date().toISOString();
+      const updatePayload = { status: newStatus, status_changed_at: new Date().toISOString() };
       if (newStatus === 'Completed' && generatedSnapshot) updatePayload.snapshot = generatedSnapshot;
       else if (newStatus === 'In Progress') updatePayload.snapshot = null;
 
       const { error: updErr } = await sb.from('ws_minerals_projects').update(updatePayload).eq('id', targetProjId);
       if (updErr) throw updErr;
 
-      if (newStatus !== oldStatus) project['Status Changed'] = getKstDateOnly();
+      project['Status Changed'] = getKstDateOnly();
       project['Status'] = newStatus;
-      project['Remarks'] = newRemarks;
       renderProjectsDirectory();
 
       if (state.activeProjectId === targetProjId) {
@@ -1591,10 +1588,92 @@ window.MineralsSuite = (function () {
         renderSlotsTable();
         if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
       }
-      document.getElementById('modalMineralsEditProject').style.display = 'none';
-      showToast(newStatus === 'Completed' ? 'Project marked as Completed & Snapshot Frozen.' : 'Project details updated.');
-    } catch (err) { showToast(`[Update Error] ${err.message}`, true); }
-    finally { editingProjectId = null; }
+      showToast(newStatus === 'Completed' ? 'Project marked as Completed & Snapshot Frozen.' : 'Project status updated.');
+    } catch (err) {
+      selectEl.value = oldStatus;
+      showToast(`[Status Update Error] ${err.message}`, true);
+    } finally {
+      selectEl.dataset.saving = '0';
+      selectEl.disabled = false;
+    }
+  }
+
+  function activateProjectRemarksInlineEditor(displayEl) {
+    if (!displayEl) return;
+    const projId = displayEl.getAttribute('data-pid');
+    const project = state.projects.find(p => p['Project ID'] === projId);
+    if (!project) return;
+
+    const td = displayEl.closest('td');
+    const badge = td?.querySelector('.ms-inline-save-badge');
+    if (badge) badge.textContent = '';
+    if (td) td.classList.add('is-editing');
+
+    const ta = document.createElement('textarea');
+    ta.className = 'ms-inline-remarks-editor';
+    ta.rows = 1;
+    ta.spellcheck = false;
+    ta.dataset.pid = projId;
+    ta.title = 'Auto-saves on blur or Ctrl+Enter (Esc to cancel)';
+    ta.value = cleanVal(project['Remarks']);
+
+    displayEl.replaceWith(ta);
+    autoResizeSlotRemarksTextarea(ta);
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function restoreProjectRemarksDisplayView(ta, project, badgeText = '') {
+    if (!ta?.parentNode) return;
+    const td = ta.closest('td');
+    if (td) td.classList.remove('is-editing');
+    const remarks = cleanVal(project['Remarks']);
+    const div = document.createElement('div');
+    div.className = 'ms-inline-remarks-display';
+    div.dataset.pid = project['Project ID'];
+    div.title = remarks || 'Click to edit';
+    div.textContent = remarks;
+    ta.replaceWith(div);
+
+    const badge = td?.querySelector('.ms-inline-save-badge');
+    if (badge) {
+      badge.textContent = badgeText;
+      if (badgeText === '✓ Saved') {
+        setTimeout(() => { if (badge.textContent === '✓ Saved') badge.textContent = ''; }, 1800);
+      }
+    }
+  }
+
+  function cancelProjectRemarksInlineEdit(ta) {
+    if (!ta) return;
+    ta.dataset.cancelled = '1';
+    const project = state.projects.find(p => p['Project ID'] === ta.getAttribute('data-pid'));
+    if (project) restoreProjectRemarksDisplayView(ta, project, '');
+  }
+
+  async function saveProjectRemarksInlineEdit(el) {
+    if (!el || el.dataset.cancelled === '1' || el.dataset.saving === '1') return;
+    const projId = el.getAttribute('data-pid');
+    const project = state.projects.find(p => p['Project ID'] === projId);
+    if (!project) return;
+
+    const newRemarks = trimVal(el.value);
+    if (newRemarks === cleanVal(project['Remarks'])) return restoreProjectRemarksDisplayView(el, project, '');
+
+    el.dataset.saving = '1';
+    el.disabled = true;
+    const badge = el.closest('td')?.querySelector('.ms-inline-save-badge');
+    if (badge) badge.textContent = 'Saving...';
+
+    try {
+      const { error } = await getSb().from('ws_minerals_projects').update({ remarks: newRemarks }).eq('id', projId);
+      if (error) throw error;
+      project['Remarks'] = newRemarks;
+      restoreProjectRemarksDisplayView(el, project, '✓ Saved');
+    } catch (err) {
+      restoreProjectRemarksDisplayView(el, project, '');
+      showToast(`[Remarks Error] ${err.message}`, true);
+    }
   }
 
   function deleteProject(pId) {
@@ -2127,7 +2206,7 @@ window.MineralsSuite = (function () {
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
     openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail,
-    openCreateProjectModal, submitCreateProject, openEditProjectModal, submitEditProjectModal,
+    openCreateProjectModal, submitCreateProject,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,
     deleteProject, deleteSlot,

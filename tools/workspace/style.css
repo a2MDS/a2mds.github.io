@@ -993,14 +993,14 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 
 /* --- [MINERALS] 1. Projects Directory (#mineralsProjectsTable) --- */
 #mineralsProjectsTable .col-mp-name          { width: 18%; }  /* Project Name */
-#mineralsProjectsTable .col-mp-progress      { width: 14%; }  /* Progress */
-#mineralsProjectsTable .col-mp-scope         { width: 6%; }   /* Scope */
-#mineralsProjectsTable .col-mp-creator       { width: 8%; }   /* Created By */
-#mineralsProjectsTable .col-mp-date          { width: 8%; }   /* Created At */
-#mineralsProjectsTable .col-mp-status        { width: 8%; }   /* Status */
+#mineralsProjectsTable .col-mp-progress      { width: 13%; }  /* Progress */
+#mineralsProjectsTable .col-mp-scope         { width: 5.5%; }   /* Scope */
+#mineralsProjectsTable .col-mp-creator       { width: 7.5%; }   /* Created By */
+#mineralsProjectsTable .col-mp-date          { width: 7.5%; }   /* Created At */
+#mineralsProjectsTable .col-mp-status        { width: 9%; }   /* Status */
 #mineralsProjectsTable .col-mp-status-change { width: 9%; }   /* Status Changed */
 #mineralsProjectsTable .col-mp-remarks       { width: auto; } /* Remarks */
-#mineralsProjectsTable .col-mp-actions       { width: 7%; }   /* Actions */
+#mineralsProjectsTable .col-mp-actions       { width: 6%; }   /* Actions */
 
 /* --- [MINERALS] 2. Survey Progress / Slots (#mineralsSlotsTable) --- */
 #mineralsSlotsTable .col-ms-tmpl    { width: 13%; }  /* Name (Template) */
@@ -1011,12 +1011,44 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsSlotsTable .col-ms-file    { width: 9%; }   /* Uploaded File */
 #mineralsSlotsTable .col-ms-remarks { width: auto; } /* Remarks */
 #mineralsSlotsTable .col-ms-actions { width: 9%; }   /* Actions */
-#mineralsSlotsTable td.ms-inline-remarks-cell {
+#mineralsSlotsTable td.ms-inline-remarks-cell,
+#mineralsProjectsTable td.ms-inline-remarks-cell {
   position: relative;
   padding: 3px 6px !important;
 }
-#mineralsSlotsTable td.ms-inline-remarks-cell.is-editing {
+#mineralsSlotsTable td.ms-inline-remarks-cell.is-editing,
+#mineralsProjectsTable td.ms-inline-remarks-cell.is-editing {
   white-space: normal !important;
+}
+.ms-inline-status-select {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 2px 4px;
+  cursor: pointer;
+  outline: none;
+  text-align: center;
+  max-width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.ms-inline-status-select:hover {
+  border-color: var(--border-darker);
+  background: #ffffff;
+}
+.ms-inline-status-select:focus {
+  border-color: var(--primary-green);
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+}
+.ms-inline-status-select:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ms-inline-status-select option {
+  color: var(--text-main);
+  background: #ffffff;
 }
 .ms-inline-remarks-display {
   width: 100%;
