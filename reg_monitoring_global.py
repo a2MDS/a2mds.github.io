@@ -4,6 +4,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 import hashlib
+import html
 import os
 import re
 import smtplib
@@ -1521,23 +1522,35 @@ def send_email_report(display_rows, total_new_count, errors):
     errors_section = ""
     if errors:
         error_rows = ""
+        mobile_error_cards = ""
         for err in errors:
+            safe_channel = html.escape(str(err.get("channel", "")))
+            safe_error = html.escape(str(err.get("error", "")))
             error_rows += f"""
             <tr style="background-color: #fff5f5; border-bottom: 1px solid #fed7d7;">
-                <td style="padding: 8px 10px; font-weight: normal; color: #c53030; font-size: 13px; white-space: nowrap; vertical-align: top;">{err['channel']}</td>
-                <td style="padding: 8px 10px; color: #9b2c2c; font-family: monospace; font-size: 11px; word-break: break-all; line-height: 1.4;">{err['error']}</td>
+                <td style="padding: 8px 10px; font-weight: normal; color: #c53030; font-size: 13px; vertical-align: top; word-wrap: break-word; overflow-wrap: anywhere;">{safe_channel}</td>
+                <td style="padding: 8px 10px; color: #9b2c2c; font-family: monospace; font-size: 11px; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all; line-height: 1.45;">{safe_error}</td>
             </tr>
+            """
+            mobile_error_cards += f"""
+            <div style="background-color: #fff5f5; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; box-sizing: border-box;">
+                <div style="font-size: 13px; font-weight: 600; color: #c53030; margin-bottom: 6px; word-wrap: break-word; overflow-wrap: anywhere;">{safe_channel}</div>
+                <div style="color: #9b2c2c; font-family: monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;">{safe_error}</div>
+            </div>
             """
         errors_section = f"""
         <h3 style="color: #dc2626; margin-top: 25px; margin-bottom: 10px; font-size: 15px;">
             &#9888; Inspection Required Targets ({len(errors)})
         </h3>
-        <div style="width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;">
-            <table style="width: 100%; border-collapse: collapse; border: 1px solid #fecaca; font-size: 13px; min-width: 320px;">
+        <div class="mobile-only">
+            {mobile_error_cards}
+        </div>
+        <div class="desktop-only" style="width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;">
+            <table style="width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #fecaca; font-size: 13px;">
                 <thead>
                     <tr style="background-color: #fee2e2; color: #991b1b; text-align: left;">
-                        <th style="padding: 8px 10px; width: 35%; font-weight: normal;">Target</th>
-                        <th style="padding: 8px 10px; font-weight: normal;">Diagnostic Detail</th>
+                        <th style="padding: 8px 10px; width: 30%; font-weight: normal;">Target</th>
+                        <th style="padding: 8px 10px; width: 70%; font-weight: normal;">Diagnostic Detail</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1551,7 +1564,7 @@ def send_email_report(display_rows, total_new_count, errors):
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <style>
         body {{
@@ -1751,32 +1764,34 @@ def send_critical_crash_alert(error_detail):
 
     subject = f"[CRITICAL FAILURE: Pipeline Terminated] Regulatory Monitor Crash ({today_str})"
 
+    escaped_error_detail = html.escape(str(error_detail))
+
     html_content = f"""
     <!DOCTYPE html>
     <html lang="en">
     <head>
         <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-            body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #fef2f2; margin: 0; padding: 15px; }}
-            .container {{ max-width: 700px; margin: 0 auto; background: #ffffff; border-radius: 8px; padding: 20px; border: 2px solid #ef4444; }}
+            body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #fef2f2; margin: 0; padding: 12px; }}
+            .container {{ width: 100%; max-width: 700px; margin: 0 auto; background: #ffffff; border-radius: 8px; padding: 16px; border: 2px solid #ef4444; box-sizing: border-box; }}
             h2 {{ color: #b91c1c; margin-top: 0; border-bottom: 2px solid #f87171; padding-bottom: 8px; font-size: 18px; }}
             .meta {{ color: #374151; font-size: 13px; margin-bottom: 15px; line-height: 1.6; }}
-            pre {{ background-color: #1f2937; color: #f87171; padding: 12px; border-radius: 6px; font-size: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }}
             .alert-box {{ background-color: #fee2e2; border-left: 4px solid #ef4444; padding: 10px 14px; margin-bottom: 15px; font-size: 13px; color: #991b1b; }}
         </style>
     </head>
-    <body>
-        <div class="container">
-            <h2>&#9888; Critical System Failure: Scraping Pipeline Aborted</h2>
-            <div class="meta">
+    <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #fef2f2; margin: 0; padding: 12px;">
+        <div class="container" style="width: 100%; max-width: 700px; margin: 0 auto; background: #ffffff; border-radius: 8px; padding: 16px; border: 2px solid #ef4444; box-sizing: border-box;">
+            <h2 style="color: #b91c1c; margin-top: 0; border-bottom: 2px solid #f87171; padding-bottom: 8px; font-size: 18px;">&#9888; Critical System Failure: Scraping Pipeline Aborted</h2>
+            <div class="meta" style="color: #374151; font-size: 13px; margin-bottom: 15px; line-height: 1.6;">
                 <strong>Failure Time:</strong> {utc_str} ({kst_str})<br>
                 <strong>Status:</strong> Execution Terminated Before Normal Completion
             </div>
-            <div class="alert-box">
+            <div class="alert-box" style="background-color: #fee2e2; border-left: 4px solid #ef4444; padding: 10px 14px; margin-bottom: 15px; font-size: 13px; color: #991b1b;">
                 Pipeline execution halted unexpectedly due to a critical system or authentication error. Refer to the stack trace below.
             </div>
             <h4 style="margin-bottom: 6px; color: #374151;">Error Stack Trace:</h4>
-            <pre>{error_detail}</pre>
+            <div style="background-color: #1f2937; color: #f87171; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;">{escaped_error_detail}</div>
         </div>
     </body>
     </html>

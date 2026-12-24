@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 load_dotenv("my_secrets.env")
+import html
 import sys
 import time
 import json
@@ -1232,7 +1233,7 @@ if __name__ == "__main__":
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <title>RMI Facility Intelligence Report</title>
     <style>
@@ -1268,7 +1269,7 @@ if __name__ == "__main__":
     </style>
 </head>
 <body style="margin: 0; padding: 12px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937; -webkit-text-size-adjust: 100%;">
-    <div style="width: 100%; max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
+    <div style="width: 100%; max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
         
         <!-- Header Section -->
         <div style="padding: 20px 18px 14px 18px; box-sizing: border-box;">
@@ -1296,7 +1297,7 @@ if __name__ == "__main__":
                     <div style="font-size: 12px; color: #64748b; font-weight: 600; margin-bottom: 4px;">
                         Total Unique Smelters
                     </div>
-                    <div style="display: flex; align-items: baseline; justify-content: space-between;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; justify-content: space-between;">
                         <span style="font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px;">
                             {total_unique:,}
                         </span>
@@ -1310,7 +1311,7 @@ if __name__ == "__main__":
                     <div style="font-size: 12px; color: #166534; font-weight: 600; margin-bottom: 4px;">
                         Conformant (적격 제련소)
                     </div>
-                    <div style="display: flex; align-items: baseline; justify-content: space-between;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: baseline; justify-content: space-between;">
                         <span style="font-size: 24px; font-weight: 800; color: #15803d; letter-spacing: -0.5px;">
                             {curr_conf:,}
                         </span>
@@ -1498,20 +1499,25 @@ if __name__ == "__main__":
         source_name = getattr(e, "source_name", "")
         source_url = getattr(e, "source_url", "")
         endpoint_url = getattr(e, "endpoint_url", "")
+        safe_error_type = html.escape(type(e).__name__)
+        safe_error_msg = html.escape(str(e))
+        safe_error_trace = html.escape(error_trace)
         source_link_html = ""
         if source_url:
-            label = f"{source_name} — " if source_name else ""
+            label = f"{html.escape(str(source_name))} — " if source_name else ""
+            safe_source_url = html.escape(str(source_url), quote=True)
             source_link_html += (
-                f'<div style="font-size: 12px; color: #9f1239; margin-top: 6px; word-break: break-all;">'
+                f'<div style="font-size: 12px; color: #9f1239; margin-top: 6px; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;">'
                 f'<strong>Affected Site:</strong> {label}'
-                f'<a href="{source_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline;">{source_url}</a>'
+                f'<a href="{safe_source_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline; word-break: break-all;">{safe_source_url}</a>'
                 f'</div>'
             )
         if endpoint_url and endpoint_url != source_url:
+            safe_endpoint_url = html.escape(str(endpoint_url), quote=True)
             source_link_html += (
-                f'<div style="font-size: 12px; color: #9f1239; margin-top: 4px; word-break: break-all;">'
+                f'<div style="font-size: 12px; color: #9f1239; margin-top: 4px; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;">'
                 f'<strong>Direct Endpoint:</strong> '
-                f'<a href="{endpoint_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline;">{endpoint_url}</a>'
+                f'<a href="{safe_endpoint_url}" target="_blank" style="color: #1d4ed8; text-decoration: underline; word-break: break-all;">{safe_endpoint_url}</a>'
                 f'</div>'
             )
 
@@ -1519,12 +1525,12 @@ if __name__ == "__main__":
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <title>Pipeline Failure Alert</title>
 </head>
 <body style="margin: 0; padding: 12px; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1f2937; -webkit-text-size-adjust: 100%;">
-    <div style="width: 100%; max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #fee2e2; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
+    <div style="width: 100%; max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; border: 1px solid #fee2e2; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
         
         <div style="padding: 20px 18px 14px 18px; box-sizing: border-box;">
             <h1 style="margin: 0 0 14px 0; font-size: 20px; font-weight: 800; color: #991b1b; letter-spacing: -0.4px; line-height: 1.3;">
@@ -1541,13 +1547,13 @@ if __name__ == "__main__":
                 {fail_intro}
             </p>
             <div style="background-color: #fff1f2; border: 1px solid #fecdd3; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px;">
-                <div style="font-size: 12px; color: #9f1239; margin-bottom: 4px;"><strong>Error Type:</strong> {type(e).__name__}</div>
-                <div style="font-size: 12px; color: #9f1239; word-break: break-all;"><strong>Error Message:</strong> {str(e)}</div>{source_link_html}
+                <div style="font-size: 12px; color: #9f1239; margin-bottom: 4px; word-wrap: break-word; overflow-wrap: anywhere;"><strong>Error Type:</strong> {safe_error_type}</div>
+                <div style="font-size: 12px; color: #9f1239; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;"><strong>Error Message:</strong> {safe_error_msg}</div>{source_link_html}
             </div>
             <div style="font-size: 12px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">
                 Sanitized Traceback:
             </div>
-            <pre style="background-color: #0f172a; color: #f8fafc; padding: 12px; border-radius: 6px; font-size: 11px; line-height: 1.4; overflow-x: auto; white-space: pre-wrap; word-break: break-all;">{error_trace}</pre>
+            <div style="background-color: #0f172a; color: #f8fafc; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: anywhere; word-break: break-all;">{safe_error_trace}</div>
             <p style="margin: 14px 0 0 0; font-size: 11px; color: #64748b;">
                 ※ You can forward this entire error traceback directly to ReS for prompt analysis and troubleshooting.
             </p>
