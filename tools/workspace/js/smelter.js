@@ -1421,17 +1421,16 @@ const getColIndex = key => headerIdxMap[key] ?? -1;
 function memoizeAndDeduplicateSmelterRows(rawRows) {
   if (!Array.isArray(rawRows) || !rawRows.length) return [];
   buildHeaderIndexMap();
-  const idCol = getColIndex('cid'), cIdx = getColIndex('country'), rmapIdx = getColIndex('rmap');
+  const idCol = getColIndex('cid'), metalIdx = getColIndex('metal'), levelIdx = getColIndex('level');
+  const cIdx = getColIndex('country'), rmapIdx = getColIndex('rmap');
   const seen = new Set(), result = [];
   const masterIdsSet = new Set(socMasterRows.map(r => trimVal(r[0]).toUpperCase()).filter(Boolean));
-  let no = 1;
 
   rawRows.forEach(r => {
     const cid = trimVal(r[idCol]).toUpperCase();
     if (!cid || cid === '-' || !seen.has(cid)) {
       if (cid && cid !== '-') seen.add(cid);
       const row = Array.isArray(r) ? [...r] : Object.values(r);
-      row[0] = no++;
       row._cahra = hasMineralsAccess() ? determineCahraClassification(row[cIdx]) : '-';
       row._rmap = normalizeRmapStatus(row[rmapIdx]);
       row._socs = hasMineralsAccess()
@@ -1441,6 +1440,22 @@ function memoizeAndDeduplicateSmelterRows(rawRows) {
       result.push(row);
     }
   });
+
+  const cmpAscBlankLast = (a, b) => {
+    const va = cleanVal(a), vb = cleanVal(b);
+    if (!va && !vb) return 0;
+    if (!va) return 1;
+    if (!vb) return -1;
+    return va.localeCompare(vb, undefined, { numeric: true, sensitivity: 'base' });
+  };
+
+  result.sort((a, b) =>
+    cmpAscBlankLast(a[metalIdx], b[metalIdx]) ||
+    cmpAscBlankLast(a[idCol], b[idCol]) ||
+    cmpAscBlankLast(normalizeCellValue(levelIdx, a[levelIdx]), normalizeCellValue(levelIdx, b[levelIdx])) ||
+    cmpAscBlankLast(a._rmap, b._rmap)
+  );
+  result.forEach((row, idx) => { row[0] = idx + 1; });
   return result;
 }
 

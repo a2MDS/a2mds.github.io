@@ -657,9 +657,7 @@ table.ew-fulltext-table tbody tr.ew-row-revised td { color: var(--danger-red) !i
 .ew-log-block { padding: 2px 0; }
 .ew-log-block + .ew-log-block { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-darker); }
 .ew-log-date { display: inline-block; margin-bottom: 6px; padding: 2px 8px; border-radius: 4px; background: #e2e8f0; color: var(--text-main); font-weight: 600; font-size: 0.82rem; }
-.ew-log-date.is-revised { background: #fee2e2; color: var(--danger-red); }
 .ew-log-line { padding: 2px 0; color: var(--text-body); white-space: pre-wrap; word-break: break-word; }
-.ew-log-line.is-revised { color: var(--danger-red); }
 .ew-log-line.ag-log-indent-1 { padding-left: 16px; }
 .ew-log-line.ag-log-indent-2 { padding-left: 32px; }
 
