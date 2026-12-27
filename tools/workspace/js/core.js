@@ -152,8 +152,6 @@ async function copyFormattedTableToClipboard(headers, rowsData, btn = null, orig
       else if (header.includes('Status')) {
         const statusColor = (cellVal === 'Conformant') ? '#16a34a' : '#334155';
         styleStr += ` color:${statusColor}; font-weight:500;`;
-      } else if (header === 'SoCs' || header === 'Smelter of Concern') {
-        styleStr += (cellVal && String(cellVal).startsWith('Y')) ? ' color:#dc2626; font-weight:600;' : ' color:#94a3b8;';
       }
       tableHtml += `<td style="${styleStr} text-align:${align};">${escapeHtml(cellVal)}</td>`;
     });
@@ -1197,10 +1195,6 @@ function switchView(tabKey, skipSync = false) {
         if (typeof switchSmelterSubTab === 'function') switchSmelterSubTab('master', firstBtn);
         else firstBtn?.click();
       }
-      if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
-      if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
-      if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
-      if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
 
       if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
         fetchSmelterData('', true);
@@ -1209,6 +1203,10 @@ function switchView(tabKey, skipSync = false) {
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();
       }
     } else if (normalizedKey === 'minerals') {
+      if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
+      if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
+      if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
+      if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
       if (!window.mineralsInitialized && typeof window.initMineralsModule === 'function') {
         window.mineralsInitialized = true;
         window.initMineralsModule();

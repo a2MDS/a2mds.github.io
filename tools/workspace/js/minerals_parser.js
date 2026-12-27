@@ -43,7 +43,7 @@ window.MineralsParser = (function () {
     const facName = resolveFacilityName(cid, match ? match[cols.name] : null);
     const country = match ? (match[cols.country] || '') : '';
     const cahra = match ? cleanVal(match._cahra) : '';
-    const socs = match ? cleanVal(match._socs) : '';
+    const socs = match ? normalizeSocValue(match._socs) : '';
     const level = match ? (match[cols.level] || '') : '';
 
     return {
@@ -507,7 +507,7 @@ window.MineralsParser = (function () {
         hasIssue = true; return;
       }
 
-      if (trimVal(master._socs || master.soc).startsWith('Y') || master.sanctioned === 'Sanctioned') {
+      if (Boolean(normalizeSocValue(master._socs || master.soc)) || master.sanctioned === 'Sanctioned') {
         issues.push(`${cleanItem}: 제재 및 우려(SoCs) 대상 제련소`);
         hasSanctioned = true;
       }
@@ -768,9 +768,23 @@ window.MineralsParser = (function () {
     return s === 'Conformant' ? '<span class="text-conformant-green">Conformant</span>' : `<span class="text-body font-normal">${escapeHtml(s)}</span>`;
   };
 
+  const normalizeSocValue = soc => {
+    const s = cleanVal(soc);
+    if (!s) return '';
+    const lower = s.toLowerCase();
+    if (lower === 'common' || lower === 'y (common)') return 'Common';
+    if (lower === 'user-defined' || lower === 'y (user)') return 'User-defined';
+    return s;
+  };
+
   const getCahraBadge = cahra => {
     const c = cleanVal(cahra);
     return c ? `<span class="text-body font-normal">${escapeHtml(c)}</span>` : '';
+  };
+
+  const getSocBadge = soc => {
+    const s = normalizeSocValue(soc);
+    return s ? `<span class="text-body font-normal">${escapeHtml(s)}</span>` : '';
   };
 
   const getLevelBadge = level => {
@@ -1285,29 +1299,27 @@ window.MineralsParser = (function () {
   function compareUniqueSmeltersDiff(snapshotUniqueRows, masterDb) {
     const masterMap = buildMasterDbMap(masterDb);
     const fmtOld = v => cleanVal(v) || '(None)';
-    const fmtSoc = v => {
-      const s = cleanVal(v);
-      if (!s) return '';
-      return s.startsWith('Y') ? `<span class="text-danger font-semibold">${escapeHtml(s)}</span>` : `<span class="text-body">${escapeHtml(s)}</span>`;
-    };
+    const fmtSoc = v => getSocBadge(v);
 
     return (snapshotUniqueRows || []).map(r => {
       const match = masterMap.get(trimVal(r.cid).toUpperCase());
       const liveStatus = match ? (match._rmap || 'Identified') : 'Unmatched';
       const liveCahra = match ? (match._cahra || '-') : '-';
-      const liveSocs = match ? (match._socs || '-') : '-';
+      const liveSocs = match ? (normalizeSocValue(match._socs) || '-') : '-';
+      const snapSocs = normalizeSocValue(r.socs) || '-';
 
       const statusChanged = r.ddStatus !== liveStatus;
-      const cahraChanged = r.cahra !== liveCahra;
-      const socsChanged = r.socs !== liveSocs;
+      const cahraChanged = cleanVal(r.cahra) !== cleanVal(liveCahra);
+      const socsChanged = cleanVal(snapSocs) !== cleanVal(liveSocs);
 
       return {
         ...r,
+        socs: cleanVal(snapSocs),
         isChanged: statusChanged || cahraChanged || socsChanged,
         liveStatus, liveCahra, liveSocs,
         diffStatusHtml: statusChanged ? `<s><em>${escapeHtml(fmtOld(r.ddStatus))}</em></s><br>${getStatusBadge(liveStatus)}` : r.statusHtml,
         diffCahraHtml: cahraChanged ? `<s><em>${escapeHtml(fmtOld(r.cahra))}</em></s><br>${getCahraBadge(liveCahra)}` : r.cahraHtml,
-        diffSocsHtml: socsChanged ? `<s><em>${escapeHtml(fmtOld(r.socs))}</em></s><br>${fmtSoc(liveSocs)}` : fmtSoc(r.socs)
+        diffSocsHtml: socsChanged ? `<s><em>${escapeHtml(fmtOld(snapSocs))}</em></s><br>${fmtSoc(liveSocs)}` : fmtSoc(snapSocs)
       };
     });
   }
@@ -1469,6 +1481,8 @@ window.MineralsParser = (function () {
     resolveFacilityName,
     getStatusBadge,
     getCahraBadge,
+    getSocBadge,
+    normalizeSocValue,
     getLevelBadge,
     switchInspectTab,
     renderMrtInspectionHtml,

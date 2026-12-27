@@ -1394,7 +1394,6 @@
         <button type="button" class="smelter-sub-tab-btn active" id="btnSmelterTabMaster" onclick="switchSmelterSubTab('master', this)">🏭 Smelter Master</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabIntelligence" onclick="switchSmelterSubTab('intelligence', this)">📊 Intelligence</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabAnalysis" onclick="switchSmelterSubTab('analysis', this)">🔍 CID Checker <span class="viewer-badge" id="analysisSubTabBadge" style="display:none;">0</span></button>
-        <button type="button" class="smelter-sub-tab-btn" id="btnSmelterTabSettings" onclick="switchSmelterSubTab('settings', this)">⚙️ CAHRAs &amp; SoCs</button>
       </div>
     </div>
 
@@ -1584,8 +1583,6 @@
               <col class="col-sa-level">
               <col class="col-sa-dd">
               <col class="col-sa-country">
-              <col class="col-sa-cahra">
-              <col class="col-sa-socs">
               <col class="col-sa-name">
               <col class="col-sa-remarks">
             </colgroup>
@@ -1598,8 +1595,6 @@
                 <th class="data-table-th">Level</th>
                 <th class="data-table-th">DD Status</th>
                 <th class="data-table-th">Country</th>
-                <th class="data-table-th">CAHRA Basis</th>
-                <th class="data-table-th">SoCs</th>
                 <th class="data-table-th">Standard Facility Name</th>
                 <th class="data-table-th">Remarks</th>
               </tr>
@@ -1635,178 +1630,12 @@
                   </div>
                 </th>
                 <th class="filter-th"><input type="text" id="analysisFilterCountry" class="filter-input" placeholder="Country..." oninput="onAnalysisFilterChange('country', this.value)"></th>
-                <th class="filter-th">
-                  <div class="multiselect-container">
-                    <button type="button" class="multiselect-btn" id="analysisMsBtn_cahra" onclick="toggleAnalysisDropdown('cahra')">
-                      <span class="multiselect-btn-text" id="analysisMsText_cahra">All</span>
-                      <span class="text-xs text-muted">▼</span>
-                    </button>
-                    <div class="multiselect-dropdown" id="analysisMsDropdown_cahra"></div>
-                  </div>
-                </th>
-                <th class="filter-th">
-                  <div class="multiselect-container">
-                    <button type="button" class="multiselect-btn" id="analysisMsBtn_userSoc" onclick="toggleAnalysisDropdown('userSoc')">
-                      <span class="multiselect-btn-text" id="analysisMsText_userSoc">All</span>
-                      <span class="text-xs text-muted">▼</span>
-                    </button>
-                    <div class="multiselect-dropdown" id="analysisMsDropdown_userSoc"></div>
-                  </div>
-                </th>
                 <th class="filter-th"><input type="text" id="analysisFilterName" class="filter-input" placeholder="Name..." oninput="onAnalysisFilterChange('smelterName', this.value)"></th>
                 <th class="filter-th"><input type="text" id="analysisFilterRemarks" class="filter-input" placeholder="Remarks..." oninput="onAnalysisFilterChange('remarks', this.value)"></th>
               </tr>
             </thead>
             <tbody id="smelterAnalysisTableBody"></tbody>
           </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- SUB-TAB 3: CAHRAs & SoCs -->
-    <div id="smelterSubPaneSettings" class="smelter-sub-pane">
-      <div class="viewer-box">
-        <div class="viewer-header">
-          <div class="gadsl-sub-tabs">
-            <button type="button" class="gadsl-sub-tab-btn active" id="btnSettingsTabCahra" onclick="switchSettingsInnerTab('cahra', this)">🌍 CAHRAs <span class="viewer-badge" id="settingsCahraCountBadge">0</span></button>
-            <button type="button" class="gadsl-sub-tab-btn" id="btnSettingsTabSocs" onclick="switchSettingsInnerTab('socs', this)">📋 SoCs <span class="viewer-badge" id="settingsSocsCountBadge">0</span></button>
-          </div>
-          <div class="viewer-actions flex-start gap-2">
-            <button type="button" class="btn-act btn-save-all" onclick="openCurrentSettingsAddModal()">+ Add</button>
-            <button type="button" class="btn-action-soft" id="btnCahraReleaseLog" onclick="openCahraReleaseLogModal()" data-tooltip="View CAHRA Master Data Overview &amp; Update Log">📋 Release Log</button>
-            <button type="button" class="btn-action-soft" id="btnCahraAdminUpload" style="display:none;" onclick="openCahraUploadModal()" data-tooltip="Admin Only: Upload CAHRA Excel to refresh DB">📤 Upload</button>
-            <button type="button" class="btn-action-soft" onclick="downloadCurrentSettingsExcel()" data-tooltip="Export current list to Excel (.xlsx)">📥 Download</button>
-            <button type="button" class="btn-action-soft" onclick="resetCurrentSettingsFilters()" data-tooltip="Clear all filters in current view">🧹 Clear</button>
-          </div>
-        </div>
-
-        <div class="gadsl-tab-pane active" id="settingsInnerPaneCahra">
-          <div class="table-wrapper" style="max-height:600px;">
-            <table class="data-table" id="cahraUnifiedTable">
-              <colgroup>
-                <col class="col-cahra-no">
-                <col class="col-cahra-scope">
-                <col class="col-cahra-type">
-                <col class="col-cahra-iso">
-                <col class="col-cahra-canonical">
-                <col class="col-cahra-country">
-                <col class="col-cahra-remarks">
-                <col class="col-cahra-updated">
-                <col class="col-cahra-action">
-              </colgroup>
-              <thead>
-                <tr>
-                  <th class="data-table-th">No.</th>
-                  <th class="data-table-th">Scope</th>
-                  <th class="data-table-th">Type</th>
-                  <th class="data-table-th">ISO-2</th>
-                  <th class="data-table-th">Canonical Country</th>
-                  <th class="data-table-th">Country</th>
-                  <th class="data-table-th">Remarks</th>
-                  <th class="data-table-th">Updated (KST)</th>
-                  <th class="data-table-th">Action</th>
-                </tr>
-                <tr id="cahraUnifiedFilterRow">
-                  <th class="filter-th"></th>
-                  <th class="filter-th">
-                    <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_scope" onclick="toggleSettingsDropdown('cahra', 'scope')">
-                        <span class="multiselect-btn-text" id="cahraCfgMsText_scope">All</span>
-                        <span class="text-xs text-muted">▼</span>
-                      </button>
-                      <div class="multiselect-dropdown" id="cahraCfgMsDropdown_scope"></div>
-                    </div>
-                  </th>
-                  <th class="filter-th">
-                    <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_type" onclick="toggleSettingsDropdown('cahra', 'type')">
-                        <span class="multiselect-btn-text" id="cahraCfgMsText_type">All</span>
-                        <span class="text-xs text-muted">▼</span>
-                      </button>
-                      <div class="multiselect-dropdown" id="cahraCfgMsDropdown_type"></div>
-                    </div>
-                  </th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterIso" placeholder="ISO..." oninput="onCahraSettingsFilterChange('iso', this.value)"></th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCanonical" placeholder="Canonical..." oninput="onCahraSettingsFilterChange('canonical', this.value)"></th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCountry" placeholder="Country..." oninput="onCahraSettingsFilterChange('country', this.value)"></th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterRemarks" placeholder="Remarks..." oninput="onCahraSettingsFilterChange('remarks', this.value)"></th>
-                  <th class="filter-th"></th>
-                  <th class="filter-th"></th>
-                </tr>
-              </thead>
-              <tbody id="cahraUnifiedTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="gadsl-tab-pane" id="settingsInnerPaneSocs">
-          <div class="table-wrapper" style="max-height:600px;">
-            <table class="data-table" id="socsUnifiedTable">
-              <colgroup>
-                <col class="col-socs-no">
-                <col class="col-socs-scope">
-                <col class="col-socs-cid">
-                <col class="col-socs-dd">
-                <col class="col-socs-metal">
-                <col class="col-socs-name">
-                <col class="col-socs-country">
-                <col class="col-socs-remarks">
-                <col class="col-socs-updated">
-                <col class="col-socs-action">
-              </colgroup>
-              <thead>
-                <tr>
-                  <th class="data-table-th">No.</th>
-                  <th class="data-table-th">Scope</th>
-                  <th class="data-table-th">CID</th>
-                  <th class="data-table-th">DD Status</th>
-                  <th class="data-table-th">Metal</th>
-                  <th class="data-table-th">Standard Facility Name</th>
-                  <th class="data-table-th">Country</th>
-                  <th class="data-table-th">Remarks</th>
-                  <th class="data-table-th">Updated (KST)</th>
-                  <th class="data-table-th">Action</th>
-                </tr>
-                <tr id="socsUnifiedFilterRow">
-                  <th class="filter-th"></th>
-                  <th class="filter-th">
-                    <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_scope" onclick="toggleSettingsDropdown('socs', 'scope')">
-                        <span class="multiselect-btn-text" id="socsCfgMsText_scope">All</span>
-                        <span class="text-xs text-muted">▼</span>
-                      </button>
-                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_scope"></div>
-                    </div>
-                  </th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCid" placeholder="CID..." oninput="onSocsSettingsFilterChange('cid', this.value)"></th>
-                  <th class="filter-th">
-                    <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_ddStatus" onclick="toggleSettingsDropdown('socs', 'ddStatus')">
-                        <span class="multiselect-btn-text" id="socsCfgMsText_ddStatus">All</span>
-                        <span class="text-xs text-muted">▼</span>
-                      </button>
-                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_ddStatus"></div>
-                    </div>
-                  </th>
-                  <th class="filter-th">
-                    <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_metal" onclick="toggleSettingsDropdown('socs', 'metal')">
-                        <span class="multiselect-btn-text" id="socsCfgMsText_metal">All</span>
-                        <span class="text-xs text-muted">▼</span>
-                      </button>
-                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_metal"></div>
-                    </div>
-                  </th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterName" placeholder="Facility..." oninput="onSocsSettingsFilterChange('facilityName', this.value)"></th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCountry" placeholder="Country..." oninput="onSocsSettingsFilterChange('country', this.value)"></th>
-                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterRemarks" placeholder="Remarks..." oninput="onSocsSettingsFilterChange('remarks', this.value)"></th>
-                  <th class="filter-th"></th>
-                  <th class="filter-th"></th>
-                </tr>
-              </thead>
-              <tbody id="socsUnifiedTableBody"></tbody>
-            </table>
-          </div>
         </div>
       </div>
     </div>
@@ -1829,6 +1658,7 @@
       <div class="smelter-sub-tabs">
         <button type="button" class="smelter-sub-tab-btn active" id="btnMineralsTabWorkspace" onclick="MineralsSuite.goToProjectsDirectory(); MineralsSuite.switchSubTab('workspace', this)">📁 Projects</button>
         <button type="button" class="smelter-sub-tab-btn" id="btnMineralsTabVendors" onclick="MineralsSuite.switchSubTab('vendors', this)">🏭 Vendors</button>
+        <button type="button" class="smelter-sub-tab-btn" id="btnMineralsTabSettings" onclick="MineralsSuite.switchSubTab('settings', this)">⚙️ CAHRAs &amp; SoCs</button>
       </div>
       <div class="flex-start gap-1">
         <span id="mineralsSyncTimestamp" class="last-modified-badge">Syncing...</span>
@@ -2467,6 +2297,154 @@
             <button type="button" class="pagination-btn" id="btnMineralsVendorsPrevPage" onclick="MineralsSuite.goToVendorsPage(MineralsSuite.getVendorsCurrentPage() - 1)">◀ Prev</button>
             <span id="mineralsVendorsPageInfoDisplay" class="pagination-info">Page 1 of 1</span>
             <button type="button" class="pagination-btn" id="btnMineralsVendorsNextPage" onclick="MineralsSuite.goToVendorsPage(MineralsSuite.getVendorsCurrentPage() + 1)">Next ▶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUB-PANE 3: CAHRAs & SoCs -->
+    <div id="mineralsSubPaneSettings" class="smelter-sub-pane">
+      <div class="viewer-box">
+        <div class="viewer-header">
+          <div class="gadsl-sub-tabs">
+            <button type="button" class="gadsl-sub-tab-btn active" id="btnSettingsTabCahra" onclick="switchSettingsInnerTab('cahra', this)">🌍 CAHRAs <span class="viewer-badge" id="settingsCahraCountBadge">0</span></button>
+            <button type="button" class="gadsl-sub-tab-btn" id="btnSettingsTabSocs" onclick="switchSettingsInnerTab('socs', this)">📋 SoCs <span class="viewer-badge" id="settingsSocsCountBadge">0</span></button>
+          </div>
+          <div class="viewer-actions flex-start gap-2">
+            <button type="button" class="btn-act btn-save-all" onclick="openCurrentSettingsAddModal()">+ Add</button>
+            <button type="button" class="btn-action-soft" id="btnCahraReleaseLog" onclick="openCahraReleaseLogModal()" data-tooltip="View CAHRA Master Data Overview &amp; Update Log">📋 Release Log</button>
+            <button type="button" class="btn-action-soft" id="btnCahraAdminUpload" style="display:none;" onclick="openCahraUploadModal()" data-tooltip="Admin Only: Upload CAHRA Excel to refresh DB">📤 Upload</button>
+            <button type="button" class="btn-action-soft" onclick="downloadCurrentSettingsExcel()" data-tooltip="Export current list to Excel (.xlsx)">📥 Download</button>
+            <button type="button" class="btn-action-soft" onclick="resetCurrentSettingsFilters()" data-tooltip="Clear all filters in current view">🧹 Clear</button>
+          </div>
+        </div>
+
+        <div class="gadsl-tab-pane active" id="settingsInnerPaneCahra">
+          <div class="table-wrapper" style="max-height:600px;">
+            <table class="data-table" id="cahraUnifiedTable">
+              <colgroup>
+                <col class="col-cahra-no">
+                <col class="col-cahra-scope">
+                <col class="col-cahra-type">
+                <col class="col-cahra-iso">
+                <col class="col-cahra-canonical">
+                <col class="col-cahra-country">
+                <col class="col-cahra-remarks">
+                <col class="col-cahra-updated">
+                <col class="col-cahra-action">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="data-table-th">No.</th>
+                  <th class="data-table-th">Scope</th>
+                  <th class="data-table-th">Type</th>
+                  <th class="data-table-th">ISO-2</th>
+                  <th class="data-table-th">Canonical Country</th>
+                  <th class="data-table-th">Country</th>
+                  <th class="data-table-th">Remarks</th>
+                  <th class="data-table-th">Updated (KST)</th>
+                  <th class="data-table-th">Action</th>
+                </tr>
+                <tr id="cahraUnifiedFilterRow">
+                  <th class="filter-th"></th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_scope" onclick="toggleSettingsDropdown('cahra', 'scope')">
+                        <span class="multiselect-btn-text" id="cahraCfgMsText_scope">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="cahraCfgMsDropdown_scope"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="cahraCfgMsBtn_type" onclick="toggleSettingsDropdown('cahra', 'type')">
+                        <span class="multiselect-btn-text" id="cahraCfgMsText_type">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="cahraCfgMsDropdown_type"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterIso" placeholder="ISO..." oninput="onCahraSettingsFilterChange('iso', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCanonical" placeholder="Canonical..." oninput="onCahraSettingsFilterChange('canonical', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterCountry" placeholder="Country..." oninput="onCahraSettingsFilterChange('country', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="cahraCfgFilterRemarks" placeholder="Remarks..." oninput="onCahraSettingsFilterChange('remarks', this.value)"></th>
+                  <th class="filter-th"></th>
+                  <th class="filter-th"></th>
+                </tr>
+              </thead>
+              <tbody id="cahraUnifiedTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="gadsl-tab-pane" id="settingsInnerPaneSocs">
+          <div class="table-wrapper" style="max-height:600px;">
+            <table class="data-table" id="socsUnifiedTable">
+              <colgroup>
+                <col class="col-socs-no">
+                <col class="col-socs-scope">
+                <col class="col-socs-cid">
+                <col class="col-socs-dd">
+                <col class="col-socs-metal">
+                <col class="col-socs-name">
+                <col class="col-socs-country">
+                <col class="col-socs-remarks">
+                <col class="col-socs-updated">
+                <col class="col-socs-action">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="data-table-th">No.</th>
+                  <th class="data-table-th">Scope</th>
+                  <th class="data-table-th">CID</th>
+                  <th class="data-table-th">DD Status</th>
+                  <th class="data-table-th">Metal</th>
+                  <th class="data-table-th">Standard Facility Name</th>
+                  <th class="data-table-th">Country</th>
+                  <th class="data-table-th">Remarks</th>
+                  <th class="data-table-th">Updated (KST)</th>
+                  <th class="data-table-th">Action</th>
+                </tr>
+                <tr id="socsUnifiedFilterRow">
+                  <th class="filter-th"></th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_scope" onclick="toggleSettingsDropdown('socs', 'scope')">
+                        <span class="multiselect-btn-text" id="socsCfgMsText_scope">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_scope"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCid" placeholder="CID..." oninput="onSocsSettingsFilterChange('cid', this.value)"></th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_ddStatus" onclick="toggleSettingsDropdown('socs', 'ddStatus')">
+                        <span class="multiselect-btn-text" id="socsCfgMsText_ddStatus">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_ddStatus"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="socsCfgMsBtn_metal" onclick="toggleSettingsDropdown('socs', 'metal')">
+                        <span class="multiselect-btn-text" id="socsCfgMsText_metal">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="socsCfgMsDropdown_metal"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterName" placeholder="Facility..." oninput="onSocsSettingsFilterChange('facilityName', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterCountry" placeholder="Country..." oninput="onSocsSettingsFilterChange('country', this.value)"></th>
+                  <th class="filter-th"><input type="text" class="filter-input" id="socsCfgFilterRemarks" placeholder="Remarks..." oninput="onSocsSettingsFilterChange('remarks', this.value)"></th>
+                  <th class="filter-th"></th>
+                  <th class="filter-th"></th>
+                </tr>
+              </thead>
+              <tbody id="socsUnifiedTableBody"></tbody>
+            </table>
           </div>
         </div>
       </div>

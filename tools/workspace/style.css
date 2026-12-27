@@ -919,17 +919,15 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 
 /* --- [SMELTER] 1. Smelter Master (#smelterDataTable) --- */
 #smelterDataTable .col-sm-no      { width: 3.5%; } /* No. */
-#smelterDataTable .col-sm-source  { width: 5%; }   /* Source */
-#smelterDataTable .col-sm-metal   { width: 5%; }   /* Metal */
-#smelterDataTable .col-sm-cid     { width: 7.5%; } /* CID */
-#smelterDataTable .col-sm-op      { width: 7.5%; } /* Operation */
-#smelterDataTable .col-sm-level   { width: 7%; }   /* Level */
+#smelterDataTable .col-sm-source  { width: 6%; }   /* Source */
+#smelterDataTable .col-sm-metal   { width: 7%; }   /* Metal */
+#smelterDataTable .col-sm-cid     { width: 8%; } /* CID */
+#smelterDataTable .col-sm-op      { width: 8%; } /* Operation */
+#smelterDataTable .col-sm-level   { width: 8%; }   /* Level */
 #smelterDataTable .col-sm-dd      { width: 8%; }   /* DD Status */
-#smelterDataTable .col-sm-country { width: 8%; }   /* Country */
-#smelterDataTable .col-sm-cahra   { width: 9%; }   /* CAHRA Basis */
-#smelterDataTable .col-sm-socs    { width: 7.5%; } /* SoCs */
+#smelterDataTable .col-sm-country { width: 9%; }   /* Country */
 #smelterDataTable .col-sm-name    { width: auto; } /* Standard Facility Name */
-#smelterDataTable .col-sm-audit   { width: 14%; }  /* Auditted/Cycle/Reaudit */
+#smelterDataTable .col-sm-audit   { width: 16%; }  /* Auditted/Cycle/Reaudit */
 
 /* --- [SMELTER] 1-2. Intelligence - Smelter History (#smelterHistoryTable) --- */
 #smelterHistoryTable .col-sh-no     { width: 5%; }   /* No. */
@@ -948,12 +946,10 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #smelterAnalysisTable .col-sa-level   { width: 6.5%; }  /* Level */
 #smelterAnalysisTable .col-sa-dd      { width: 7%; }    /* DD Status */
 #smelterAnalysisTable .col-sa-country { width: 10.5%; } /* Country */
-#smelterAnalysisTable .col-sa-cahra   { width: 8.5%; }  /* CAHRA Basis */
-#smelterAnalysisTable .col-sa-socs    { width: 7.5%; }  /* SoCs */
-#smelterAnalysisTable .col-sa-name    { width: 18.5%; } /* Standard Facility Name */
+#smelterAnalysisTable .col-sa-name    { width: auto; }  /* Standard Facility Name */
 #smelterAnalysisTable .col-sa-remarks { width: 18%; }   /* Remarks */
 
-/* --- [SMELTER] 3. CAHRAs (#cahraUnifiedTable) --- */
+/* --- [MINERALS] CAHRAs (#cahraUnifiedTable) --- */
 #cahraUnifiedTable .col-cahra-no        { width: 3%; }    /* No. */
 #cahraUnifiedTable .col-cahra-scope     { width: 7.5%; }  /* Scope */
 #cahraUnifiedTable .col-cahra-type      { width: 8.5%; }  /* Type */
@@ -979,7 +975,7 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 .cahra-rel-status-badge.is-fixed,
 .cahra-rel-status-badge.is-cleaned { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
 
-/* --- [SMELTER] 4. SoCs (#socsUnifiedTable) --- */
+/* --- [MINERALS] SoCs (#socsUnifiedTable) --- */
 #socsUnifiedTable .col-socs-no      { width: 3%; }   /* No. */
 #socsUnifiedTable .col-socs-scope   { width: 8%; }   /* Scope */
 #socsUnifiedTable .col-socs-cid     { width: 8%; }   /* CID */

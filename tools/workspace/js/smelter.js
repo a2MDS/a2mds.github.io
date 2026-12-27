@@ -11,6 +11,11 @@ function isSmelterAdmin() {
   return smelterIsAdminCache;
 }
 
+function hasMineralsAccess() {
+  if (isSmelterAdmin()) return true;
+  return typeof canAccessTab === 'function' ? canAccessTab('minerals') : false;
+}
+
 async function getSmelterCompanyContext() {
   const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
   let companyId = trimVal(profile?.companyId || profile?.company_id);
@@ -301,11 +306,7 @@ async function syncAfterCahraMutation() {
   rebuildCahraAnalysisSets();
   updateCahraModalUI();
   await updateSmelterSettingsCacheInDB();
-  if (consolidatedDataStore.length) filterSmelterTableRows();
-  if (smelterAnalysisRawRows.length) {
-    smelterAnalysisRawRows.forEach(r => { r.cahra = determineCahraClassification(r.country); });
-    filterSmelterAnalysisRows();
-  }
+  if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
 }
 
 function rebuildSocsDerivedStores() {
@@ -333,20 +334,8 @@ function updateMergedSocsSet() {
     const idCol = getColIndex('cid');
     consolidatedDataStore.forEach(r => {
       const cid = trimVal(r[idCol]).toUpperCase();
-      r._socs = mSet.has(cid) ? 'Y (Common)' : (activeUserDefinedSocsMap.has(cid) ? 'Y (User)' : '-');
+      r._socs = mSet.has(cid) ? 'Common' : (activeUserDefinedSocsMap.has(cid) ? 'User-defined' : '-');
     });
-    renderSmelterCurrentPage();
-  }
-
-  if (smelterAnalysisRawRows.length) {
-    const mRemarks = new Map(socsCommonRecords.map(r => [r.cid, r.remarks || '-']));
-    smelterAnalysisRawRows.forEach(r => {
-      if (mSet.has(r.smelterId)) { r.userSoc = 'Y (Common)'; r.remarks = mRemarks.get(r.smelterId) || '-'; }
-      else if (activeUserDefinedSocsMap.has(r.smelterId)) { r.userSoc = 'Y (User)'; r.remarks = activeUserDefinedSocsMap.get(r.smelterId)?.remarks || '-'; }
-      else { r.userSoc = '-'; r.remarks = '-'; }
-    });
-    renderSmelterAnalysisKpiBar();
-    filterSmelterAnalysisRows();
   }
 }
 
@@ -387,6 +376,7 @@ async function syncAfterSocsMutation() {
   saveUserSocsLocally();
   updateMergedSocsSet();
   await updateSmelterSettingsCacheInDB();
+  if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
 }
 
 // =========================================================================
@@ -394,8 +384,8 @@ async function syncAfterSocsMutation() {
 // =========================================================================
 function switchSettingsInnerTab(tab, btnElem) {
   currentSettingsInnerTab = tab === 'socs' ? 'socs' : 'cahra';
-  document.querySelectorAll('#smelterSubPaneSettings .gadsl-sub-tab-btn').forEach(b => b.classList.remove('active'));
-  document.querySelectorAll('#smelterSubPaneSettings .gadsl-tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('#mineralsSubPaneSettings .gadsl-sub-tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#mineralsSubPaneSettings .gadsl-tab-pane').forEach(p => p.classList.remove('active'));
 
   const isCahra = currentSettingsInnerTab === 'cahra';
   (btnElem || document.getElementById(isCahra ? 'btnSettingsTabCahra' : 'btnSettingsTabSocs'))?.classList.add('active');
@@ -819,7 +809,7 @@ async function saveCahraRecord() {
       if (scope === 'common') payload.type = type;
       else payload.company_name = companyName || null;
 
-      const { data, error } = await sb.from('ws_smelter_cahra').update(payload).eq('id', recordId)
+      const { data, error } = await sb.from('ws_minerals_cahra').update(payload).eq('id', recordId)
         .select(selectCols).single();
       if (error) throw error;
 
@@ -871,12 +861,12 @@ async function saveCahraRecord() {
       });
 
       if (toInsert.length) {
-        const { data, error } = await sb.from('ws_smelter_cahra').insert(toInsert).select(selectCols);
+        const { data, error } = await sb.from('ws_minerals_cahra').insert(toInsert).select(selectCols);
         if (error) throw error;
         (data || []).forEach(d => targetList.push(mapRow(d)));
       }
       for (const upd of toUpdate) {
-        const { data, error } = await sb.from('ws_smelter_cahra')
+        const { data, error } = await sb.from('ws_minerals_cahra')
           .update({ iso_alpha2: upd.iso_alpha2, canonical_country: upd.canonical_country, remarks: upd.remarks, user_id: userId, updated_at: nowIso })
           .eq('id', upd.id).select(selectCols).single();
         if (error) throw error;
@@ -904,7 +894,7 @@ async function deleteCahraRecord(recordId) {
   if (!confirm(`Delete [${scopeDisplayLabel(rec.scope)} / ${rec.type}] ${rec.country}?`)) return;
 
   try {
-    const { error } = await sb.from('ws_smelter_cahra').delete().eq('id', recordId);
+    const { error } = await sb.from('ws_minerals_cahra').delete().eq('id', recordId);
     if (error) throw error;
     if (rec.scope === 'common') cahraCommonRecords = cahraCommonRecords.filter(r => String(r.id) !== String(recordId));
     else cahraUserRecords = cahraUserRecords.filter(r => String(r.id) !== String(recordId));
@@ -1053,9 +1043,9 @@ async function submitCahraParsedUpload() {
 
   try {
     if (commonItems.length) {
-      const { error: delErr } = await sb.from('ws_smelter_cahra').delete().eq('scope', 'common');
+      const { error: delErr } = await sb.from('ws_minerals_cahra').delete().eq('scope', 'common');
       if (delErr) throw delErr;
-      const { data, error: insErr } = await sb.from('ws_smelter_cahra')
+      const { data, error: insErr } = await sb.from('ws_minerals_cahra')
         .insert(commonItems.map(i => ({ scope: 'common', type: i.type, company_id: null, company_name: null, user_id: userId, iso_alpha2: i.isoAlpha2, canonical_country: i.canonicalCountry, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
         .select(selectCols);
       if (insErr) throw insErr;
@@ -1063,9 +1053,9 @@ async function submitCahraParsedUpload() {
     }
 
     if (companyItems.length) {
-      const { error: delErr } = await sb.from('ws_smelter_cahra').delete().eq('scope', 'company').eq('company_id', companyId);
+      const { error: delErr } = await sb.from('ws_minerals_cahra').delete().eq('scope', 'company').eq('company_id', companyId);
       if (delErr) throw delErr;
-      const { data, error: insErr } = await sb.from('ws_smelter_cahra')
+      const { data, error: insErr } = await sb.from('ws_minerals_cahra')
         .insert(companyItems.map(i => ({ scope: 'company', type: 'User-defined', company_id: companyId, company_name: companyName || null, user_id: userId, iso_alpha2: i.isoAlpha2, canonical_country: i.canonicalCountry, country_name: i.country, remarks: i.remarks, updated_at: nowIso })))
         .select(selectCols);
       if (insErr) throw insErr;
@@ -1146,7 +1136,7 @@ async function saveSocsRecord() {
       const payload = { cid, metal: mInfo?.metal || null, facility_name: mInfo?.facilityName || null, country: mInfo?.country || null, remarks: rawRemarks || null, user_id: userId, updated_at: nowIso };
       if (scope === 'company') payload.company_name = companyName || null;
 
-      const { data, error } = await sb.from('ws_smelter_socs').update(payload).eq('id', recordId)
+      const { data, error } = await sb.from('ws_minerals_socs').update(payload).eq('id', recordId)
         .select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at').single();
       if (error) throw error;
 
@@ -1187,12 +1177,12 @@ async function saveSocsRecord() {
       }
 
       if (toInsert.length) {
-        const { data, error } = await sb.from('ws_smelter_socs').insert(toInsert).select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at');
+        const { data, error } = await sb.from('ws_minerals_socs').insert(toInsert).select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at');
         if (error) throw error;
         (data || []).forEach(d => targetList.push(mapRow(d)));
       }
       for (const upd of toUpdate) {
-        const { data, error } = await sb.from('ws_smelter_socs').update({ metal: upd.metal, facility_name: upd.facility_name, country: upd.country, remarks: upd.remarks, user_id: userId, updated_at: nowIso }).eq('id', upd.id).select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at').single();
+        const { data, error } = await sb.from('ws_minerals_socs').update({ metal: upd.metal, facility_name: upd.facility_name, country: upd.country, remarks: upd.remarks, user_id: userId, updated_at: nowIso }).eq('id', upd.id).select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at').single();
         if (error) throw error;
         const idx = targetList.findIndex(r => String(r.id) === String(upd.id));
         if (idx >= 0) targetList[idx] = mapRow(data);
@@ -1218,7 +1208,7 @@ async function deleteSocsRecord(recordId) {
   if (!confirm(`Delete [${scopeDisplayLabel(rec.scope)}] ${rec.cid}?`)) return;
 
   try {
-    const { error } = await sb.from('ws_smelter_socs').delete().eq('id', recordId);
+    const { error } = await sb.from('ws_minerals_socs').delete().eq('id', recordId);
     if (error) throw error;
     if (rec.scope === 'common') socsCommonRecords = socsCommonRecords.filter(r => String(r.id) !== String(recordId));
     else socsUserRecords = socsUserRecords.filter(r => String(r.id) !== String(recordId));
@@ -1246,7 +1236,6 @@ function switchSmelterSubTab(tab, btnElem) {
     updateSmelterDashboardCounts();
     renderSmelterHistoryTable();
   } else if (tab === 'analysis') document.getElementById('smelterAnalysisInput')?.focus();
-  else if (tab === 'settings') renderCurrentSettingsTable();
 }
 
 function normalizeCellValue(_colIdx, val) {
@@ -1443,9 +1432,11 @@ function memoizeAndDeduplicateSmelterRows(rawRows) {
       if (cid && cid !== '-') seen.add(cid);
       const row = Array.isArray(r) ? [...r] : Object.values(r);
       row[0] = no++;
-      row._cahra = determineCahraClassification(row[cIdx]);
+      row._cahra = hasMineralsAccess() ? determineCahraClassification(row[cIdx]) : '-';
       row._rmap = normalizeRmapStatus(row[rmapIdx]);
-      row._socs = masterIdsSet.has(cid) ? 'Y (Common)' : (activeUserDefinedSocsMap.has(cid) ? 'Y (User)' : '-');
+      row._socs = hasMineralsAccess()
+        ? (masterIdsSet.has(cid) ? 'Common' : (activeUserDefinedSocsMap.has(cid) ? 'User-defined' : '-'))
+        : '-';
       row._norm = {};
       result.push(row);
     }
@@ -1454,65 +1445,53 @@ function memoizeAndDeduplicateSmelterRows(rawRows) {
 }
 
 async function initSmelterModule() {
-  loadSavedCahraConfig();
-  loadSavedUserSocsConfig();
+  const canMinerals = hasMineralsAccess();
+  if (canMinerals) {
+    loadSavedCahraConfig();
+    loadSavedUserSocsConfig();
+  }
   buildHeaderIndexMap();
 
   const cached = await loadSmelterFromDB();
   if (cached?.rows?.length) {
     consolidatedHeaderStore = cached.headers?.length >= 12 ? cached.headers : consolidatedHeaderStore;
     buildHeaderIndexMap();
-    if (cached.cahraCommonRows?.length) processCahraCommonData(cached.cahraCommonRows);
+    if (canMinerals && cached.cahraCommonRows?.length) processCahraCommonData(cached.cahraCommonRows);
     consolidatedDataStore = memoizeAndDeduplicateSmelterRows(cached.rows);
     window.consolidatedDataStore = consolidatedDataStore;
     rebuildSmelterMasterCidMap();
     smelterCurrentLastUpdated = cached.lastUpdated || '';
     smelterHistoryRows = cached.historyDiffs || [];
 
-    if (cached.socRecords?.length || cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows, cached.socRecords);
-    else updateMergedSocsSet();
-
-    updateCahraModalUI();
+    if (canMinerals) {
+      if (cached.socRecords?.length || cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows, cached.socRecords);
+      else updateMergedSocsSet();
+      updateCahraModalUI();
+    }
     renderSmelterViewerTable();
     filterSmelterTableRows();
     renderSmelterHistoryTable();
     fetchSmelterData('', false);
   } else {
-    updateCahraModalUI();
-    updateMergedSocsSet();
+    if (canMinerals) {
+      updateCahraModalUI();
+      updateMergedSocsSet();
+    }
     await fetchSmelterData('', true);
   }
 }
 
-async function fetchSmelterRowsFromSupabase() {
+async function fetchMineralsRiskConfigs() {
   const sb = getSmelterSupabase();
-  if (!sb) throw new Error('Supabase client is not initialized.');
-  const { data: rowsObj, error } = await sb.from('ws_smelter_log').select('*').range(0, 4999);
-  if (error) throw error;
-  if (!Array.isArray(rowsObj) || !rowsObj.length) return { headers: [], rows: [] };
-  const headers = Object.keys(rowsObj[0]);
-  return { headers, rows: rowsObj.map(obj => headers.map(h => obj[h] ?? '')) };
-}
-
-async function fetchSmelterData() {
-  if (smelterIsFetching) return;
-  const sb = getSmelterSupabase();
-  if (!sb) return;
-
-  smelterIsFetching = true;
+  if (!sb || !hasMineralsAccess()) return;
   loadSavedCahraConfig();
   loadSavedUserSocsConfig();
   const { companyId, userId: currentUserId } = await getSmelterCompanyContext();
 
   try {
-    const [supaData, cahraRes, socsRes, histRes] = await Promise.all([
-      fetchSmelterRowsFromSupabase(),
-      sb.from('ws_smelter_cahra').select('id, scope, type, company_id, user_id, iso_alpha2, canonical_country, country_name, remarks, updated_at'),
-      sb.from('ws_smelter_socs').select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at'),
-      sb.from('ws_smelter_summary_history')
-        .select('id, logged_at, cmrt, emrt, amrt, revision, eligible, public, total, unique_id, conformant, active, identified, removed, others')
-        .order('id', { ascending: false })
-        .limit(200)
+    const [cahraRes, socsRes] = await Promise.all([
+      sb.from('ws_minerals_cahra').select('id, scope, type, company_id, user_id, iso_alpha2, canonical_country, country_name, remarks, updated_at'),
+      sb.from('ws_minerals_socs').select('id, scope, company_id, user_id, cid, metal, facility_name, country, remarks, updated_at')
     ]);
 
     const cahraRows = Array.isArray(cahraRes.data) ? cahraRes.data : [];
@@ -1542,6 +1521,49 @@ async function fetchSmelterData() {
     })) : [];
     processSoCsData(['CID', 'Metal', 'Name', 'Country', 'Remarks'], socCommonRows, socCommonRecords);
     processUserSoCsData(userSocItems);
+    await updateSmelterSettingsCacheInDB();
+    if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+  } catch (e) {
+    console.error('fetchMineralsRiskConfigs error:', e);
+  }
+}
+
+async function fetchSmelterRowsFromSupabase() {
+  const sb = getSmelterSupabase();
+  if (!sb) throw new Error('Supabase client is not initialized.');
+  const { data: rowsObj, error } = await sb.from('ws_smelter_log').select('*').range(0, 4999);
+  if (error) throw error;
+  if (!Array.isArray(rowsObj) || !rowsObj.length) return { headers: [], rows: [] };
+  const headers = Object.keys(rowsObj[0]);
+  return { headers, rows: rowsObj.map(obj => headers.map(h => obj[h] ?? '')) };
+}
+
+async function fetchSmelterData() {
+  if (smelterIsFetching) return;
+  const sb = getSmelterSupabase();
+  if (!sb) return;
+
+  smelterIsFetching = true;
+  const canMinerals = hasMineralsAccess();
+  if (canMinerals) {
+    loadSavedCahraConfig();
+    loadSavedUserSocsConfig();
+  } else {
+    cahraCommonRecords = []; cahraUserRecords = [];
+    socsCommonRecords = []; socsUserRecords = [];
+    rebuildCahraAnalysisSets();
+    rebuildSocsDerivedStores();
+  }
+
+  try {
+    const [supaData, histRes] = await Promise.all([
+      fetchSmelterRowsFromSupabase(),
+      sb.from('ws_smelter_summary_history')
+        .select('id, logged_at, cmrt, emrt, amrt, revision, eligible, public, total, unique_id, conformant, active, identified, removed, others')
+        .order('id', { ascending: false })
+        .limit(200),
+      canMinerals ? fetchMineralsRiskConfigs() : Promise.resolve()
+    ]);
 
     const rawHistoryRows = Array.isArray(histRes?.data) ? histRes.data : [];
     const latestLoggedAt = rawHistoryRows[0]?.logged_at;
@@ -1556,9 +1578,10 @@ async function fetchSmelterData() {
       window.consolidatedDataStore = consolidatedDataStore;
       rebuildSmelterMasterCidMap();
 
-      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, cahraCommonRows, smelterHistoryRows);
+      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, canMinerals ? cahraCommonRecords : [], smelterHistoryRows);
       renderSmelterViewerTable();
       filterSmelterTableRows();
+      if (canMinerals && window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
     }
     return { status: 'success', lastUpdated: smelterCurrentLastUpdated };
   } catch (e) {
@@ -1771,8 +1794,6 @@ function buildDisplayColumnMap() {
     { origIdx: getColIndex('level'), header: 'Level', colClass: 'col-sm-level', isMulti: true },
     { origIdx: getColIndex('rmap'), header: 'DD Status', colClass: 'col-sm-dd', isMulti: true },
     { origIdx: getColIndex('country'), header: 'Country', colClass: 'col-sm-country', isMulti: false },
-    { origIdx: 'CAHRA', header: 'CAHRA Basis', colClass: 'col-sm-cahra', isMulti: true, isCustom: true },
-    { origIdx: 'SOCS', header: 'SoCs', colClass: 'col-sm-socs', isMulti: true, isCustom: true },
     { origIdx: getColIndex('name'), header: 'Standard Facility Name', colClass: 'col-sm-name', isMulti: false },
     { origIdx: getColIndex('audit'), header: 'Auditted/Cycle/Reaudit', colClass: 'col-sm-audit', isMulti: false, isAuditCycle: true }
   ];
@@ -2041,17 +2062,12 @@ function runSmelterAnalysis() {
   const masterMap = new Map();
   consolidatedDataStore.forEach(r => { const sid = trimVal(r[idIdx]).toUpperCase(); if (sid && !masterMap.has(sid)) masterMap.set(sid, r); });
 
-  const masterIdsSet = new Set(socMasterRows.map(r => trimVal(r[0]).toUpperCase()).filter(Boolean));
-  const masterRemarksMap = new Map(socMasterRows.map(r => [trimVal(r[0]).toUpperCase(), trimVal(r[4])]));
-
   smelterAnalysisRawRows = ids.map(id => {
-    const userSoc = masterIdsSet.has(id) ? 'Y (Common)' : (activeUserDefinedSocsMap.has(id) ? 'Y (User)' : '-');
-    const remarks = masterIdsSet.has(id) ? (masterRemarksMap.get(id) || '-') : (activeUserDefinedSocsMap.get(id)?.remarks || '-');
     if (masterMap.has(id)) {
       const r = masterMap.get(id);
-      return { metal: r[metalIdx] || '-', smelterId: r[idIdx] || id, opStatus: getRowCellValue(r, opIdx), level: getRowCellValue(r, levelIdx), rmapStatus: r._rmap, country: r[cIdx] || '-', cahra: r._cahra, userSoc, smelterName: r[nameIdx] || '-', remarks };
+      return { metal: r[metalIdx] || '-', smelterId: r[idIdx] || id, opStatus: getRowCellValue(r, opIdx), level: getRowCellValue(r, levelIdx), rmapStatus: r._rmap, country: r[cIdx] || '-', smelterName: r[nameIdx] || '-', remarks: '-' };
     }
-    return { metal: '-', smelterId: id, opStatus: '-', level: '-', rmapStatus: 'Unmatched', country: '-', cahra: '-', userSoc, smelterName: 'Unknown / Not in Master DB', remarks };
+    return { metal: '-', smelterId: id, opStatus: '-', level: '-', rmapStatus: 'Unmatched', country: '-', smelterName: 'Unknown / Not in Master DB', remarks: '-' };
   });
 
   activeAnalysisKpiFilterSet.clear();
@@ -2062,7 +2078,7 @@ function runSmelterAnalysis() {
   document.getElementById('smelterAnalysisResultCard')?.style.setProperty('display', 'block');
 
   smelterAnalysisFilters = {};
-  smelterAnalysisMultiFilters = { opStatus: new Set(), level: new Set(), rmapStatus: new Set(), cahra: new Set(), userSoc: new Set() };
+  smelterAnalysisMultiFilters = { opStatus: new Set(), level: new Set(), rmapStatus: new Set() };
   resetSmelterAnalysisFilterInputs();
   filterSmelterAnalysisRows();
 }
@@ -2072,21 +2088,19 @@ function renderSmelterAnalysisKpiBar() {
   if (!kpiBar) return;
 
   const total = smelterAnalysisRawRows.length;
-  let conf = 0, act = 0, ident = 0, unmatch = 0, others = 0, socs = 0;
+  let conf = 0, act = 0, ident = 0, unmatch = 0, others = 0;
   smelterAnalysisRawRows.forEach(r => {
     if (r.rmapStatus === 'Conformant') conf++;
     else if (r.rmapStatus === 'Active') act++;
     else if (r.rmapStatus === 'Identified') ident++;
     else if (r.rmapStatus === 'Unmatched') unmatch++;
     else others++;
-    if (r.userSoc?.startsWith('Y')) socs++;
   });
 
   const chips = [
     { key: 'ALL', label: '📥 Input IDs:', count: total, active: !activeAnalysisKpiFilterSet.size },
     { key: 'EXCEPT_CONF', label: '⚠️ Except Conformant:', count: total - conf, active: activeAnalysisKpiFilterSet.has('EXCEPT_CONF'), color: '#d97706' },
-    { key: 'EXCEPT_CONF_ACT', label: '🚨 Except Conformant & Active:', count: total - conf - act, active: activeAnalysisKpiFilterSet.has('EXCEPT_CONF_ACT'), color: '#7c3aed' },
-    { key: 'SOCS', label: '📋 Smelters of Concern:', count: socs, active: activeAnalysisKpiFilterSet.has('SOCS'), color: '#dc2626' }
+    { key: 'EXCEPT_CONF_ACT', label: '🚨 Except Conformant & Active:', count: total - conf - act, active: activeAnalysisKpiFilterSet.has('EXCEPT_CONF_ACT'), color: '#7c3aed' }
   ];
 
   kpiBar.innerHTML = chips.map(c => `
@@ -2112,7 +2126,7 @@ function toggleAnalysisKpiFilter(type) {
 
 function resetSmelterAnalysisFilterInputs() {
   document.querySelectorAll('#smelterAnalysisFilterRow .filter-input').forEach(inp => { inp.value = ''; });
-  ['opStatus', 'level', 'rmapStatus', 'cahra', 'userSoc'].forEach(k => {
+  ['opStatus', 'level', 'rmapStatus'].forEach(k => {
     smelterAnalysisMultiFilters[k]?.clear();
     WsDropdown.syncLabel(`analysisMsText_${k}`, smelterAnalysisMultiFilters[k], `analysisChkAll_${k}`);
   });
@@ -2184,7 +2198,6 @@ function filterSmelterAnalysisRows() {
       let ok = false;
       if (activeAnalysisKpiFilterSet.has('EXCEPT_CONF') && r.rmapStatus !== 'Conformant') ok = true;
       if (activeAnalysisKpiFilterSet.has('EXCEPT_CONF_ACT') && r.rmapStatus !== 'Conformant' && r.rmapStatus !== 'Active') ok = true;
-      if (activeAnalysisKpiFilterSet.has('SOCS') && r.userSoc?.startsWith('Y')) ok = true;
       if (!ok) return false;
     }
     for (const [propKey, kw] of Object.entries(smelterAnalysisFilters)) {
@@ -2192,8 +2205,7 @@ function filterSmelterAnalysisRows() {
     }
     for (const [key, set] of Object.entries(smelterAnalysisMultiFilters)) {
       if (!set?.size) continue;
-      if (key === 'cahra') { if (!matchesCahraCriteria(r[key], set)) return false; }
-      else if (!cleanVal(r[key]) ? (!set.has('(blank)') && !set.has('Unassigned')) : !set.has(r[key])) return false;
+      if (!cleanVal(r[key]) ? (!set.has('(blank)') && !set.has('Unassigned')) : !set.has(r[key])) return false;
     }
     return true;
   });
@@ -2207,13 +2219,11 @@ function renderSmelterAnalysisTable() {
   if (badge) badge.textContent = `Showing ${smelterAnalysisFilteredRows.length} of ${smelterAnalysisRawRows.length} records`;
 
   if (!smelterAnalysisFilteredRows.length) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">No matching analysis records found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state-row text-sm">No matching analysis records found.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = smelterAnalysisFilteredRows.map((r, i) => {
-    const userSoc = r.userSoc?.startsWith('Y') ? r.userSoc : '';
-    return `
+  tbody.innerHTML = smelterAnalysisFilteredRows.map((r, i) => `
       <tr>
         <td class="data-cell text-center text-muted text-sm">${i + 1}</td>
         <td class="data-cell text-center text-sm">${escapeHtml(cleanVal(r.metal))}</td>
@@ -2222,19 +2232,16 @@ function renderSmelterAnalysisTable() {
         <td class="data-cell text-center text-sm">${escapeHtml(cleanVal(r.level))}</td>
         <td class="data-cell text-center">${getStatusBadge(r.rmapStatus)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(cleanVal(r.country))}">${escapeHtml(cleanVal(r.country))}</td>
-        <td class="data-cell text-center">${getCahraBadge(r.cahra)}</td>
-        <td class="data-cell text-center ${userSoc ? 'text-danger' : ''}" style="font-size:0.80rem;">${escapeHtml(userSoc)}</td>
         <td class="data-cell text-left cell-ellipsis text-sm" title="${escapeHtmlAttr(r.smelterName)}">${escapeHtml(r.smelterName)}</td>
         <td class="data-cell text-left cell-remarks text-sm" title="${escapeHtmlAttr(cleanVal(r.remarks))}">${escapeHtml(cleanVal(r.remarks))}</td>
-      </tr>`;
-  }).join('');
+      </tr>`).join('');
 }
 
 async function copySmelterAnalysisTable() {
   if (!smelterAnalysisFilteredRows.length) return alert('No analysis records available to copy.');
   const btn = document.getElementById('btnCopySmelterAnalysis');
-  const headers = ['No.', 'Metal', 'CID', 'Operation', 'Level', 'DD Status', 'Country', 'CAHRA Basis', 'Smelter of Concern', 'Standard Facility Name', 'Remarks'];
-  const rowsData = smelterAnalysisFilteredRows.map((r, i) => [i + 1, r.metal, r.smelterId, r.opStatus, r.level, r.rmapStatus, r.country, r.cahra, r.userSoc, r.smelterName, r.remarks || '-']);
+  const headers = ['No.', 'Metal', 'CID', 'Operation', 'Level', 'DD Status', 'Country', 'Standard Facility Name', 'Remarks'];
+  const rowsData = smelterAnalysisFilteredRows.map((r, i) => [i + 1, r.metal, r.smelterId, r.opStatus, r.level, r.rmapStatus, r.country, r.smelterName, r.remarks || '-']);
   const ok = await copyFormattedTableToClipboard(headers, rowsData, btn, btn?.innerHTML || '📋 Copy');
   if (!ok) alert('Failed to copy table to clipboard.');
 }
@@ -2251,6 +2258,7 @@ Object.assign(window, {
   getColIndex,
   initSmelterModule,
   fetchSmelterData,
+  fetchMineralsRiskConfigs,
   clearSmelterIndexedDB,
   toggleSmelterDropdown,
   onSmelterFilterChange,

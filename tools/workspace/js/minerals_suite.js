@@ -200,7 +200,9 @@ window.MineralsSuite = (function () {
   // ==========================================
   async function init() {
     setupDropZoneEvents();
-    await fetchInitialSupabaseData();
+    const tasks = [fetchInitialSupabaseData()];
+    if (typeof fetchMineralsRiskConfigs === 'function') tasks.push(fetchMineralsRiskConfigs());
+    await Promise.all(tasks);
     state.initialized = true;
   }
 
@@ -250,6 +252,12 @@ window.MineralsSuite = (function () {
     if (btnElem) btnElem.classList.add('active');
     if (tabKey === 'workspace') document.getElementById('mineralsSubPaneWorkspace')?.classList.add('active');
     else if (tabKey === 'vendors') { document.getElementById('mineralsSubPaneVendors')?.classList.add('active'); renderVendorMasterTable(); }
+    else if (tabKey === 'settings') {
+      document.getElementById('mineralsSubPaneSettings')?.classList.add('active');
+      if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
+      if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
+      if (typeof renderCurrentSettingsTable === 'function') renderCurrentSettingsTable();
+    }
   }
 
   async function ensureProjectBackupsLoaded() {
@@ -742,7 +750,7 @@ window.MineralsSuite = (function () {
     });
 
     tbody.innerHTML = filtered.map(r => {
-      const socVal = r.socs?.startsWith('Y') ? r.socs : '';
+      const socVal = MineralsParser.normalizeSocValue(r.socs);
       return `
         <tr>
           <td class="data-cell cell-left cell-ellipsis text-main" style="padding-left:10px;" title="${escapeHtmlAttr(r.supplierLabel)}">${escapeHtml(r.supplierLabel)}</td>
@@ -750,7 +758,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center font-mono">${r.cidHtml}</td>
           <td class="data-cell cell-center">${r.statusHtml}</td>
           <td class="data-cell cell-center">${r.cahraHtml}</td>
-          <td class="data-cell cell-center text-danger">${escapeHtml(socVal)}</td>
+          <td class="data-cell cell-center">${escapeHtml(socVal)}</td>
           <td class="data-cell cell-center">${MineralsParser.getLevelBadge(cleanVal(r.level))}</td>
           <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.facName))}">${escapeHtml(cleanVal(r.facName))}</td>
           <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.country))}">${escapeHtml(cleanVal(r.country))}</td>
@@ -803,7 +811,7 @@ window.MineralsSuite = (function () {
     tbody.innerHTML = filtered.map(r => {
       const statusHtml = (isCompleted && r.diffStatusHtml) ? r.diffStatusHtml : r.statusHtml;
       const cahraHtml = (isCompleted && r.diffCahraHtml) ? r.diffCahraHtml : r.cahraHtml;
-      const socsHtml = (isCompleted && r.diffSocsHtml) ? r.diffSocsHtml : (r.socs?.startsWith('Y') ? `<span class="text-danger">${escapeHtml(r.socs)}</span>` : '');
+      const socsHtml = (isCompleted && r.diffSocsHtml) ? r.diffSocsHtml : MineralsParser.getSocBadge(r.socs);
       return `
         <tr style="${isCompleted && r.isChanged ? 'background-color:#fffbeb;' : ''}">
           <td class="data-cell cell-center">${escapeHtml(cleanVal(r.metal))}</td>
@@ -1816,7 +1824,7 @@ window.MineralsSuite = (function () {
         <td class="data-cell cell-center font-mono">${r.cidHtml}</td>
         <td class="data-cell cell-center">${r.statusHtml}</td>
         <td class="data-cell cell-center">${r.cahraHtml}</td>
-        <td class="data-cell cell-center text-danger">${escapeHtml(r.socs?.startsWith('Y') ? r.socs : '')}</td>
+        <td class="data-cell cell-center">${escapeHtml(MineralsParser.normalizeSocValue(r.socs))}</td>
         <td class="data-cell cell-center">${MineralsParser.getLevelBadge(cleanVal(r.level))}</td>
         <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.facName))}">${escapeHtml(cleanVal(r.facName))}</td>
         <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(cleanVal(r.country))}">${escapeHtml(cleanVal(r.country))}</td>
@@ -2173,7 +2181,7 @@ window.MineralsSuite = (function () {
           if ((tableType === 'all' || tableType === 'unique' || tableType === 'mine' || tableType === 'bsc') && key === 'status') return MineralsParser.getStatusBadge(v);
           if (key === 'cahra') return MineralsParser.getCahraBadge(v);
           if (key === 'level') return MineralsParser.getLevelBadge(v);
-          if (key === 'socs' && v.startsWith('Y')) return `<span class="text-danger font-semibold">${escapeHtml(v)}</span>`;
+          if (key === 'socs') return MineralsParser.getSocBadge(v);
           return escapeHtml(v);
         },
         onSelectAll: chk => {
@@ -2213,6 +2221,13 @@ window.MineralsSuite = (function () {
     openAddVendorModal, openEditVendorModal, submitVendorFormModal,
     openMrtInspectionDrawer,
     getActiveProjectData: () => state.activeProjectData,
+    invalidateSmelterCache: () => {
+      invalidateSmelterAggregationCache();
+      if (state.activeProjectId) {
+        renderAllSmeltersTable();
+        renderUniqueSmeltersTable();
+      }
+    },
     toggleDropdown
   };
 })();
