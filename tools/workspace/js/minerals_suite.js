@@ -286,6 +286,8 @@ window.MineralsSuite = (function () {
       'Scope Class': row.scope_class || '',
       'Status': row.status || 'Pending',
       'Smelter Verification': row.smelter_verification || '',
+      'Quality Status': row.quality_status || '',
+      'Effective Date': row.effective_date || '',
       'Reported Smelters Count': Number(row.reported_smelters_count) || cidsArr.length,
       'Reported CIDs': cidsArr,
       'Issue Details': Array.isArray(row.issue_details) ? row.issue_details : [],
@@ -506,7 +508,7 @@ window.MineralsSuite = (function () {
       const sb = getSb();
       const { data: rows, error } = await sb
         .from('ws_minerals_submissions')
-        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
+        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, quality_status, effective_date, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
         .eq('project_id', projectId).neq('status', 'Deleted').order('created_at', { ascending: true });
       if (error) throw error;
 
@@ -734,6 +736,14 @@ window.MineralsSuite = (function () {
     return MineralsParser.evaluateQuality(backup, slot['Created At'] || slot['Updated At'], slot['Scope Class']);
   }
 
+  function getSlotQualityLabel(slot) {
+    if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) return '';
+    const stored = cleanVal(slot['Quality Status']);
+    if (stored) return stored;
+    const qEval = getSlotQualityEval(slot);
+    return qEval ? qEval.overall : '';
+  }
+
   function formatSlotVersionNumber(rawVer) {
     const s = cleanVal(rawVer);
     if (!s) return '';
@@ -837,15 +847,15 @@ window.MineralsSuite = (function () {
 
     const matched = slots.filter(s => {
       const meta = getSlotDeclarationMeta(s);
+      const effDateDisplay = meta.effectiveDate || cleanVal(s['Effective Date']);
       const verNum = formatSlotVersionNumber(s['Template Version']);
       const smelterLabel = getSlotSmelterLabel(s);
-      const qEval = getSlotQualityEval(s);
-      const qualityLabel = qEval ? qEval.overall : '';
+      const qualityLabel = getSlotQualityLabel(s);
       if (f.tmplName && !(s['Company Name (Template)'] || '').toLowerCase().includes(f.tmplName)) return false;
       if (f.masterName && !(s['Company Name (Master)'] || '').toLowerCase().includes(f.masterName)) return false;
       if (f.version && !verNum.toLowerCase().includes(f.version) && !(s['Template Version'] || '').toLowerCase().includes(f.version)) return false;
       if (!checkMultiMatch(meta.scope, f.scope)) return false;
-      if (f.effDate && !meta.effectiveDate.toLowerCase().includes(f.effDate)) return false;
+      if (f.effDate && !effDateDisplay.toLowerCase().includes(f.effDate)) return false;
       if (!checkMultiMatch(s['Status'], f.status)) return false;
       if (!checkMultiMatch(smelterLabel, f.verify)) return false;
       if (!checkMultiMatch(qualityLabel, f.quality)) return false;
@@ -863,8 +873,9 @@ window.MineralsSuite = (function () {
       const remarks = cleanVal(slot['Remarks']);
       const versionNum = formatSlotVersionNumber(slot['Template Version']);
       const meta = getSlotDeclarationMeta(slot);
+      const effDateDisplay = meta.effectiveDate || cleanVal(slot['Effective Date']);
       const smelterLabel = getSlotSmelterLabel(slot);
-      const qEval = getSlotQualityEval(slot);
+      const qualityLabel = getSlotQualityLabel(slot);
 
       const tmplCellHtml = tmplName
         ? (hasSubmission
@@ -875,13 +886,19 @@ window.MineralsSuite = (function () {
       const smelterVariant = smelterLabel === 'All Conformant'
         ? 'ok'
         : (smelterLabel === 'All Conformant or Active' ? 'warn' : 'nok');
+      const smelterCopyBtn = (hasSubmission && smelterLabel !== 'All Conformant')
+        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm mq-copy-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotNonConformantSmelters(this.getAttribute('data-sid'))" data-tooltip="Copy non-conformant smelters for email">${SLOT_ACTION_ICONS.copy}</button>`
+        : '';
       const verifyHtml = hasSubmission
-        ? `<a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))">${renderStatusIndicator(smelterVariant, `${smelterLabel} (Click to inspect smelters)`)}</a>`
+        ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))">${renderStatusIndicator(smelterVariant, `${smelterLabel} (Click to inspect smelters)`)}</a>${smelterCopyBtn}</div>`
         : '';
 
+      const qualityCopyBtn = (hasSubmission && qualityLabel === 'Attention Required')
+        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm mq-copy-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotQualityWarnings(this.getAttribute('data-sid'))" data-tooltip="Copy quality warning reasons for email">${SLOT_ACTION_ICONS.copy}</button>`
+        : '';
       const qualityHtml = hasSubmission
-        ? (qEval
-            ? `<a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openQualityInspectionModal(this.getAttribute('data-sid'))">${renderStatusIndicator(qEval.overall === 'Acceptable' ? 'ok' : 'warn', `${qEval.overall} (Click to inspect quality)`)}</a>`
+        ? (qualityLabel
+            ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openQualityInspectionModal(this.getAttribute('data-sid'))">${renderStatusIndicator(qualityLabel === 'Acceptable' ? 'ok' : 'warn', `${qualityLabel} (Click to inspect quality)`)}</a>${qualityCopyBtn}</div>`
             : '<span class="text-muted">-</span>')
         : '';
 
@@ -915,7 +932,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-left cell-ellipsis text-body"><div class="flex-start gap-1" style="max-width:100%;"><span class="cell-ellipsis" title="${escapeHtmlAttr(masterName)}">${masterName ? escapeHtml(masterName) : '<span class="text-muted">(Unmapped)</span>'}</span>${editMapBtn}</div></td>
           <td class="data-cell cell-center font-mono text-body" title="${escapeHtmlAttr(cleanVal(slot['Template Version']))}">${escapeHtml(versionNum)}</td>
           <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.scope)}">${escapeHtml(meta.scope)}</td>
-          <td class="data-cell cell-center font-mono text-muted" title="${escapeHtmlAttr(meta.effectiveDate)}">${escapeHtml(meta.effectiveDate)}</td>
+          <td class="data-cell cell-center font-mono text-muted" title="${escapeHtmlAttr(effDateDisplay)}">${escapeHtml(effDateDisplay)}</td>
           <td class="data-cell cell-center" style="color:${isSubmitted ? 'var(--primary-green)' : '#94a3b8'};">${escapeHtml(slot['Status'])}</td>
           <td class="data-cell cell-center">${verifyHtml}</td>
           <td class="data-cell cell-center">${qualityHtml}</td>
@@ -1611,6 +1628,8 @@ window.MineralsSuite = (function () {
       uploadedStoragePath = newStoragePath;
 
       updateSyncBadge('Saving to DB...');
+      const declSummary = MineralsParser.extractDeclarationSummary(parsed.fullBackup, parsed.summary.scopeClass || '');
+      const qualityEval = MineralsParser.evaluateQuality(parsed.fullBackup, parsed.fullBackup.uploadedAt, parsed.summary.scopeClass || '');
       const { data: savedRow, error: dbErr } = await sb
         .from('ws_minerals_submissions')
         .upsert({
@@ -1618,11 +1637,12 @@ window.MineralsSuite = (function () {
           company_name_template: parsed.summary.companyNameTemplate, company_name_master: currentMaster,
           template_version: parsed.summary.templateVersion, scope_class: parsed.summary.scopeClass || '',
           status: 'Submitted', smelter_verification: parsed.summary.verificationResult,
+          quality_status: qualityEval.overall, effective_date: declSummary.effectiveDate || '',
           reported_smelters_count: parsed.summary.smelterCount, reported_cids: parsed.summary.cids,
           issue_details: parsed.summary.issueDetails || [], file_name: file.name,
           storage_path: newStoragePath, full_backup: parsed.fullBackup, remarks: currentRemarks
         }, { onConflict: 'id' })
-        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
+        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, quality_status, effective_date, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
         .single();
 
       if (dbErr) {
@@ -1752,10 +1772,10 @@ window.MineralsSuite = (function () {
         .insert(selected.map((vendorName, i) => ({
           id: ids[i], company_id: project['Company ID'] || getUserContext().companyId, project_id: state.activeProjectId,
           company_name_template: '', company_name_master: vendorName, template_version: '', scope_class: '',
-          status: 'Pending', smelter_verification: '', reported_smelters_count: 0, reported_cids: [], issue_details: [],
+          status: 'Pending', smelter_verification: '', quality_status: '', effective_date: '', reported_smelters_count: 0, reported_cids: [], issue_details: [],
           file_name: '', storage_path: '', remarks: ''
         })))
-        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at');
+        .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, quality_status, effective_date, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at');
       if (error) throw error;
 
       (inserted || []).forEach(r => state.submissions.push(mapSubmissionRow(r, project['Project Name'])));
@@ -2038,7 +2058,7 @@ window.MineralsSuite = (function () {
       if (newStatus === 'Completed' && oldStatus !== 'Completed') {
         const { data: fullSlots, error: slotsErr } = await sb
           .from('ws_minerals_submissions')
-          .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
+          .select('id, company_id, project_id, company_name_template, company_name_master, template_version, scope_class, status, smelter_verification, quality_status, effective_date, reported_smelters_count, reported_cids, issue_details, file_name, storage_path, remarks, created_at, updated_at')
           .eq('project_id', targetProjId).neq('status', 'Deleted');
         if (slotsErr) throw slotsErr;
 
@@ -2358,6 +2378,100 @@ window.MineralsSuite = (function () {
     modalEl.style.display = 'flex';
   }
 
+  function sortSmelterRowsByDdStatus(rows) {
+    return [...(rows || [])].sort((a, b) => {
+      const sa = cleanVal(a.ddStatus).toLowerCase();
+      const sb = cleanVal(b.ddStatus).toLowerCase();
+      if (sa !== sb) return sa.localeCompare(sb);
+      const ma = cleanVal(a.metal).toLowerCase();
+      const mb = cleanVal(b.metal).toLowerCase();
+      if (ma !== mb) return ma.localeCompare(mb);
+      return cleanVal(a.cid).localeCompare(cleanVal(b.cid));
+    });
+  }
+
+  async function copySlotNonConformantSmelters(slotId) {
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
+    if (!slot) return;
+    const cids = Array.isArray(slot['Reported CIDs']) ? slot['Reported CIDs'] : [];
+    const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
+    const mappedRows = (isCompleted && state.activeProjectData?.snapshot?.slotSmelters?.[slotId])
+      ? state.activeProjectData.snapshot.slotSmelters[slotId]
+      : MineralsParser.mapModalSmelterRows(cids, window.consolidatedDataStore || []);
+
+    const nonConf = sortSmelterRowsByDdStatus(mappedRows.filter(r => r.ddStatus !== 'Conformant'));
+    if (!nonConf.length) return showToast('All reported smelters are Conformant.');
+
+    const headers = ['Metal', 'CID', 'DD Status', 'CAHRA Basis', 'SoCs', 'Level', 'Standard Facility Name', 'Country'];
+    const rowsData = nonConf.map(r => [
+      cleanVal(r.metal),
+      cleanVal(r.cid),
+      cleanVal(r.ddStatus),
+      cleanVal(r.cahra),
+      MineralsParser.normalizeSocValue(r.socs),
+      cleanVal(r.level),
+      cleanVal(r.facName),
+      cleanVal(r.country)
+    ]);
+
+    const ok = await MineralsParser.copyFormattedTable(headers, rowsData);
+    showToast(ok ? `Copied ${rowsData.length} non-conformant smelter(s) for email.` : 'Copy failed.', !ok);
+  }
+
+  async function copySlotQualityWarnings(slotId) {
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
+    if (!slot) return;
+    if (!state.activeProjectData?.backupsLoaded) {
+      await ensureProjectBackupsLoaded();
+    }
+    const evalRes = getSlotQualityEval(slot);
+    if (!evalRes) return showToast('Quality check data is not available.', true);
+
+    const nokChecks = evalRes.checks.filter(c => c.status === 'NOK');
+    if (!nokChecks.length) return showToast('No quality warnings to copy.');
+
+    const formatWarningDetail = chk => {
+      if (chk.key === 'completeness') {
+        return `${chk.detail} (Required fields remaining to be completed - Checker D2)`;
+      }
+      if (chk.key === 'effectiveDate' && chk.windowText) {
+        return `${chk.detail} (Valid window: ${chk.windowText})`;
+      }
+      if (chk.key === 'responseRate' && Array.isArray(chk.minerals) && chk.minerals.length) {
+        return chk.minerals.map(m => `${m.name}: ${m.answer}`).join(' / ');
+      }
+      return chk.detail || '';
+    };
+
+    const htmlRows = nokChecks.map((chk, i) => {
+      const bg = i % 2 === 1 ? '#fafafa' : '#ffffff';
+      let detailHtml = escapeHtml(formatWarningDetail(chk));
+      if (chk.key === 'responseRate' && Array.isArray(chk.minerals) && chk.minerals.length) {
+        detailHtml = chk.minerals.map(m => `${escapeHtml(m.name)}: ${escapeHtml(m.answer)}`).join('<br>');
+      }
+      return `<tr style="background-color:${bg};"><td style="border:1px solid #cbd5e1; padding:7px 12px; font-weight:500; color:#0f172a; text-align:left; white-space:nowrap;">${escapeHtml(chk.label)}</td><td style="border:1px solid #cbd5e1; padding:7px 12px; color:#334155; text-align:left;">${detailHtml}</td></tr>`;
+    }).join('');
+
+    const tableHtml = `<table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse; font-family:'Pretendard','Inter',sans-serif,Arial; font-size:12px; color:#334155; border:1px solid #cbd5e1; width:auto;"><thead style="background-color:#f8fafc;"><tr><th style="border:1px solid #cbd5e1; padding:7px 12px; font-weight:600; color:#0f172a; text-align:left; white-space:nowrap;">Quality Check Item</th><th style="border:1px solid #cbd5e1; padding:7px 12px; font-weight:600; color:#0f172a; text-align:left; white-space:nowrap;">Warning Details</th></tr></thead><tbody>${htmlRows}</tbody></table>`;
+    const plainText = nokChecks.map(chk => `- ${chk.label}: ${formatWarningDetail(chk)}`).join('\n');
+
+    try {
+      if (navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/html': new Blob([tableHtml], { type: 'text/html' }),
+            'text/plain': new Blob([plainText], { type: 'text/plain' })
+          })
+        ]);
+      } else {
+        await navigator.clipboard.writeText(plainText);
+      }
+      showToast(`Copied ${nokChecks.length} quality warning(s) for email.`);
+    } catch (err) {
+      showToast(`[Copy Error] ${err.message}`, true);
+    }
+  }
+
   function openSmelterVerificationModal(slotId) {
     const slot = state.submissions.find(s => s['Slot ID'] === slotId);
     if (!slot) return;
@@ -2376,7 +2490,6 @@ window.MineralsSuite = (function () {
           <div id="minVerifModalDisclaimerBar" class="bg-slate text-body text-xs" style="display:none; border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px; margin-bottom:10px; line-height:1.45;"></div>
           <div class="flex-start gap-1 mb-3" style="justify-content:flex-end;">
             <button type="button" class="btn-action-soft" id="btnModalFilterExcept" onclick="MineralsSuite.toggleModalExceptConformant()">⚠️ Except Conformant</button>
-            <button type="button" class="btn-action-soft" onclick="MineralsSuite.copyModalCidsOnly()" data-tooltip="Copy CIDs to paste directly into MRT">📋 Copy (CIDs only)</button>
             <button type="button" class="btn-action-soft" id="btnCopyModalAll" onclick="MineralsSuite.copyModalAll()" data-tooltip="Copy formatted table for Email / Outlook">📑 Copy (All)</button>
           </div>
           <div class="table-wrapper" style="flex:1; max-height:460px; border:1px solid var(--border-gray); border-radius:6px;">
@@ -2420,7 +2533,9 @@ window.MineralsSuite = (function () {
       ? state.activeProjectData.snapshot.slotSmelters[slotId]
       : MineralsParser.mapModalSmelterRows(cids, window.consolidatedDataStore || []);
 
-    const filtered = mappedRows.filter(r => !(filterType === 'except-conf' && r.ddStatus === 'Conformant'));
+    const filtered = sortSmelterRowsByDdStatus(
+      mappedRows.filter(r => !(filterType === 'except-conf' && r.ddStatus === 'Conformant'))
+    );
     tbody.innerHTML = filtered.map(r => `
       <tr>
         <td class="data-cell cell-center">${escapeHtml(cleanVal(r.metal))}</td>
@@ -2769,10 +2884,7 @@ window.MineralsSuite = (function () {
         rawList = slots.map(s => {
           if (key === 'status') return s['Status'];
           if (key === 'verify') return getSlotSmelterLabel(s);
-          if (key === 'quality') {
-            const qEval = getSlotQualityEval(s);
-            return qEval ? qEval.overall : '';
-          }
+          if (key === 'quality') return getSlotQualityLabel(s);
           return getSlotDeclarationMeta(s).scope;
         });
         rerender = () => renderSlotsTable();
@@ -2859,7 +2971,7 @@ window.MineralsSuite = (function () {
     getVendorsCurrentPage: () => state.vendorsCurrentPage,
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
-    openSmelterVerificationModal, openQualityInspectionModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail, copyVendorEmails,
+    openSmelterVerificationModal, openQualityInspectionModal, copySlotNonConformantSmelters, copySlotQualityWarnings, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail, copyVendorEmails,
     openCreateProjectModal, submitCreateProject,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,

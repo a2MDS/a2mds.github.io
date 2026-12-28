@@ -1710,11 +1710,11 @@ window.MineralsParser = (function () {
     } else {
       const d2Str = trimVal(rawD2);
       const numVal = Number(d2Str);
-      const isZero = !Number.isNaN(numVal) && numVal === 0;
+      const isOk = (!Number.isNaN(numVal) && numVal === 0) || /^#?n\/a$/i.test(d2Str);
       completeness = {
         key: 'completeness',
         label: 'Completeness',
-        status: isZero ? 'OK' : 'NOK',
+        status: isOk ? 'OK' : 'NOK',
         detail: d2Str,
         subtext: checkerCaption
       };

@@ -1036,6 +1036,8 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
   cursor: pointer;
 }
 .mq-icon-link:hover .mq-status-icon { transform: scale(1.12); }
+.mq-copy-btn { color: #94a3b8 !important; }
+.mq-copy-btn:hover { color: #475569 !important; }
 #mineralsSlotsTable td.ms-inline-remarks-cell,
 #mineralsProjectsTable td.ms-inline-remarks-cell {
   position: relative;
