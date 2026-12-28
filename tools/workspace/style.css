@@ -1023,6 +1023,37 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
   background-color: var(--primary-green-subtle) !important;
   box-shadow: inset 0 1px 0 var(--primary-green), inset 0 -1px 0 var(--primary-green);
 }
+.ms-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 5px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ms-act-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.ms-act-download { color: #2563eb; }
+.ms-act-download:hover { background: #eff6ff; color: #1d4ed8; }
+.ms-act-contact { color: #16a34a; }
+.ms-act-contact:hover { background: #f0fdf4; color: #15803d; }
+.ms-act-replace { color: #d97706; }
+.ms-act-replace:hover { background: #fffbeb; color: #b45309; }
+.ms-act-delete { color: #94a3b8; }
+.ms-act-delete:hover { background: #fef2f2; color: #dc2626; }
+.ms-act-edit { color: #64748b; }
+.ms-act-edit:hover { background: #eff6ff; color: #2563eb; }
+.ms-act-copy { color: #64748b; }
+.ms-act-copy:hover { background: #eff6ff; color: #2563eb; }
+.ms-act-btn-sm { width: 22px; height: 22px; flex-shrink: 0; }
+.ms-act-btn-sm svg { width: 13px; height: 13px; }
+.ms-inline-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ms-inline-icon svg { width: 14px; height: 14px; display: block; }
 .ms-inline-status-select,
 .ms-inline-scope-select {
   border: 1px solid transparent;

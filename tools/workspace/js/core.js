@@ -1224,15 +1224,49 @@ function switchView(tabKey, skipSync = false) {
 // =========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   const tip = document.getElementById('globalLogTooltip');
+  let activeTipTarget = null;
+
+  function hideGlobalTooltip() {
+    if (!tip) return;
+    activeTipTarget = null;
+    tip.style.opacity = '0';
+    tip.style.display = 'none';
+    tip.classList.remove('pos-bottom', 'pos-top');
+    tip.style.removeProperty('--arrow-left');
+  }
+
+  function migrateNativeTitles(startEl) {
+    let el = startEl;
+    while (el && el.nodeType === 1) {
+      if (el.hasAttribute('title')) {
+        const nativeTitle = el.getAttribute('title');
+        if (nativeTitle && !el.hasAttribute('data-tooltip')) {
+          el.setAttribute('data-tooltip', nativeTitle);
+        }
+        el.removeAttribute('title');
+      }
+      el = el.parentElement;
+    }
+  }
 
   document.addEventListener('mouseover', e => {
+    if (!tip || !e.target || e.target.nodeType !== 1) return;
+    migrateNativeTitles(e.target);
+
     const t = e.target.closest('[data-tooltip]');
-    if (!t || !tip) return;
-    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+    if (!t) {
+      if (activeTipTarget) hideGlobalTooltip();
+      return;
+    }
+    if (t === activeTipTarget && tip.style.display === 'block') return;
 
     const msg = t.getAttribute('data-tooltip');
-    if (!msg) return;
+    if (!msg) {
+      if (activeTipTarget) hideGlobalTooltip();
+      return;
+    }
 
+    activeTipTarget = t;
     tip.textContent = msg;
     tip.style.display = 'block';
     tip.style.opacity = '1';
@@ -1261,15 +1295,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.addEventListener('mouseout', e => {
-    const t = e.target.closest('[data-tooltip]');
-    if (!t || !tip) return;
-    if (e.relatedTarget && t.contains(e.relatedTarget)) return;
-
-    tip.style.opacity = '0';
-    tip.style.display = 'none';
-    tip.classList.remove('pos-bottom', 'pos-top');
-    tip.style.removeProperty('--arrow-left');
+    if (!tip || !activeTipTarget) return;
+    if (e.relatedTarget && activeTipTarget.contains(e.relatedTarget)) return;
+    const nextTarget = e.relatedTarget?.nodeType === 1 ? e.relatedTarget.closest?.('[data-tooltip], [title]') : null;
+    if (!nextTarget || nextTarget !== activeTipTarget) hideGlobalTooltip();
   });
+
+  document.addEventListener('mousedown', () => {
+    if (activeTipTarget) hideGlobalTooltip();
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeTipTarget) hideGlobalTooltip();
+  }, true);
 
   document.addEventListener('click', e => {
     if (WsDropdown._openEl && !e.target.closest('.multiselect-container')) {

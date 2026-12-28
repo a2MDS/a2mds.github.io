@@ -5,6 +5,14 @@
 
 const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
 
+const ADMIN_ACTION_ICONS = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+  sync: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
+};
+
 const ADMIN_TAB_META = {
   wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount', unit: 'users' },
   contacts: { pfx: 'con', filterRowId: 'conTableFilterRow', badgeId: 'conBadgeCount', unit: 'contacts' },
@@ -740,8 +748,8 @@ function renderWsUsersTable() {
     const wsRoleColor = r.wsRole === 'Admin' ? '#0284c7' : 'var(--text-body)';
     const isProtected = isProtectedSuperAdmin(r.email);
     const delBtnHtml = isProtected
-      ? `<button type="button" class="btn-row-action btn-del" disabled style="opacity:0.35; cursor:not-allowed;" title="Protected Admin Account">🗑️</button>`
-      : `<button type="button" class="btn-row-action btn-del" onclick="deleteWsUser('${r.userId}')" title="Delete User">🗑️</button>`;
+      ? `<button type="button" class="btn-row-action ms-act-btn ms-act-delete" disabled style="opacity:0.35; cursor:not-allowed;" data-tooltip="Protected Admin Account">${ADMIN_ACTION_ICONS.trash}</button>`
+      : `<button type="button" class="btn-row-action ms-act-btn ms-act-delete" onclick="deleteWsUser('${r.userId}')" data-tooltip="Delete User">${ADMIN_ACTION_ICONS.trash}</button>`;
 
     return `
       <tr>
@@ -756,8 +764,8 @@ function renderWsUsersTable() {
         <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
-            <button type="button" class="btn-row-action btn-edit" onclick="openWsUserFormModal('${r.userId}')" title="Edit User">📝</button>
-            <button type="button" class="btn-row-action text-info" onclick="openWsUserResetPwModal('${r.userId}')" title="Reset Password">🔑</button>
+            <button type="button" class="btn-row-action ms-act-btn ms-act-edit" onclick="openWsUserFormModal('${r.userId}')" data-tooltip="Edit User">${ADMIN_ACTION_ICONS.edit}</button>
+            <button type="button" class="btn-row-action ms-act-btn ms-act-replace" onclick="openWsUserResetPwModal('${r.userId}')" data-tooltip="Reset Password">${ADMIN_ACTION_ICONS.key}</button>
             ${delBtnHtml}
           </div>
         </td>
@@ -1139,8 +1147,8 @@ function renderAdminContactsTable() {
         <td class="data-cell col-multiline">${escapeHtml(r.remarks)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
-            <button type="button" class="btn-row-action btn-edit" onclick="openAdminContactModal('${r.id}')" title="Edit Contact">📝</button>
-            <button type="button" class="btn-row-action btn-del" onclick="deleteAdminContact('${r.id}')" title="Delete Contact">🗑️</button>
+            <button type="button" class="btn-row-action ms-act-btn ms-act-edit" onclick="openAdminContactModal('${r.id}')" data-tooltip="Edit Contact">${ADMIN_ACTION_ICONS.edit}</button>
+            <button type="button" class="btn-row-action ms-act-btn ms-act-delete" onclick="deleteAdminContact('${r.id}')" data-tooltip="Delete Contact">${ADMIN_ACTION_ICONS.trash}</button>
           </div>
         </td>
       </tr>`;
@@ -1529,8 +1537,8 @@ function renderAdminInquiriesTable() {
       : `<span class="cell-ellipsis" style="display:inline-block; max-width:100%;" title="${escapeHtmlAttr(r.name)}">${escapeHtml(r.name)}</span>`;
 
     const syncHtml = r.contactId
-      ? `<span title="Synced at ${escapeHtmlAttr(r.syncedKst)}">✅</span>`
-      : `<button type="button" class="btn-row-action" onclick="syncInquiryToContact('${r.id}')" title="Sync to Contacts">🔄</button>`;
+      ? `<span class="ms-inline-icon" style="color:#16a34a;" data-tooltip="Synced at ${escapeHtmlAttr(r.syncedKst)}">${ADMIN_ACTION_ICONS.check}</span>`
+      : `<button type="button" class="btn-row-action ms-act-btn ms-act-replace" onclick="syncInquiryToContact('${r.id}')" data-tooltip="Sync to Contacts">${ADMIN_ACTION_ICONS.sync}</button>`;
 
     return `
       <tr>
@@ -1544,7 +1552,7 @@ function renderAdminInquiriesTable() {
         <td class="data-cell cell-center">${syncHtml}</td>
         <td class="data-cell col-multiline text-muted">${escapeHtml(r.adminMemo)}</td>
         <td class="data-cell cell-center">
-          <button type="button" class="btn-row-action btn-edit" onclick="openAdminInquiryModal('${r.id}')" title="Edit Inquiry">📝</button>
+          <button type="button" class="btn-row-action ms-act-btn ms-act-edit" onclick="openAdminInquiryModal('${r.id}')" data-tooltip="Edit Inquiry">${ADMIN_ACTION_ICONS.edit}</button>
         </td>
       </tr>`;
   }).join('');

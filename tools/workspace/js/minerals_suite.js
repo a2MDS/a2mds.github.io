@@ -11,6 +11,17 @@ window.MineralsSuite = (function () {
 
   const STORAGE_BUCKET = 'minerals-files';
 
+  const SLOT_ACTION_ICONS = {
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    contact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+    replace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+  };
+
   function getSb() {
     const sb = window.supabaseClient;
     if (!sb) throw new Error('Supabase client is not initialized.');
@@ -651,7 +662,7 @@ window.MineralsSuite = (function () {
         <tr>
           <td class="data-cell cell-left cell-ellipsis" style="padding:8px 12px;">
             <a href="javascript:void(0)" data-pid="${safePid}" onclick="MineralsSuite.openProjectWorkspace(this.getAttribute('data-pid'))" class="text-info flex-start gap-1" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="${escapeHtmlAttr(pName)}">
-              <span>📁</span><span class="cell-ellipsis" style="max-width:200px;">${escapeHtml(pName)}</span>
+              <span class="ms-inline-icon">${SLOT_ACTION_ICONS.folder}</span><span class="cell-ellipsis" style="max-width:200px;">${escapeHtml(pName)}</span>
             </a>
           </td>
           <td class="data-cell cell-center">${progressHtml}</td>
@@ -664,7 +675,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-left ms-inline-remarks-cell"><div class="ms-inline-remarks-display" data-pid="${safePid}" title="${escapeHtmlAttr(projRemarks || 'Click to edit')}">${escapeHtml(projRemarks)}</div><span class="ms-inline-save-badge"></span></td>
           <td class="data-cell cell-center">
             <div class="flex-center gap-1">
-              <button type="button" class="btn-row-action btn-del" data-pid="${safePid}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" data-tooltip="Delete Project">🗑️</button>
+              <button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-pid="${safePid}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" data-tooltip="Delete Project">${SLOT_ACTION_ICONS.trash}</button>
             </div>
           </td>
         </tr>`;
@@ -788,7 +799,9 @@ window.MineralsSuite = (function () {
     const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
     const slots = state.submissions.filter(s => s['Project ID'] === state.activeProjectId && s['Status'] !== 'Deleted');
     const f = state.filters.slots;
-    WsDropdown.syncLabel('slotMsText_status', f.status);
+    const availableStatuses = new Set(slots.map(s => cleanVal(s['Status'])).filter(Boolean));
+    const effectiveStatusSet = new Set([...f.status].filter(v => availableStatuses.has(v)));
+    WsDropdown.syncLabel('slotMsText_status', effectiveStatusSet);
 
     const matched = slots.filter(s => {
       const meta = getSlotDeclarationMeta(s);
@@ -818,12 +831,12 @@ window.MineralsSuite = (function () {
 
       const tmplCellHtml = tmplName
         ? (hasSubmission
-            ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openMrtInspectionDrawer(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="Click to inspect uploaded declaration & products"><span class="cell-ellipsis" style="max-width:180px;">${escapeHtml(tmplName)}</span></a>`
+            ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openMrtInspectionDrawer(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="Click to inspect uploaded declaration &amp; products"><span class="cell-ellipsis" style="max-width:180px;">${escapeHtml(tmplName)}</span></a>`
             : `<span class="text-muted">${escapeHtml(tmplName)}</span>`)
         : '';
 
       const verifyHtml = hasSubmission
-        ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="Click to inspect reported smelters">${escapeHtml(slot['Smelter Verification'] || 'Action Needed')}</a>`
+        ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="Click to inspect reported smelters">${escapeHtml(slot['Smelter Verification'] || 'Action Needed')}</a>`
         : '';
 
       const policyText = meta.policyAnswer || (meta.policyUrl ? 'Link' : '');
@@ -831,22 +844,24 @@ window.MineralsSuite = (function () {
         ? `<a href="${escapeHtmlAttr(meta.policyUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="${escapeHtmlAttr(meta.policyUrl)}">${escapeHtml(policyText)}</a>`
         : escapeHtml(policyText);
 
-      const editMapBtn = (isCompleted || isArchived) ? '' : `<button type="button" class="btn-row-action btn-edit" data-sid="${sid}" onclick="MineralsSuite.editSlotMasterMapping(this.getAttribute('data-sid'))" data-tooltip="Select standard master vendor">✏️</button>`;
+      const editMapBtn = (isCompleted || isArchived) ? '' : `<button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm ms-act-edit" data-sid="${sid}" onclick="MineralsSuite.editSlotMasterMapping(this.getAttribute('data-sid'))" data-tooltip="Select standard master vendor">${SLOT_ACTION_ICONS.edit}</button>`;
       const downloadBtn = slot['Storage Path']
-        ? `<button type="button" class="btn-row-action text-info" data-sid="${sid}" onclick="MineralsSuite.downloadSubmissionFile(this.getAttribute('data-sid'))" data-tooltip="Download: ${escapeHtmlAttr(slot['File Name'] || 'submission.xlsx')}">⬇️</button>`
+        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-download" data-sid="${sid}" onclick="MineralsSuite.downloadSubmissionFile(this.getAttribute('data-sid'))" data-tooltip="Download: ${escapeHtmlAttr(slot['File Name'] || 'submission.xlsx')}">${SLOT_ACTION_ICONS.download}</button>`
         : '';
       const addContactBtn = isSubmitted
-        ? `<button type="button" class="btn-row-action" data-sid="${sid}" onclick="MineralsSuite.addSlotContactsToVendor(this.getAttribute('data-sid'))" data-tooltip="Add Contacts to Master Vendor">📇</button>`
+        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-contact" data-sid="${sid}" onclick="MineralsSuite.addSlotContactsToVendor(this.getAttribute('data-sid'))" data-tooltip="Add Contacts to Master Vendor">${SLOT_ACTION_ICONS.contact}</button>`
         : '';
+      const deleteBtn = `<button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" data-tooltip="${isArchived ? 'Delete Archived Slot' : 'Delete Slot'}">${SLOT_ACTION_ICONS.trash}</button>`;
+      const lockSpan = `<span class="ms-inline-icon text-muted" style="width:26px; height:26px;" data-tooltip="Completed project locked">${SLOT_ACTION_ICONS.lock}</span>`;
       const actionBtns = isArchived
-        ? `<div class="flex-center gap-1">${downloadBtn}${isCompleted ? '<span class="text-muted" data-tooltip="Completed project locked">🔒</span>' : `<button type="button" class="btn-row-action btn-del" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" data-tooltip="Delete Archived Slot">🗑️</button>`}</div>`
+        ? `<div class="flex-center gap-1">${downloadBtn}${isCompleted ? lockSpan : deleteBtn}</div>`
         : (isCompleted
-          ? `<div class="flex-center gap-1">${downloadBtn}${addContactBtn}<span class="text-muted" data-tooltip="Completed project locked">🔒</span></div>`
+          ? `<div class="flex-center gap-1">${downloadBtn}${addContactBtn}${lockSpan}</div>`
           : `<div class="flex-center gap-1">
               ${downloadBtn}
               ${addContactBtn}
-              <button type="button" class="btn-row-action text-info" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" data-tooltip="Replace / Re-upload Revision File">🔄</button>
-              <button type="button" class="btn-row-action btn-del" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" data-tooltip="Delete Slot">🗑️</button>
+              <button type="button" class="btn-row-action ms-act-btn ms-act-replace" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" data-tooltip="Replace / Re-upload Revision File">${SLOT_ACTION_ICONS.replace}</button>
+              ${deleteBtn}
             </div>`);
 
       const remarksCellHtml = (isCompleted || isArchived)
@@ -2412,11 +2427,25 @@ window.MineralsSuite = (function () {
       const rawStatus = cleanVal(v['Status']);
       const remarks = cleanVal(v['Remarks']);
 
-      const contactsHtml = [1, 2, 3, 4].map(i => {
-        const name = v[`Contact ${i} Name`], email = v[`Contact ${i} Email`];
+      const emailList = [];
+      const seenEmails = new Set();
+      const contactsLines = [1, 2, 3, 4].map(i => {
+        const name = trimVal(v[`Contact ${i} Name`]), email = trimVal(v[`Contact ${i} Email`]);
         if (!name && !email) return '';
-        return `<div style="line-height:1.4;"><span class="text-body">${escapeHtml(name || 'Contact')}:</span> ${email ? `<a href="javascript:void(0)" data-email="${escapeHtmlAttr(email)}" onclick="MineralsSuite.copyEmail(this.getAttribute('data-email'))" data-tooltip="Click to copy" class="font-mono text-info" style="text-decoration:underline;">${escapeHtml(email)}</a>` : ''}</div>`;
+        if (email) {
+          const lower = email.toLowerCase();
+          if (!seenEmails.has(lower)) { seenEmails.add(lower); emailList.push(email); }
+        }
+        return `<div style="line-height:1.45;"><span class="text-body">${escapeHtml(name || 'Contact')}:</span> ${email ? `<span class="font-mono text-muted">${escapeHtml(email)}</span>` : ''}</div>`;
       }).join('');
+
+      const safeVid = escapeHtmlAttr(v['Vendor ID']);
+      const copyEmailsBtn = emailList.length
+        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-copy" style="flex-shrink:0;" data-vid="${safeVid}" onclick="MineralsSuite.copyVendorEmails(this.getAttribute('data-vid'))" data-tooltip="Copy All Emails">${SLOT_ACTION_ICONS.copy}</button>`
+        : '';
+      const contactsCellHtml = contactsLines
+        ? `<div class="flex-between gap-2" style="align-items:center;"><div style="min-width:0; flex:1;">${contactsLines}</div>${copyEmailsBtn}</div>`
+        : '';
 
       const statusHtml = rawStatus ? `<span class="${rawStatus === 'Active' ? 'text-primary' : 'text-muted'}">${escapeHtml(rawStatus)}</span>` : '';
       return `
@@ -2424,9 +2453,9 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-left text-main" style="padding-left:12px;">${escapeHtml(vName)}</td>
           <td class="data-cell cell-center font-mono text-muted">${escapeHtml(vCode)}</td>
           <td class="data-cell cell-center">${statusHtml}</td>
-          <td class="data-cell cell-left">${contactsHtml}</td>
+          <td class="data-cell cell-left">${contactsCellHtml}</td>
           <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(remarks)}">${escapeHtml(remarks)}</td>
-          <td class="data-cell cell-center"><button type="button" class="btn-row-action btn-edit" data-vid="${escapeHtmlAttr(v['Vendor ID'])}" onclick="MineralsSuite.openEditVendorModal(this.getAttribute('data-vid'))" title="Edit Vendor Details">📝</button></td>
+          <td class="data-cell cell-center"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" data-vid="${safeVid}" onclick="MineralsSuite.openEditVendorModal(this.getAttribute('data-vid'))" data-tooltip="Edit Vendor Details">${SLOT_ACTION_ICONS.edit}</button></td>
         </tr>`;
     }).join('') || '<tr><td colspan="6" class="empty-state-row text-sm">No matching vendors found.</td></tr>';
 
@@ -2435,9 +2464,20 @@ window.MineralsSuite = (function () {
     syncPaginationUI({ infoId: 'mineralsVendorsPageInfoDisplay', prevId: 'btnMineralsVendorsPrevPage', nextId: 'btnMineralsVendorsNextPage', page: state.vendorsCurrentPage, totalPages });
   }
 
-  function copyEmail(email) {
-    if (!email) return;
-    copyTextToClipboard(email).then(() => showToast(`Copied to clipboard: ${email}`));
+  function copyVendorEmails(vendorId) {
+    const vendor = state.vendors.find(v => v['Vendor ID'] === vendorId);
+    if (!vendor) return;
+    const seen = new Set();
+    const emails = [];
+    for (let i = 1; i <= 4; i++) {
+      const email = trimVal(vendor[`Contact ${i} Email`]);
+      if (!email) continue;
+      const key = email.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); emails.push(email); }
+    }
+    if (!emails.length) return showToast('No email addresses registered for this vendor.', true);
+    const formatted = emails.join('; ');
+    copyTextToClipboard(formatted).then(() => showToast(`Copied ${emails.length} email(s): ${formatted}`));
   }
 
   function openAddVendorModal() {
@@ -2651,7 +2691,7 @@ window.MineralsSuite = (function () {
     getVendorsCurrentPage: () => state.vendorsCurrentPage,
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
-    openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail,
+    openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyVendorEmails,
     openCreateProjectModal, submitCreateProject,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,
