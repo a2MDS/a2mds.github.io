@@ -1415,8 +1415,7 @@ function renderSubstRegNewsCurrentPage() {
     const execTime = trimVal(row.monitored_at).split(' ')[0] || '-';
     const source = trimVal(row.source_endpoint), sourceUrl = trimVal(row.source_url);
     const title = trimVal(row.title), link = trimVal(row.link_url);
-    const { text: summaryText, isPlaceholder } = getSubstRegNewsSummaryText(row);
-    const moreDetails = trimVal(row.more_details_url), remarksText = trimVal(row.remarks);
+    const remarksText = trimVal(row.remarks);
 
     const sourceHtml = isHttp(sourceUrl)
       ? `<a href="${escapeHtmlAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(source)}">${escapeHtml(source || '-')}</a>`
@@ -1426,21 +1425,26 @@ function renderSubstRegNewsCurrentPage() {
       ? `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title || '-')}</a>`
       : `<span style="color:#1f2937; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title || '-')}</span>`;
 
-    let summaryHtml = '<span class="text-muted">-</span>';
-    if (summaryText) {
-      if (isPlaceholder) {
-        summaryHtml = `<div style="color:#94a3b8; font-size:0.75rem; line-height:1.4; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</div>`;
-      } else if (isHttp(moreDetails)) {
-        summaryHtml = `<a href="${escapeHtmlAttr(moreDetails)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; font-size:0.75rem; line-height:1.4; display:block; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</a>`;
-      } else {
-        summaryHtml = `<div style="color:#475569; font-size:0.75rem; line-height:1.4; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</div>`;
-      }
-    }
+    const summaryInnerHtml = buildSubstRegNewsSummaryInner(row, isAdmin);
 
-    const adminStatusCell = isAdmin ? `<td class="data-cell text-center text-xs text-body cell-ellipsis" title="${escapeHtmlAttr(row.status)}">${escapeHtml(row.status)}</td>` : '';
+    const adminStatusCell = isAdmin
+      ? `<td class="data-cell text-center text-xs text-body iu-inline-editable-cell" data-row-id="${row.id}" data-field="status">${buildSubstRegNewsSimpleCellInner(row.status, true)}</td>`
+      : '';
     const adminActionCell = isAdmin
       ? `<td class="data-cell text-center"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" onclick="openIndustryUpdateModal(${row.id})" data-tooltip="${escapeHtmlAttr(remarksText ? `Edit (Remarks: ${remarksText})` : 'Edit item')}">${WS_ACTION_ICONS.edit}</button></td>`
       : '';
+
+    const buildInlineTd = (field, extraClass) => {
+      const val = cleanVal(row[field]);
+      if (!isAdmin) {
+        return `<td class="data-cell text-center text-sm text-body cell-ellipsis ${extraClass}" title="${escapeHtmlAttr(val)}">${escapeHtml(val)}</td>`;
+      }
+      return `<td class="data-cell text-center text-sm text-body iu-inline-editable-cell ${extraClass}" data-row-id="${row.id}" data-field="${field}">${buildSubstRegNewsSimpleCellInner(val, true)}</td>`;
+    };
+
+    const summaryTd = isAdmin
+      ? `<td class="data-cell text-xs col-multiline iu-inline-editable-cell iu-inline-summary-cell" data-row-id="${row.id}" data-field="summary">${summaryInnerHtml}</td>`
+      : `<td class="data-cell text-xs col-multiline">${summaryInnerHtml}</td>`;
 
     html += `
       <tr>
@@ -1449,15 +1453,242 @@ function renderSubstRegNewsCurrentPage() {
         <td class="data-cell text-sm col-multiline">${sourceHtml}</td>
         <td class="data-cell text-sm col-multiline">${titleHtml}</td>
         ${adminStatusCell}
-        <td class="data-cell text-center text-sm text-body cell-ellipsis" title="${escapeHtmlAttr(row.category)}">${escapeHtml(row.category)}</td>
-        <td class="data-cell text-center text-sm text-body cell-ellipsis" title="${escapeHtmlAttr(row.jurisdiction)}">${escapeHtml(row.jurisdiction)}</td>
-        <td class="data-cell text-center text-sm text-body cell-ellipsis" title="${escapeHtmlAttr(row.regulation)}">${escapeHtml(row.regulation)}</td>
-        <td class="data-cell text-center text-sm text-body cell-ellipsis" title="${escapeHtmlAttr(row.type)}">${escapeHtml(row.type)}</td>
-        <td class="data-cell text-xs col-multiline">${summaryHtml}</td>
+        ${buildInlineTd('category', '')}
+        ${buildInlineTd('jurisdiction', '')}
+        ${buildInlineTd('regulation', '')}
+        ${buildInlineTd('type', '')}
+        ${summaryTd}
         ${adminActionCell}
       </tr>`;
   }
   tbody.innerHTML = html;
+  if (isAdmin) bindSubstRegNewsInlineEvents(tbody);
+}
+
+const IU_INLINE_EDIT_FIELDS = new Set(['status', 'category', 'jurisdiction', 'regulation', 'type', 'summary']);
+const IU_INLINE_SELECT_OPTIONS = {
+  status: ['New', 'In Progress', 'Completed', 'Out of Scope', 'Duplicate', 'Archived'],
+  category: ['', 'General', 'IMDS', 'Regulation', 'RM'],
+  type: ['', 'Amendment', 'Report', 'News', 'Event']
+};
+
+function buildSubstRegNewsSimpleCellInner(val, isAdmin) {
+  const clean = cleanVal(val);
+  if (!isAdmin) return escapeHtml(clean);
+  return `<div class="iu-inline-display iu-inline-single" title="${escapeHtmlAttr(clean || 'Click to edit')}">${escapeHtml(clean)}</div><span class="iu-inline-save-badge"></span>`;
+}
+
+function buildSubstRegNewsSummaryInner(row, isAdmin) {
+  const { text: summaryText, isPlaceholder } = getSubstRegNewsSummaryText(row);
+  const moreDetails = trimVal(row.more_details_url);
+  const isHttp = u => /^https?:\/\//i.test(u);
+
+  let contentHtml = '<span class="text-muted">-</span>';
+  if (summaryText) {
+    if (isPlaceholder) {
+      contentHtml = `<div style="color:#94a3b8; font-size:0.75rem; line-height:1.4; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</div>`;
+    } else if (isHttp(moreDetails)) {
+      contentHtml = `<a href="${escapeHtmlAttr(moreDetails)}" target="_blank" rel="noopener noreferrer" class="text-info iu-summary-link" style="text-decoration:none; font-size:0.75rem; line-height:1.4; display:${isAdmin ? 'inline' : 'block'}; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</a>`;
+    } else {
+      contentHtml = `<div style="color:#475569; font-size:0.75rem; line-height:1.4; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</div>`;
+    }
+  }
+  if (!isAdmin) return contentHtml;
+  return `<div class="iu-inline-display iu-inline-summary" title="${escapeHtmlAttr(summaryText || 'Click to edit')}">${contentHtml}</div><span class="iu-inline-save-badge"></span>`;
+}
+
+function bindSubstRegNewsInlineEvents(tbody) {
+  if (!tbody || tbody.dataset.iuInlineBound === '1') return;
+  tbody.dataset.iuInlineBound = '1';
+
+  tbody.addEventListener('click', (e) => {
+    if (typeof isWorkspaceAdmin !== 'function' || !isWorkspaceAdmin()) return;
+    if (e.target.closest('a.iu-summary-link')) return;
+    const td = e.target.closest('td.iu-inline-editable-cell');
+    if (!td || td.classList.contains('is-editing')) return;
+    activateSubstRegNewsInlineEditor(td);
+  });
+
+  tbody.addEventListener('dblclick', (e) => {
+    if (typeof isWorkspaceAdmin !== 'function' || !isWorkspaceAdmin()) return;
+    const td = e.target.closest('td.iu-inline-editable-cell');
+    if (!td || td.classList.contains('is-editing')) return;
+    e.preventDefault();
+    activateSubstRegNewsInlineEditor(td);
+  });
+
+  tbody.addEventListener('input', (e) => {
+    if (e.target.classList.contains('iu-inline-textarea')) autoResizeIuInlineTextarea(e.target);
+  });
+
+  tbody.addEventListener('change', (e) => {
+    if (e.target.classList.contains('iu-inline-select')) saveSubstRegNewsInlineEdit(e.target);
+  });
+
+  tbody.addEventListener('keydown', (e) => {
+    if (!e.target.classList.contains('iu-inline-editor')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelSubstRegNewsInlineEdit(e.target);
+    } else if (e.target.classList.contains('iu-inline-input') && e.key === 'Enter') {
+      e.preventDefault();
+      e.target.blur();
+    } else if (e.target.classList.contains('iu-inline-textarea') && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      e.target.blur();
+    }
+  });
+
+  tbody.addEventListener('focusout', (e) => {
+    if (e.target.classList.contains('iu-inline-editor')) saveSubstRegNewsInlineEdit(e.target);
+  });
+}
+
+function autoResizeIuInlineTextarea(el) {
+  if (!el) return;
+  el.style.height = '0px';
+  el.style.height = `${Math.max(40, el.scrollHeight)}px`;
+}
+
+function activateSubstRegNewsInlineEditor(td) {
+  if (!td || typeof isWorkspaceAdmin !== 'function' || !isWorkspaceAdmin()) return;
+  const rowId = Number(td.dataset.rowId);
+  const field = td.dataset.field;
+  if (!rowId || !IU_INLINE_EDIT_FIELDS.has(field)) return;
+
+  const row = substIndustryUpdatesRawData.find(r => Number(r.id) === rowId);
+  if (!row) return;
+
+  const displayEl = td.querySelector('.iu-inline-display');
+  if (!displayEl) return;
+
+  const badge = td.querySelector('.iu-inline-save-badge');
+  if (badge) badge.textContent = '';
+  td.classList.add('is-editing');
+
+  const currentVal = cleanVal(row[field]);
+  let editor;
+
+  if (IU_INLINE_SELECT_OPTIONS[field]) {
+    editor = document.createElement('select');
+    editor.className = 'iu-inline-editor iu-inline-select';
+    const opts = [...IU_INLINE_SELECT_OPTIONS[field]];
+    if (currentVal && !opts.includes(currentVal)) opts.push(currentVal);
+    opts.forEach(optVal => {
+      const opt = document.createElement('option');
+      opt.value = optVal;
+      opt.textContent = optVal;
+      if (optVal === currentVal) opt.selected = true;
+      editor.appendChild(opt);
+    });
+  } else if (field === 'summary') {
+    editor = document.createElement('textarea');
+    editor.className = 'iu-inline-editor iu-inline-textarea';
+    editor.rows = 2;
+    editor.spellcheck = false;
+    editor.title = 'Auto-saves on blur or Ctrl+Enter (Esc to cancel)';
+    editor.value = currentVal;
+  } else {
+    editor = document.createElement('input');
+    editor.type = 'text';
+    editor.className = 'iu-inline-editor iu-inline-input';
+    editor.spellcheck = false;
+    editor.title = 'Auto-saves on Enter or blur (Esc to cancel)';
+    editor.value = currentVal;
+  }
+
+  editor.dataset.rowId = String(rowId);
+  editor.dataset.field = field;
+  displayEl.replaceWith(editor);
+
+  if (field === 'summary') autoResizeIuInlineTextarea(editor);
+  editor.focus();
+  if (IU_INLINE_SELECT_OPTIONS[field]) {
+    try {
+      if (typeof editor.showPicker === 'function') editor.showPicker();
+    } catch (_) {}
+  } else if (editor.setSelectionRange) {
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+}
+
+function restoreSubstRegNewsInlineCell(editor, row, badgeText = '') {
+  if (!editor?.parentNode) return;
+  const td = editor.closest('td');
+  const field = editor.dataset.field;
+  if (!td || !field) return;
+
+  td.classList.remove('is-editing');
+  if (field === 'summary') {
+    td.innerHTML = buildSubstRegNewsSummaryInner(row, true);
+  } else {
+    td.innerHTML = buildSubstRegNewsSimpleCellInner(row[field], true);
+  }
+
+  const badge = td.querySelector('.iu-inline-save-badge');
+  if (badge && badgeText) {
+    badge.textContent = badgeText;
+    if (badgeText === '✓ Saved') {
+      setTimeout(() => { if (badge.textContent === '✓ Saved') badge.textContent = ''; }, 1800);
+    }
+  }
+}
+
+function cancelSubstRegNewsInlineEdit(editor) {
+  if (!editor) return;
+  editor.dataset.cancelled = '1';
+  const row = substIndustryUpdatesRawData.find(r => Number(r.id) === Number(editor.dataset.rowId));
+  if (row) restoreSubstRegNewsInlineCell(editor, row, '');
+}
+
+async function saveSubstRegNewsInlineEdit(editor) {
+  if (!editor || editor.dataset.cancelled === '1' || editor.dataset.saving === '1') return;
+  if (typeof isWorkspaceAdmin !== 'function' || !isWorkspaceAdmin()) return;
+
+  const rowId = Number(editor.dataset.rowId);
+  const field = editor.dataset.field;
+  if (!rowId || !IU_INLINE_EDIT_FIELDS.has(field)) return;
+
+  const row = substIndustryUpdatesRawData.find(r => Number(r.id) === rowId);
+  if (!row) return;
+
+  const newVal = trimVal(editor.value);
+  const oldVal = cleanVal(row[field]);
+  if (field === 'status' && !newVal) return restoreSubstRegNewsInlineCell(editor, row, '');
+  if (newVal === oldVal) return restoreSubstRegNewsInlineCell(editor, row, '');
+
+  const sb = getChemhubSupabase();
+  if (!sb) {
+    restoreSubstRegNewsInlineCell(editor, row, '');
+    return alert('Database client unavailable.');
+  }
+
+  editor.dataset.saving = '1';
+  editor.disabled = true;
+  const badge = editor.closest('td')?.querySelector('.iu-inline-save-badge');
+  if (badge) badge.textContent = 'Saving...';
+
+  try {
+    const { error } = await sb
+      .from('ws_industry_updates')
+      .update({ [field]: newVal, updated_at: new Date().toISOString() })
+      .eq('id', rowId);
+    if (error) throw error;
+
+    row[field] = newVal;
+    const tr = editor.closest('tr');
+    restoreSubstRegNewsInlineCell(editor, row, '✓ Saved');
+    if (field === 'status' && tr) {
+      const summaryTd = tr.querySelector('td.iu-inline-summary-cell');
+      if (summaryTd && !summaryTd.classList.contains('is-editing')) {
+        summaryTd.innerHTML = buildSubstRegNewsSummaryInner(row, true);
+      }
+    }
+  } catch (err) {
+    console.error('saveSubstRegNewsInlineEdit error:', err);
+    restoreSubstRegNewsInlineCell(editor, row, '');
+    alert(`Failed to update ${field}: ${err.message || err}`);
+  }
 }
 
 const goToSubstRegNewsPage = p => { substRegNewsCurrentPage = p; renderSubstRegNewsCurrentPage(); };

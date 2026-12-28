@@ -864,6 +864,89 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #substRegNewsTable .col-iu-summary      { width: auto; } /* Summary */
 #substRegNewsTable .col-iu-action       { width: 4.5%; } /* Action (Admin) */
 
+/* Industry Updates Admin Inline Editing */
+#substRegNewsTable td.iu-inline-editable-cell {
+  position: relative;
+  padding: 4px 6px !important;
+  cursor: pointer;
+}
+#substRegNewsTable td.iu-inline-editable-cell.is-editing {
+  overflow: visible !important;
+  padding: 3px 4px !important;
+}
+.iu-inline-display {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.iu-inline-display:hover {
+  border-color: var(--border-darker);
+  background: #ffffff;
+}
+.iu-inline-single {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.45;
+  cursor: text;
+}
+.iu-inline-summary {
+  text-align: left;
+  cursor: text;
+}
+.iu-inline-summary a.iu-summary-link {
+  cursor: pointer;
+}
+.iu-inline-editor {
+  width: 100% !important;
+  max-width: 100% !important;
+  border: 1px solid var(--primary-green);
+  border-radius: 4px;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: normal;
+  color: var(--text-body);
+  padding: 3px 5px;
+  margin: 0 !important;
+  outline: none;
+  display: block;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
+}
+.iu-inline-select {
+  height: 26px;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+.iu-inline-input {
+  height: 26px;
+  text-align: center;
+}
+.iu-inline-textarea {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  text-align: left;
+}
+.iu-inline-save-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  font-size: 0.68rem;
+  color: var(--primary-green);
+  background: rgba(255, 255, 255, 0.92);
+  padding: 0 4px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.iu-inline-save-badge:empty { display: none; }
+
 /* --- [IMDS] 1. Application (#appDataTable) --- */
 #appDataTable .col-app-id          { width: 5%; }   /* App ID */
 #appDataTable .col-app-group       { width: 10%; }  /* Substance Group */
