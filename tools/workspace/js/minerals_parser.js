@@ -158,14 +158,14 @@ window.MineralsParser = (function () {
   // 1. MAIN PARSING ENTRYPOINT
   // ==========================================
   async function parseMrtFile(file, expectedScope, smelterMasterDb) {
-    if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
-    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('파일 크기가 허용 한도(50MB)를 초과했습니다.');
+    if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 50MB limit.');
 
     const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
     const templateInfo = detectTemplateAndVersion(workbook);
 
     if (expectedScope && templateInfo.scope !== 'UNKNOWN' && templateInfo.scope !== expectedScope) {
-      const err = new Error(`Scope 불일치: 현재 프로젝트는 [${expectedScope}]이나 업로드된 파일은 [${templateInfo.scope} (${templateInfo.version})] 양식입니다.`);
+      const err = new Error(`Template mismatch: Current project is [${expectedScope}], but uploaded file is [${templateInfo.scope} (${templateInfo.version})].`);
       err.code = 'SCOPE_MISMATCH';
       err.detectedScope = templateInfo.scope;
       err.detectedVersion = templateInfo.version;
@@ -483,7 +483,7 @@ window.MineralsParser = (function () {
   }
 
   function evaluateSmelterConformance(cids, masterDb) {
-    if (!cids?.length) return { status: 'Action Needed', issues: ['보고된 제련소(CID)가 없습니다.'] };
+    if (!cids?.length) return { status: 'Action Needed', issues: ['No smelters (CIDs) reported.'] };
 
     const issues = [];
     let hasIssue = false, hasActive = false, hasSanctioned = false;
@@ -493,22 +493,22 @@ window.MineralsParser = (function () {
     cids.forEach(item => {
       const cleanItem = trimVal(item);
       if (/^smelter\s*not\s*yet\s*identified$/i.test(cleanItem)) {
-        issues.push('공급망 내 미식별 제련소 기재 (Smelter not yet identified)');
+        issues.push('Unidentified smelter reported in supply chain (Smelter not yet identified)');
         hasIssue = true; return;
       }
       if (/^smelter\s*not\s*listed$/i.test(cleanItem)) {
-        issues.push('RMI 미등재 제련소 기재 (Smelter not listed)');
+        issues.push('Smelter not listed in RMI (Smelter not listed)');
         hasIssue = true; return;
       }
 
       const master = masterMap.get(cleanItem.toUpperCase());
       if (!master) {
-        issues.push(`${cleanItem}: RMI Master DB에 등록되지 않은 제련소 (Unmatched)`);
+        issues.push(`${cleanItem}: Not found in RMI Master DB (Unmatched)`);
         hasIssue = true; return;
       }
 
       if (Boolean(normalizeSocValue(master._socs || master.soc)) || master.sanctioned === 'Sanctioned') {
-        issues.push(`${cleanItem}: 제재 및 우려(SoCs) 대상 제련소`);
+        issues.push(`${cleanItem}: Sanctioned / Smelter of Concern (SoCs)`);
         hasSanctioned = true;
       }
 
@@ -1328,9 +1328,9 @@ window.MineralsParser = (function () {
   // 8. EXCEL EXPORT, CLIPBOARD & VENDOR BULK PARSER
   // ==========================================
   function exportHtmlTableToExcel(tableId, defaultFileName, sheetTitle, projectName = 'Project') {
-    if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
+    if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
     const table = typeof tableId === 'string' ? document.getElementById(tableId) : tableId;
-    if (!table) throw new Error('테이블 요소를 찾을 수 없습니다.');
+    if (!table) throw new Error('Table element not found.');
 
     const headers = Array.from(table.querySelectorAll('thead tr:first-child th')).map(th => th.textContent.trim()).filter(Boolean);
     const rows = [headers];
@@ -1361,7 +1361,7 @@ window.MineralsParser = (function () {
   ];
 
   function exportVendorsToExcel(vendors, defaultFileName = 'Vendor_Master') {
-    if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
+    if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
 
     const rows = [VENDOR_EXCEL_HEADERS, ...(vendors || []).map(v => [
       v['Vendor Name (Master)'] || v['Master Vendor Name'] || '',
@@ -1383,12 +1383,12 @@ window.MineralsParser = (function () {
   }
 
   async function parseVendorMasterFile(file, existingVendors) {
-    if (!window.XLSX) throw new Error('SheetJS(XLSX) 라이브러리가 로드되지 않았습니다.');
-    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('파일 크기가 허용 한도(50MB)를 초과했습니다.');
+    if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 50MB limit.');
 
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
-    if (!rawRows || rawRows.length < 2) throw new Error('엑셀 파일에 유효한 데이터 행이 없습니다.');
+    if (!rawRows || rawRows.length < 2) throw new Error('No valid data rows found in the Excel file.');
 
     let headerRowIdx = -1;
     const colMap = {};
@@ -1414,7 +1414,7 @@ window.MineralsParser = (function () {
       }
     }
     if (headerRowIdx === -1 || colMap.name === undefined) {
-      throw new Error('엑셀에서 [Vendor Name (Master)] 헤더 열을 찾을 수 없습니다.');
+      throw new Error('Could not find the [Vendor Name (Master)] header column in the Excel file.');
     }
 
     const existingCodeMap = new Map(), existingNameMap = new Map();
@@ -1431,7 +1431,7 @@ window.MineralsParser = (function () {
       if (!Array.isArray(row) || row.every(c => !trimVal(c))) continue;
 
       const vName = trimVal(row[colMap.name]);
-      if (!vName) { skipped.push({ row: r + 1, reason: '사명(Vendor Name)이 비어 있어 제외됨' }); continue; }
+      if (!vName) { skipped.push({ row: r + 1, reason: 'Skipped: Vendor Name is empty' }); continue; }
 
       const vCode = colMap.code !== undefined ? trimVal(row[colMap.code]) : '';
       const vStatus = (colMap.status !== undefined ? trimVal(row[colMap.status]) : 'Active').toLowerCase() === 'inactive' ? 'Inactive' : 'Active';
@@ -1446,7 +1446,7 @@ window.MineralsParser = (function () {
         const existing = existingCodeMap.get(lowerCode);
         const existingName = trimVal(existing['Vendor Name (Master)'] || existing['Master Vendor Name']);
         if (existingName.toLowerCase() !== lowerName) {
-          skipped.push({ row: r + 1, name: vName, code: vCode, reason: `코드 [${vCode}]는 이미 사명 [${existingName}]으로 등록되어 있어 사명 변경 차단` });
+          skipped.push({ row: r + 1, name: vName, code: vCode, reason: `Code [${vCode}] is already registered under [${existingName}]; renaming blocked` });
           continue;
         }
         toUpdate.push({ name: existingName, code: vCode, status: vStatus, contacts, remarks: vRemarks, vendorId: existing['Vendor ID'] });

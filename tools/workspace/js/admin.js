@@ -1301,12 +1301,12 @@ function openAdminContactModal(contactId = null) {
         </div>
         <div class="modal-scroll-body">
           <div class="modal-grid-2">
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Name *</label><input type="text" id="inpConName" placeholder="홍길동"></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Name *</label><input type="text" id="inpConName" placeholder="Full name"></div>
             <div class="modal-field"><label class="text-sm font-medium text-muted">Email</label><input type="email" id="inpConEmail" placeholder="name@company.com"></div>
           </div>
           <div class="modal-grid-2">
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Company</label><input type="text" id="inpConCompany" placeholder="회사명"></div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Job Title</label><input type="text" id="inpConJobTitle" placeholder="직책/부서"></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Company</label><input type="text" id="inpConCompany" placeholder="Company name"></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Job Title</label><input type="text" id="inpConJobTitle" placeholder="Title / Department"></div>
           </div>
           <div class="modal-grid-2">
             <div class="modal-field"><label class="text-sm font-medium text-muted">Phone</label><input type="text" id="inpConPhone" placeholder="010-0000-0000"></div>

@@ -751,7 +751,7 @@ async function saveAppDrawerForm() {
   if (!currentAppDrawerCtx || !(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
   const getV = id => trimVal(document.getElementById(id)?.value);
   const appId = getV('editApp_appId'), application = getV('editApp_application');
-  if (!appId && !application) return alert('App ID 또는 Application 명칭을 입력해 주세요.');
+  if (!appId && !application) return alert('Please enter an App ID or Application name.');
 
   const btnSave = document.getElementById('btnAppDrawerSave');
   if (btnSave) { btnSave.disabled = true; btnSave.textContent = 'Saving...'; }
@@ -789,14 +789,14 @@ async function saveAppDrawerForm() {
     else closeAppDrawer();
   } catch (err) {
     console.error('saveAppDrawerForm Error:', err);
-    alert(`저장 실패: ${err.message}`);
+    alert(`Save failed: ${err.message}`);
     if (btnSave) { btnSave.disabled = false; btnSave.textContent = '💾 Save'; }
   }
 }
 
 async function deleteCurrentAppRecord() {
   if (!currentAppDrawerCtx || currentAppDrawerCtx.dbId === null || !(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
-  if (!confirm(`App ID [${currentAppDrawerCtx.baseVals?.appId || ''}] 항목을 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) return;
+  if (!confirm(`Delete App ID [${currentAppDrawerCtx.baseVals?.appId || ''}]?\nThis action cannot be undone.`)) return;
 
   const btnDel = document.getElementById('btnAppDrawerDelete');
   if (btnDel) { btnDel.disabled = true; btnDel.textContent = 'Deleting...'; }
@@ -813,7 +813,7 @@ async function deleteCurrentAppRecord() {
     await fetchApplicationData('', true);
   } catch (err) {
     console.error('deleteCurrentAppRecord Error:', err);
-    alert(`삭제 실패: ${err.message}`);
+    alert(`Delete failed: ${err.message}`);
   } finally {
     if (btnDel) { btnDel.disabled = false; btnDel.textContent = '🗑️ Delete'; }
   }

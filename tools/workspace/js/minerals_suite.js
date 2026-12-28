@@ -85,7 +85,7 @@ window.MineralsSuite = (function () {
   // 0. COMMON UI & DB HELPERS
   // ==========================================
   let toastHideTimer = null;
-  function showToast(message, isError = false) {
+  function showToast(message, isError = false, durationMs = null) {
     let toast = document.getElementById('toastBox');
     if (!toast) {
       toast = document.createElement('div');
@@ -98,7 +98,8 @@ window.MineralsSuite = (function () {
     toast.style.opacity = '1';
     toast.style.transform = 'translateY(0)';
     clearTimeout(toastHideTimer);
-    toastHideTimer = setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateY(10px)'; }, 2800);
+    const delay = durationMs ?? (isError ? 6500 : 4000);
+    toastHideTimer = setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateY(10px)'; }, delay);
   }
 
   function openConfirmModal(title, message, onConfirm, isDanger = false, onCancel = null) {
@@ -445,6 +446,7 @@ window.MineralsSuite = (function () {
   }
 
   async function switchProjectSubTab(subTabKey, btnElem) {
+    if (btnElem?.classList.contains('is-inactive') || btnElem?.getAttribute('aria-disabled') === 'true') return;
     state.activeProjectSubTab = subTabKey;
     document.querySelectorAll('#mineralsProjectDetailView > .smelter-sub-tabs-wrapper .smelter-sub-tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('#mineralsProjectDetailView > .smelter-sub-pane').forEach(p => p.classList.remove('active'));
@@ -495,6 +497,7 @@ window.MineralsSuite = (function () {
     if (titleEl) titleEl.textContent = project['Project Name'];
 
     applyProjectLockState(project);
+    updateProjectSubTabBadges();
     switchProjectSubTab('slots', document.getElementById('btnProjTabSlots'));
     updateSyncBadge('Loading Project...');
 
@@ -1296,14 +1299,43 @@ window.MineralsSuite = (function () {
     setBadge('badgeProjAllSmeltersCount', totalReported);
     setBadge('badgeProjUniqueSmeltersCount', uniqueSet.size);
 
+    const setOptionalTabState = (btnId, count, loaded) => {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      const isActive = loaded && count > 0;
+      btn.classList.toggle('is-inactive', !isActive);
+      if (isActive) {
+        btn.removeAttribute('aria-disabled');
+        btn.removeAttribute('data-tooltip');
+      } else {
+        btn.setAttribute('aria-disabled', 'true');
+        if (loaded) btn.setAttribute('data-tooltip', 'No data available');
+        else btn.removeAttribute('data-tooltip');
+      }
+    };
+
     if (state.activeProjectData?.backupsLoaded) {
-      setBadge('badgeProjProductsCount', getActiveSheetRows('products').length);
-      setBadge('badgeProjMinesCount', getActiveSheetRows('mines').length);
-      setBadge('badgeProjBatteryScCount', getActiveSheetRows('batterySc').length);
+      const productsCount = getActiveSheetRows('products').length;
+      const minesCount = getActiveSheetRows('mines').length;
+      const batteryScCount = getActiveSheetRows('batterySc').length;
+      setBadge('badgeProjProductsCount', productsCount);
+      setBadge('badgeProjMinesCount', minesCount);
+      setBadge('badgeProjBatteryScCount', batteryScCount);
+      setOptionalTabState('btnProjTabProducts', productsCount, true);
+      setOptionalTabState('btnProjTabMines', minesCount, true);
+      setOptionalTabState('btnProjTabBatterySc', batteryScCount, true);
+
+      const optionalCounts = { products: productsCount, mines: minesCount, batterySc: batteryScCount };
+      if (Object.prototype.hasOwnProperty.call(optionalCounts, state.activeProjectSubTab) && optionalCounts[state.activeProjectSubTab] === 0) {
+        switchProjectSubTab('slots', document.getElementById('btnProjTabSlots'));
+      }
     } else {
       setBadge('badgeProjProductsCount', '-');
       setBadge('badgeProjMinesCount', '-');
       setBadge('badgeProjBatteryScCount', '-');
+      setOptionalTabState('btnProjTabProducts', 0, false);
+      setOptionalTabState('btnProjTabMines', 0, false);
+      setOptionalTabState('btnProjTabBatterySc', 0, false);
     }
   }
 

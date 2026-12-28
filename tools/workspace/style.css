@@ -202,6 +202,12 @@ body {
 .smelter-sub-tab-btn.active .viewer-badge, .gadsl-sub-tab-btn.active .viewer-badge {
   background: rgba(255, 255, 255, 0.25); color: #fff; border-color: transparent;
 }
+.smelter-sub-tab-btn.is-inactive, .gadsl-sub-tab-btn.is-inactive {
+  opacity: 0.45; cursor: default;
+}
+.smelter-sub-tab-btn.is-inactive:hover, .gadsl-sub-tab-btn.is-inactive:hover {
+  color: var(--text-muted); background: var(--bg-slate); border-color: var(--border-gray);
+}
 
 .card {
   background: #fff; max-width: 1320px; margin: 0 auto; padding: 36px 40px;
