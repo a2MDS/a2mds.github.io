@@ -200,8 +200,7 @@ function getAppGuideAvailableRows(excludeIdx = -1) {
     for (const [idxStr, selectedSet] of Object.entries(appGuideMultiFilters)) {
       const colIdx = parseInt(idxStr, 10);
       if (colIdx === excludeIdx || !selectedSet.size) continue;
-      const val = getAgDisplayCellVal(row, colIdx);
-      if (!val ? !selectedSet.has('(blank)') : !selectedSet.has(val)) return false;
+      if (!WsDropdown.matches(getAgDisplayCellVal(row, colIdx), selectedSet, trimVal)) return false;
     }
     return true;
   });
@@ -210,40 +209,13 @@ function getAppGuideAvailableRows(excludeIdx = -1) {
 function toggleAppGuideDropdown(colIdx) {
   WsDropdown.toggle(`agMsDropdown_${colIdx}`, `agMsBtn_${colIdx}`, dd => {
     if (!appGuideMultiFilters[colIdx]) appGuideMultiFilters[colIdx] = new Set();
-    const currentSet = appGuideMultiFilters[colIdx];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    getAppGuideAvailableRows(colIdx).forEach(row => {
-      const val = getAgDisplayCellVal(row, colIdx);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`agMsText_${colIdx}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: getAppGuideAvailableRows(colIdx).map(row => getAgDisplayCellVal(row, colIdx)),
+      selectedSet: appGuideMultiFilters[colIdx],
+      textId: `agMsText_${colIdx}`,
       chkAllId: `agChkAll_${colIdx}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`agMsText_${colIdx}`, currentSet, `agChkAll_${colIdx}`);
-        appGuideCurrentPage = 1;
-        filterAppGuideRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`agMsText_${colIdx}`, currentSet, `agChkAll_${colIdx}`);
-        appGuideCurrentPage = 1;
-        filterAppGuideRows();
-      }
+      cleanFn: trimVal,
+      onChange: () => { appGuideCurrentPage = 1; filterAppGuideRows(); }
     });
   });
 }

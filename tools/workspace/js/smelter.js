@@ -186,12 +186,6 @@ function normalizeCahraTypeLabel(rawType, scope) {
 }
 
 const scopeDisplayLabel = scope => (scope === 'common' ? 'Common' : 'User-Defined');
-const getCahraBadge = st => (!st || st === '-' || st === '(blank)') ? '' : `<span class="text-body">${escapeHtml(st)}</span>`;
-const getStatusBadge = st => {
-  const s = cleanVal(st);
-  if (!s) return '';
-  return s === 'Conformant' ? '<span class="text-conformant-green">Conformant</span>' : `<span class="text-body">${escapeHtml(s)}</span>`;
-};
 
 async function updateSmelterSettingsCacheInDB() {
   try {
@@ -468,38 +462,13 @@ function toggleSettingsDropdown(target, key) {
     const allRows = isSocs ? getUnifiedSocsRows() : getUnifiedCahraRows();
     const multiMap = isSocs ? socsSettingsMultiFilters : cahraSettingsMultiFilters;
     if (!multiMap[key]) multiMap[key] = new Set();
-    const currentSet = multiMap[key];
-
-    const uniqueSet = new Set();
-    let hasBlank = false;
-    allRows.forEach(r => {
-      const val = key === 'scope' ? scopeDisplayLabel(r.scope) : cleanVal(r[key]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort();
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`${prefix}MsText_${key}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: allRows.map(r => (key === 'scope' ? scopeDisplayLabel(r.scope) : r[key])),
+      selectedSet: multiMap[key],
+      textId: `${prefix}MsText_${key}`,
       chkAllId: `${prefix}ChkAll_${key}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`${prefix}MsText_${key}`, currentSet, `${prefix}ChkAll_${key}`);
-        renderCurrentSettingsTable();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`${prefix}MsText_${key}`, currentSet, `${prefix}ChkAll_${key}`);
-        renderCurrentSettingsTable();
-      }
+      sortFn: null,
+      onChange: renderCurrentSettingsTable
     });
   });
 }
@@ -1719,35 +1688,14 @@ function toggleSmelterHistoryDropdown(key) {
     const currentSet = smelterHistoryMultiFilters[key];
     const propMap = { date: 'harvestDate', category: 'category', metric: 'metric' };
     const prop = propMap[key];
-
-    const uniqueSet = new Set();
-    smelterHistoryRows.forEach(r => {
-      const v = cleanVal(r[prop]);
-      if (v) uniqueSet.add(v);
-    });
-    const values = key === 'date'
-      ? Array.from(uniqueSet).sort((a, b) => b.localeCompare(a))
-      : Array.from(uniqueSet).sort();
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`shMsText_${key}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
+    WsDropdown.populate(dd, {
+      rawValues: smelterHistoryRows.map(r => r[prop]),
       selectedSet: currentSet,
+      textId: `shMsText_${key}`,
       chkAllId: `shChkAll_${key}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`shMsText_${key}`, currentSet, `shChkAll_${key}`);
-        renderSmelterHistoryTable();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`shMsText_${key}`, currentSet, `shChkAll_${key}`);
-        renderSmelterHistoryTable();
-      }
+      includeBlank: false,
+      sortFn: key === 'date' ? (a, b) => b.localeCompare(a) : null,
+      onChange: renderSmelterHistoryTable
     });
   });
 }
@@ -2167,42 +2115,29 @@ function toggleAnalysisDropdown(key) {
     if (!smelterAnalysisMultiFilters[key]) smelterAnalysisMultiFilters[key] = new Set();
     const currentSet = smelterAnalysisMultiFilters[key];
 
-    let values = [];
+    let presetValues = null;
     if (key === 'cahra') {
       const cahraSet = new Set(smelterAnalysisRawRows.map(r => cleanVal(r.cahra) || '(blank)'));
-      values = ['(blank)', 'User-defined', 'EU & US', 'EU CAHRA', 'US Dodd-Frank'].filter(p => cahraSet.has(p) || ((p === 'EU CAHRA' || p === 'US Dodd-Frank') && cahraSet.has('EU & US')));
-    } else {
-      const uniqueSet = new Set();
-      let hasBlank = false;
-      smelterAnalysisRawRows.forEach(r => { const v = cleanVal(r[key]); if (!v) hasBlank = true; else uniqueSet.add(v); });
-      values = Array.from(uniqueSet).sort();
-      if (hasBlank) values.unshift('(blank)');
-      const validSet = new Set(values);
-      for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
+      presetValues = ['(blank)', 'User-defined', 'EU & US', 'EU CAHRA', 'US Dodd-Frank'].filter(
+        p => cahraSet.has(p) || ((p === 'EU CAHRA' || p === 'US Dodd-Frank') && cahraSet.has('EU & US'))
+      );
     }
-    WsDropdown.syncLabel(`analysisMsText_${key}`, currentSet);
 
-    WsDropdown.render(dd, {
-      values,
+    WsDropdown.populate(dd, {
+      rawValues: presetValues ? [] : smelterAnalysisRawRows.map(r => r[key]),
+      presetValues,
       selectedSet: currentSet,
+      textId: `analysisMsText_${key}`,
       chkAllId: `analysisChkAll_${key}`,
+      pruneInvalid: key !== 'cahra',
+      sortFn: null,
       formatLabel: v => {
         if (key === 'cahra') return getCahraBadge(v);
         if (key === 'rmapStatus') return getStatusBadge(v);
         if (key === 'userSoc' && v.startsWith('Y')) return `<span class="text-danger">${escapeHtml(v)}</span>`;
         return escapeHtml(v);
       },
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`analysisMsText_${key}`, currentSet, `analysisChkAll_${key}`);
-        filterSmelterAnalysisRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`analysisMsText_${key}`, currentSet, `analysisChkAll_${key}`);
-        filterSmelterAnalysisRows();
-      }
+      onChange: filterSmelterAnalysisRows
     });
   });
 }

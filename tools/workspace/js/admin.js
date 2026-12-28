@@ -5,13 +5,7 @@
 
 const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
 
-const ADMIN_ACTION_ICONS = {
-  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
-  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
-  sync: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
-};
+const ADMIN_ACTION_ICONS = window.WS_ACTION_ICONS;
 
 const ADMIN_TAB_META = {
   wsUsers: { pfx: 'wsu', filterRowId: 'wsuTableFilterRow', badgeId: 'wsUsersBadgeCount', unit: 'users' },
@@ -528,53 +522,19 @@ function switchAdminSubTab(tab) {
   renderAdminTab(tab);
 }
 
-function checkAdminMultiMatch(cellVal, set) {
-  if (!set || !set.size) return true;
-  const v = cleanVal(cellVal);
-  return v ? set.has(v) : set.has('(blank)');
-}
+const checkAdminMultiMatch = (cellVal, set) => WsDropdown.matches(cellVal, set);
 
 function toggleAdminDropdown(tab, key) {
   const pfx = ADMIN_TAB_META[tab].pfx;
-  const ddId = `${pfx}MsDropdown_${key}`;
-  const btnId = `${pfx}MsBtn_${key}`;
-  const txtId = `${pfx}MsText_${key}`;
-  const chkAllId = `${pfx}ChkAll_${key}`;
-
-  WsDropdown.toggle(ddId, btnId, dd => {
-    const currentSet = adminState.multiFilters[tab][key];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
+  WsDropdown.toggle(`${pfx}MsDropdown_${key}`, `${pfx}MsBtn_${key}`, dd => {
     const list = tab === 'inquiry' ? adminState.inquiries : adminState[tab];
-    list.forEach(item => {
-      const v = cleanVal(item[key]);
-      if (!v) hasBlank = true;
-      else uniqueSet.add(v);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(txtId, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
-      chkAllId,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(txtId, currentSet, chkAllId);
-        triggerAdminTableRender(tab);
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(txtId, currentSet, chkAllId);
-        triggerAdminTableRender(tab);
-      }
+    WsDropdown.populate(dd, {
+      rawValues: list.map(item => item[key]),
+      selectedSet: adminState.multiFilters[tab][key],
+      textId: `${pfx}MsText_${key}`,
+      chkAllId: `${pfx}ChkAll_${key}`,
+      sortFn: (a, b) => a.localeCompare(b, 'ko-KR', { numeric: true }),
+      onChange: () => triggerAdminTableRender(tab)
     });
   });
 }

@@ -775,12 +775,6 @@ window.MineralsParser = (function () {
     return rawFacName || 'Unregistered Facility';
   }
 
-  const getStatusBadge = status => {
-    const s = cleanVal(status);
-    if (!s) return '';
-    return s === 'Conformant' ? '<span class="text-conformant-green">Conformant</span>' : `<span class="text-body font-normal">${escapeHtml(s)}</span>`;
-  };
-
   const normalizeSocValue = soc => {
     const s = cleanVal(soc);
     if (!s) return '';
@@ -788,11 +782,6 @@ window.MineralsParser = (function () {
     if (lower === 'common' || lower === 'y (common)') return 'Common';
     if (lower === 'user-defined' || lower === 'y (user)') return 'User-defined';
     return s;
-  };
-
-  const getCahraBadge = cahra => {
-    const c = cleanVal(cahra);
-    return c ? `<span class="text-body font-normal">${escapeHtml(c)}</span>` : '';
   };
 
   const getSocBadge = soc => {
@@ -827,6 +816,140 @@ window.MineralsParser = (function () {
   // ==========================================
   // 6. OFFICIAL RMI TEMPLATE 1:1 INSPECTION RENDERER (TABBED VIEW)
   // ==========================================
+  const DECL_ANSWER_HEADER_RE = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
+  const DECL_COMMENT_HEADER_RE = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
+  const DECL_COMPANY_SECTION_RE = /answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i;
+
+  function extractDeclFieldVal(declRows, labelRegex) {
+    for (const row of declRows) {
+      for (let c = 0; c < Math.min(row.length, 6); c++) {
+        if (labelRegex.test(row[c])) {
+          for (let nextC = c + 1; nextC <= Math.min(c + 3, row.length - 1); nextC++) {
+            const val = row[nextC];
+            if (val && !val.startsWith('(*)') && !labelRegex.test(val) && !/^(note|참고|注|注意)\s*[:：]/i.test(val)) return val;
+          }
+          return '';
+        }
+      }
+    }
+    return '';
+  }
+
+  function isInvalidDeclAnswer(v) {
+    return !v || v === '-' || v === '0' || /^\d{1,4}$/.test(v)
+      || /change\s*drop\s*down\s*menu/i.test(v)
+      || DECL_ANSWER_HEADER_RE.test(v)
+      || DECL_COMMENT_HEADER_RE.test(v)
+      || /^yes\s*\/\s*no$/i.test(v);
+  }
+
+  function parseDeclarationQuestions(declRows) {
+    const mineralQuestions = [], companyQuestions = [];
+    let currentMineralQ = null, currentCompanyQ = null, parsingCompanyLevel = false, ansColIdx = -1, commColIdx = -1;
+
+    for (let r = 0; r < declRows.length; r++) {
+      const row = declRows[r];
+      if (!Array.isArray(row) || !row.length) continue;
+
+      row.forEach((v, c) => {
+        if (DECL_ANSWER_HEADER_RE.test(v)) ansColIdx = c;
+        if (DECL_COMMENT_HEADER_RE.test(v)) commColIdx = c;
+      });
+
+      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
+      if (!nonEmpties.length) continue;
+      const firstCell = nonEmpties[0].val;
+
+      if (DECL_COMPANY_SECTION_RE.test(firstCell)) {
+        if (currentMineralQ) { mineralQuestions.push(currentMineralQ); currentMineralQ = null; }
+        parsingCompanyLevel = true;
+        continue;
+      }
+
+      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
+      const targetCommCol = commColIdx >= 0 ? commColIdx : targetAnsCol + 3;
+
+      if (!parsingCompanyLevel) {
+        if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
+          if (currentMineralQ) mineralQuestions.push(currentMineralQ);
+          currentMineralQ = { title: firstCell, minerals: [] };
+          continue;
+        }
+        if (currentMineralQ) {
+          if (/^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
+            mineralQuestions.push(currentMineralQ);
+            currentMineralQ = null;
+            parsingCompanyLevel = true;
+            r--;
+            continue;
+          }
+          let mineralLabel = '';
+          for (let c = targetAnsCol - 1; c >= 0; c--) {
+            const cellStr = row[c];
+            if (
+              cellStr &&
+              !DECL_ANSWER_HEADER_RE.test(cellStr) &&
+              !DECL_COMMENT_HEADER_RE.test(cellStr) &&
+              !/^(mineral\s*\/\s*metal|\d+[\.\)]?)$/i.test(cellStr) &&
+              cellStr.length < 60
+            ) {
+              mineralLabel = cellStr; break;
+            }
+          }
+          let rawAns = trimVal(row[targetAnsCol]);
+          let rawComm = targetCommCol >= 0 ? trimVal(row[targetCommCol]) : '';
+          if (!rawAns && nonEmpties.length >= 2 && mineralLabel) {
+            const labelItemIdx = nonEmpties.findIndex(x => x.val === mineralLabel);
+            if (labelItemIdx >= 0 && nonEmpties[labelItemIdx + 1]) {
+              rawAns = nonEmpties[labelItemIdx + 1].val;
+              if (!rawComm && nonEmpties[labelItemIdx + 2]) rawComm = nonEmpties[labelItemIdx + 2].val;
+            }
+          }
+          if (mineralLabel && rawAns && !DECL_ANSWER_HEADER_RE.test(rawAns) && !DECL_COMMENT_HEADER_RE.test(rawAns)) {
+            currentMineralQ.minerals.push({ name: mineralLabel, answer: rawAns || '-', comments: rawComm || '-' });
+          }
+        }
+      } else if (/^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
+        if (currentCompanyQ) companyQuestions.push(currentCompanyQ);
+        let ans = isInvalidDeclAnswer(trimVal(row[targetAnsCol])) ? '-' : trimVal(row[targetAnsCol]);
+        let comm = isInvalidDeclAnswer(trimVal(row[targetCommCol])) ? '-' : trimVal(row[targetCommCol]);
+
+        if (ans === '-') {
+          for (let i = 1; i < nonEmpties.length; i++) {
+            const v = nonEmpties[i].val;
+            if (!isInvalidDeclAnswer(v) && (/^(yes|no|unknown|partially|예|아니오|모름|알\s*수\s*없음|是|否|未知|はい|いいえ|不明|oui|non|ja|nein|sí)/i.test(v) || v.length <= 45)) {
+              ans = v;
+              const nextComm = nonEmpties.slice(i + 1).find(x => !isInvalidDeclAnswer(x.val) && x.val !== ans);
+              if (nextComm) comm = nextComm.val;
+              break;
+            }
+          }
+        }
+        if (comm === '-') {
+          const found = nonEmpties.slice(1).find(x => !isInvalidDeclAnswer(x.val) && x.val !== ans);
+          if (found) comm = found.val;
+        }
+        currentCompanyQ = { qText: firstCell, answer: ans, comments: isInvalidDeclAnswer(comm) ? '-' : comm, minerals: [], nonEmpties };
+      } else if (currentCompanyQ) {
+        let mineralLabel = '';
+        for (let c = targetAnsCol - 1; c >= 0; c--) {
+          const cellStr = row[c];
+          if (cellStr && !DECL_ANSWER_HEADER_RE.test(cellStr) && !DECL_COMMENT_HEADER_RE.test(cellStr) && cellStr.length < 60) {
+            mineralLabel = cellStr; break;
+          }
+        }
+        const rawAns = trimVal(row[targetAnsCol]);
+        const rawComm = targetCommCol >= 0 ? trimVal(row[targetCommCol]) : '';
+        if (mineralLabel && rawAns && !DECL_ANSWER_HEADER_RE.test(rawAns) && !DECL_COMMENT_HEADER_RE.test(rawAns)) {
+          currentCompanyQ.minerals.push({ name: mineralLabel, answer: rawAns, comments: rawComm || '-' });
+        }
+      }
+    }
+    if (currentMineralQ) mineralQuestions.push(currentMineralQ);
+    if (currentCompanyQ) companyQuestions.push(currentCompanyQ);
+    return { mineralQuestions, companyQuestions };
+  }
+
   function switchInspectTab(tabKey, btnEl) {
     const root = btnEl?.closest('.mrt-inspect-root') || document.getElementById('mrtInspectBodyContainer');
     if (!root) return;
@@ -899,20 +1022,7 @@ window.MineralsParser = (function () {
     const upperVer = String(templateVer).toUpperCase();
 
     // Read only immediate input columns (c + 1 .. c + 3) so blank fields never read hidden/note columns
-    const getFieldVal = labelRegex => {
-      for (const row of declRows) {
-        for (let c = 0; c < Math.min(row.length, 6); c++) {
-          if (labelRegex.test(row[c])) {
-            for (let nextC = c + 1; nextC <= Math.min(c + 3, row.length - 1); nextC++) {
-              const val = row[nextC];
-              if (val && !val.startsWith('(*)') && !labelRegex.test(val) && !/^(note|참고|注|注意)\s*[:：]/i.test(val)) return val;
-            }
-            return '';
-          }
-        }
-      }
-      return '';
-    };
+    const getFieldVal = labelRegex => extractDeclFieldVal(declRows, labelRegex);
 
     // Extract EMRT v3.0 "Select Minerals/Metals in Scope (*)" (multi-row list under D12..D15)
     let selectedMineralsScope = '';
@@ -1008,113 +1118,7 @@ window.MineralsParser = (function () {
         <span class="text-main" style="flex:1; word-break:break-all;">${escapeHtml(f.val || '-')}</span>
       </div>`).join('');
 
-    const mineralQuestions = [], companyQuestions = [];
-    let currentMineralQ = null, currentCompanyQ = null, parsingCompanyLevel = false, ansColIdx = -1, commColIdx = -1;
-    const answerHeaderRe = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
-    const commentHeaderRe = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
-
-    for (let r = 0; r < declRows.length; r++) {
-      const row = declRows[r];
-      if (!Array.isArray(row) || !row.length) continue;
-
-      row.forEach((v, c) => {
-        if (answerHeaderRe.test(v)) ansColIdx = c;
-        if (commentHeaderRe.test(v)) commColIdx = c;
-      });
-
-      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
-      if (!nonEmpties.length) continue;
-      const firstCell = nonEmpties[0].val;
-
-      if (/answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i.test(firstCell)) {
-        if (currentMineralQ) { mineralQuestions.push(currentMineralQ); currentMineralQ = null; }
-        parsingCompanyLevel = true;
-        continue;
-      }
-
-      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
-      const targetCommCol = commColIdx >= 0 ? commColIdx : targetAnsCol + 3;
-
-      if (!parsingCompanyLevel) {
-        if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
-          if (currentMineralQ) mineralQuestions.push(currentMineralQ);
-          currentMineralQ = { title: firstCell, minerals: [] };
-          continue;
-        }
-        if (currentMineralQ) {
-          if (/^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
-            mineralQuestions.push(currentMineralQ);
-            currentMineralQ = null;
-            parsingCompanyLevel = true;
-            r--;
-            continue;
-          }
-          let mineralLabel = '';
-          for (let c = targetAnsCol - 1; c >= 0; c--) {
-            const cellStr = row[c];
-            if (
-              cellStr &&
-              !answerHeaderRe.test(cellStr) &&
-              !commentHeaderRe.test(cellStr) &&
-              !/^(mineral\s*\/\s*metal|\d+[\.\)]?)$/i.test(cellStr) &&
-              cellStr.length < 60
-            ) {
-              mineralLabel = cellStr; break;
-            }
-          }
-          let rawAns = trimVal(row[targetAnsCol]);
-          let rawComm = targetCommCol >= 0 ? trimVal(row[targetCommCol]) : '';
-          if (!rawAns && nonEmpties.length >= 2) {
-            const labelItemIdx = nonEmpties.findIndex(x => x.val === mineralLabel);
-            if (labelItemIdx >= 0 && nonEmpties[labelItemIdx + 1]) {
-              rawAns = nonEmpties[labelItemIdx + 1].val;
-              if (!rawComm && nonEmpties[labelItemIdx + 2]) rawComm = nonEmpties[labelItemIdx + 2].val;
-            }
-          }
-          if (mineralLabel && rawAns && !answerHeaderRe.test(rawAns) && !commentHeaderRe.test(rawAns)) {
-            currentMineralQ.minerals.push({ name: mineralLabel, answer: rawAns || '-', comments: rawComm || '-' });
-          }
-        }
-      } else if (/^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
-        if (currentCompanyQ) companyQuestions.push(currentCompanyQ);
-        const isInvalid = v => !v || v === '-' || v === '0' || /^\d{1,4}$/.test(v) || /change\s*drop\s*down\s*menu/i.test(v) || answerHeaderRe.test(v) || commentHeaderRe.test(v) || /^yes\s*\/\s*no$/i.test(v);
-        let ans = isInvalid(trimVal(row[targetAnsCol])) ? '-' : trimVal(row[targetAnsCol]);
-        let comm = isInvalid(trimVal(row[targetCommCol])) ? '-' : trimVal(row[targetCommCol]);
-
-        if (ans === '-') {
-          for (let i = 1; i < nonEmpties.length; i++) {
-            const v = nonEmpties[i].val;
-            if (!isInvalid(v) && (/^(yes|no|unknown|partially|예|아니오|모름|알\s*수\s*없음|是|否|未知|はい|いいえ|不明|oui|non|ja|nein|sí)/i.test(v) || v.length <= 45)) {
-              ans = v;
-              const nextComm = nonEmpties.slice(i + 1).find(x => !isInvalid(x.val) && x.val !== ans);
-              if (nextComm) comm = nextComm.val;
-              break;
-            }
-          }
-        }
-        if (comm === '-') {
-          const found = nonEmpties.slice(1).find(x => !isInvalid(x.val) && x.val !== ans);
-          if (found) comm = found.val;
-        }
-        currentCompanyQ = { qText: firstCell, answer: ans, comments: isInvalid(comm) ? '-' : comm, minerals: [] };
-      } else if (currentCompanyQ) {
-        // Support per-mineral sub-rows inside Company Level questions (e.g. EMRT v3.0 Question C)
-        let mineralLabel = '';
-        for (let c = targetAnsCol - 1; c >= 0; c--) {
-          const cellStr = row[c];
-          if (cellStr && !answerHeaderRe.test(cellStr) && !commentHeaderRe.test(cellStr) && cellStr.length < 60) {
-            mineralLabel = cellStr; break;
-          }
-        }
-        const rawAns = trimVal(row[targetAnsCol]);
-        const rawComm = targetCommCol >= 0 ? trimVal(row[targetCommCol]) : '';
-        if (mineralLabel && rawAns && !answerHeaderRe.test(rawAns) && !commentHeaderRe.test(rawAns)) {
-          currentCompanyQ.minerals.push({ name: mineralLabel, answer: rawAns, comments: rawComm || '-' });
-        }
-      }
-    }
-    if (currentMineralQ) mineralQuestions.push(currentMineralQ);
-    if (currentCompanyQ) companyQuestions.push(currentCompanyQ);
+    const { mineralQuestions, companyQuestions } = parseDeclarationQuestions(declRows);
 
     const mineralQuestionsHtml = mineralQuestions.map(q => `
       <div style="margin-bottom:12px; border:1px solid #e2e8f0; border-radius:6px; overflow:hidden;">
@@ -1482,21 +1486,7 @@ window.MineralsParser = (function () {
 
   function extractDeclarationSummary(backup, fallbackScopeClass = '') {
     const declRows = (backup?.declaration || []).map(row => (Array.isArray(row) ? row.map(trimVal) : []));
-
-    const getFieldVal = labelRegex => {
-      for (const row of declRows) {
-        for (let c = 0; c < Math.min(row.length, 6); c++) {
-          if (labelRegex.test(row[c])) {
-            for (let nextC = c + 1; nextC <= Math.min(c + 3, row.length - 1); nextC++) {
-              const val = row[nextC];
-              if (val && !val.startsWith('(*)') && !labelRegex.test(val) && !/^(note|참고|注|注意)\s*[:：]/i.test(val)) return val;
-            }
-            return '';
-          }
-        }
-      }
-      return '';
-    };
+    const getFieldVal = labelRegex => extractDeclFieldVal(declRows, labelRegex);
 
     const rawScope = getFieldVal(/^declaration\s*scope\s*or\s*class\s*\(\*\):?$/i)
       || getFieldVal(/(declaration\s*scope|선언\s*범위|声明范围|宣言範囲|erkl[aä]rungsumfang|port[eé]e\s*de\s*la\s*d[eé]claration)/i)
@@ -1512,62 +1502,16 @@ window.MineralsParser = (function () {
     const cleanedEffDate = rawEffDate ? cleanDateString(rawEffDate) : '';
     const effectiveDate = (cleanedEffDate && cleanedEffDate !== '-') ? cleanedEffDate : '';
 
-    // Parse Question A (Policy Answer) & Question B (Policy Link)
+    // Parse Question A (Policy Answer) & Question B (Policy Link) via shared question parser
+    const { companyQuestions } = parseDeclarationQuestions(declRows);
     let policyAnswer = '';
     let policyUrl = '';
-    let parsingCompanyLevel = false;
-    let seenNumberedQ = false;
-    let ansColIdx = -1;
-    let commColIdx = -1;
-    const answerHeaderRe = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
-    const commentHeaderRe = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
-    const isInvalidAns = v => !v || v === '-' || v === '0' || /^\d{1,4}$/.test(v) || /change\s*drop\s*down\s*menu/i.test(v) || answerHeaderRe.test(v) || commentHeaderRe.test(v) || /^yes\s*\/\s*no$/i.test(v);
-
-    for (let r = 0; r < declRows.length; r++) {
-      const row = declRows[r];
-      if (!row.length) continue;
-
-      row.forEach((v, c) => {
-        if (answerHeaderRe.test(v)) ansColIdx = c;
-        if (commentHeaderRe.test(v)) commColIdx = c;
-      });
-
-      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
-      if (!nonEmpties.length) continue;
-      const firstCell = nonEmpties[0].val;
-
-      if (/answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i.test(firstCell)) {
-        parsingCompanyLevel = true;
-        continue;
-      }
-      if (!parsingCompanyLevel) {
-        if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
-          seenNumberedQ = true;
-          continue;
-        }
-        if (seenNumberedQ && /^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
-          parsingCompanyLevel = true;
-        } else {
-          continue;
-        }
-      }
-
-      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
-      if (/^A[\.\)]\s+/i.test(firstCell) && !policyAnswer) {
-        let ans = isInvalidAns(trimVal(row[targetAnsCol])) ? '' : trimVal(row[targetAnsCol]);
-        if (!ans) {
-          for (let i = 1; i < nonEmpties.length; i++) {
-            const v = nonEmpties[i].val;
-            if (!isInvalidAns(v) && (/^(yes|no|unknown|partially|예|아니오|모름|알\s*수\s*없음|是|否|未知|はい|いいえ|不明|oui|non|ja|nein|sí)/i.test(v) || v.length <= 45)) {
-              ans = v;
-              break;
-            }
-          }
-        }
-        policyAnswer = ans;
-      } else if (/^B[\.\)]\s+/i.test(firstCell) && !policyUrl) {
-        for (let i = 1; i < nonEmpties.length; i++) {
-          const m = nonEmpties[i].val.match(/((?:https?:\/\/|www\.)[^\s<>"'()]+)/i);
+    for (const cq of companyQuestions) {
+      if (/^A[\.\)]\s+/i.test(cq.qText) && !policyAnswer) {
+        policyAnswer = cq.answer && cq.answer !== '-' ? cq.answer : '';
+      } else if (/^B[\.\)]\s+/i.test(cq.qText) && !policyUrl) {
+        for (let i = 1; i < (cq.nonEmpties || []).length; i++) {
+          const m = cq.nonEmpties[i].val.match(/((?:https?:\/\/|www\.)[^\s<>"'()]+)/i);
           if (m) {
             const rawUrl = m[1].replace(/[.,;)\]]+$/, '');
             const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
@@ -1609,72 +1553,13 @@ window.MineralsParser = (function () {
 
   function extractResponseRateAnswers(backup) {
     const declRows = (backup?.declaration || []).map(row => (Array.isArray(row) ? row.map(trimVal) : []));
-    const answerHeaderRe = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
-    const commentHeaderRe = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
-    const questions = [];
-    let currentQ = null;
-    let ansColIdx = -1;
-
-    for (let r = 0; r < declRows.length; r++) {
-      const row = declRows[r];
-      if (!row.length) continue;
-
-      row.forEach((v, c) => {
-        if (answerHeaderRe.test(v)) ansColIdx = c;
-      });
-
-      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
-      if (!nonEmpties.length) continue;
-      const firstCell = nonEmpties[0].val;
-
-      if (/answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i.test(firstCell)) {
-        break;
-      }
-      if (currentQ && /^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
-        break;
-      }
-      if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
-        if (currentQ) questions.push(currentQ);
-        currentQ = { title: firstCell, minerals: [] };
-        continue;
-      }
-      if (!currentQ) continue;
-
-      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
-      let mineralLabel = '';
-      for (let c = targetAnsCol - 1; c >= 0; c--) {
-        const cellStr = row[c];
-        if (
-          cellStr &&
-          !answerHeaderRe.test(cellStr) &&
-          !commentHeaderRe.test(cellStr) &&
-          !/^(mineral\s*\/\s*metal|\d+[\.\)]?)$/i.test(cellStr) &&
-          cellStr.length < 60
-        ) {
-          mineralLabel = cellStr;
-          break;
-        }
-      }
-
-      let rawAns = trimVal(row[targetAnsCol]);
-      if (!rawAns && nonEmpties.length >= 2 && mineralLabel) {
-        const labelItemIdx = nonEmpties.findIndex(x => x.val === mineralLabel);
-        if (labelItemIdx >= 0 && nonEmpties[labelItemIdx + 1]) {
-          rawAns = nonEmpties[labelItemIdx + 1].val;
-        }
-      }
-      if (mineralLabel && rawAns && rawAns !== '-' && !answerHeaderRe.test(rawAns) && !commentHeaderRe.test(rawAns)) {
-        currentQ.minerals.push({ name: mineralLabel, answer: rawAns });
-      }
-    }
-    if (currentQ) questions.push(currentQ);
-
+    const { mineralQuestions } = parseDeclarationQuestions(declRows);
     const pctTitleRe = /(percentage|%|퍼센트|비율|百分比|パーセント|pourcent|prozentsatz|porcentaje|percentuale)/i;
-    let targetQ = questions.find(q => pctTitleRe.test(q.title));
+    let targetQ = mineralQuestions.find(q => pctTitleRe.test(q.title));
     if (!targetQ) {
-      targetQ = questions.find(q => q.minerals.some(m => /\d+\s*%/.test(m.answer)));
+      targetQ = mineralQuestions.find(q => q.minerals.some(m => /\d+\s*%/.test(m.answer)));
     }
-    return targetQ ? targetQ.minerals : [];
+    return targetQ ? targetQ.minerals.filter(m => m.answer && m.answer !== '-') : [];
   }
 
   function parseYmdDate(ymdStr) {
@@ -1803,9 +1688,7 @@ window.MineralsParser = (function () {
   }
 
   return {
-    MRT_SHEET_REGISTRY,
     parseMrtFile,
-    detectTemplateAndVersion,
     evaluateQuality,
     extractDeclarationSummary,
     aggregateAllSmelters,
@@ -1814,8 +1697,6 @@ window.MineralsParser = (function () {
     aggregateMines,
     aggregateBatterySc,
     mapModalSmelterRows,
-    formatCidBadge,
-    resolveFacilityName,
     getStatusBadge,
     getCahraBadge,
     getSocBadge,

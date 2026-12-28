@@ -8,9 +8,20 @@ const USER_PROFILE_KEY = 'a2mds_user_profile';
 const DEVICE_ID_KEY = 'a2mds_device_id';
 const PALETTE = ['#16a34a', '#0284c7', '#ea580c', '#dc2626', '#7c3aed', '#059669', '#d97706', '#2563eb', '#db2777', '#4b5563', '#0d9488', '#e11d48'];
 
+const SHARED_REFRESH_ICON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>';
+
 window.WS_ACTION_ICONS = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
-  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>'
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  contact: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+  replace: SHARED_REFRESH_ICON_SVG,
+  sync: SHARED_REFRESH_ICON_SVG,
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
 };
 
 function getOrCreateWorkspaceDeviceId() {
@@ -67,6 +78,20 @@ function trimVal(val) {
 function cleanVal(val) {
   const s = trimVal(val);
   return (!s || s === '-') ? '' : s;
+}
+
+function getStatusBadge(status) {
+  const s = cleanVal(status);
+  if (!s) return '';
+  return s === 'Conformant'
+    ? '<span class="text-conformant-green">Conformant</span>'
+    : `<span class="text-body font-normal">${escapeHtml(s)}</span>`;
+}
+
+function getCahraBadge(cahra) {
+  const c = cleanVal(cahra);
+  if (!c || c === '(blank)') return '';
+  return `<span class="text-body font-normal">${escapeHtml(c)}</span>`;
 }
 
 function renderClickableContent(val) {
@@ -336,6 +361,84 @@ const WsDropdown = {
       }
       itemLabel.append(chk, span);
       dd.appendChild(itemLabel);
+    });
+  },
+
+  matches(val, selectedSet, cleanFn = cleanVal) {
+    if (!selectedSet || !selectedSet.size) return true;
+    const s = cleanFn(val);
+    return s ? selectedSet.has(s) : selectedSet.has('(blank)');
+  },
+
+  populate(dd, {
+    rawValues = [],
+    presetValues = null,
+    selectedSet = new Set(),
+    textId = '',
+    chkAllId = '',
+    onChange,
+    onSync = null,
+    formatLabel = null,
+    splitRegex = null,
+    cleanFn = cleanVal,
+    includeBlank = true,
+    pruneInvalid = true,
+    sortFn = (a, b) => a.localeCompare(b, undefined, { numeric: true })
+  } = {}) {
+    let values;
+    if (Array.isArray(presetValues)) {
+      values = presetValues.slice();
+    } else {
+      const uniqueSet = new Set();
+      let hasBlank = false;
+      rawValues.forEach(raw => {
+        const s = cleanFn(raw);
+        if (!s) {
+          if (includeBlank) hasBlank = true;
+        } else if (splitRegex) {
+          const toks = s.split(splitRegex).map(t => t.trim()).filter(Boolean);
+          if (!toks.length) {
+            if (includeBlank) hasBlank = true;
+          } else {
+            toks.forEach(tok => uniqueSet.add(tok));
+          }
+        } else {
+          uniqueSet.add(s);
+        }
+      });
+      values = Array.from(uniqueSet);
+      if (typeof sortFn === 'function') values.sort(sortFn);
+      else values.sort();
+      if (includeBlank && hasBlank) values.unshift('(blank)');
+    }
+
+    if (pruneInvalid) {
+      const validSet = new Set(values);
+      for (const v of selectedSet) if (!validSet.has(v)) selectedSet.delete(v);
+    }
+
+    const syncUI = (withChkAll = false) => {
+      if (typeof onSync === 'function') onSync();
+      else if (textId) this.syncLabel(textId, selectedSet, withChkAll ? chkAllId : '');
+    };
+    syncUI(false);
+
+    this.render(dd, {
+      values,
+      selectedSet,
+      chkAllId,
+      formatLabel,
+      onSelectAll: chk => {
+        selectedSet.clear();
+        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        syncUI(true);
+        if (typeof onChange === 'function') onChange();
+      },
+      onToggle: (val, checked) => {
+        checked ? selectedSet.add(val) : selectedSet.delete(val);
+        syncUI(true);
+        if (typeof onChange === 'function') onChange();
+      }
     });
   }
 };
@@ -1390,6 +1493,8 @@ Object.assign(window, {
   escapeHtmlAttr,
   trimVal,
   cleanVal,
+  getStatusBadge,
+  getCahraBadge,
   renderClickableContent,
   formatKstTimestampDetailed,
   formatKstDateTime,

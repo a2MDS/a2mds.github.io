@@ -736,42 +736,15 @@ const toggleSubstGroupDropdown = () => toggleSubstSearchableDropdown('group');
 function toggleSubstDropdown(idx) {
   WsDropdown.toggle(`substMsDropdown_${idx}`, `substMsBtn_${idx}`, dd => {
     if (!substMultiSelectFilters[idx]) substMultiSelectFilters[idx] = new Set();
-    const currentSet = substMultiSelectFilters[idx];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-    const splitRegex = idx === substIndicesConfig.groupIdx ? /[|\r\n]+/ : /[,;|\r\n]+/;
-
-    getSubstAvailableRows(idx).forEach(row => {
-      const val = trimVal(row[idx]);
-      if (!val) hasBlank = true;
-      else val.split(splitRegex).map(t => t.trim()).filter(Boolean).forEach(tok => uniqueSet.add(tok));
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`substMsText_${idx}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: getSubstAvailableRows(idx).map(row => row[idx]),
+      selectedSet: substMultiSelectFilters[idx],
+      textId: `substMsText_${idx}`,
       chkAllId: `substChkAll_${idx}`,
+      splitRegex: idx === substIndicesConfig.groupIdx ? /[|\r\n]+/ : /[,;|\r\n]+/,
+      cleanFn: trimVal,
       formatLabel: val => (idx === substIndicesConfig.gadslIdx ? renderGadslBadge(val) || escapeHtml(val) : escapeHtml(val)),
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`substMsText_${idx}`, currentSet, `substChkAll_${idx}`);
-        substCurrentPage = 1;
-        filterSubstTableRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`substMsText_${idx}`, currentSet, `substChkAll_${idx}`);
-        substCurrentPage = 1;
-        filterSubstTableRows();
-      }
+      onChange: () => { substCurrentPage = 1; filterSubstTableRows(); }
     });
   });
 }
@@ -1143,40 +1116,14 @@ function onSubstCheckerFilterChange(propKey, val) {
 function toggleSubstCheckerDropdown(key) {
   WsDropdown.toggle(`checkerMsDropdown_${key}`, `checkerMsBtn_${key}`, dd => {
     if (!substCheckerMultiFilters[key]) substCheckerMultiFilters[key] = new Set();
-    const currentSet = substCheckerMultiFilters[key];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-    const splitRegex = /[,;|\r\n]+/;
-
-    substCheckerRawRows.forEach(r => {
-      const val = cleanVal(r[key]);
-      if (!val) hasBlank = true;
-      else val.split(splitRegex).map(t => t.trim()).filter(Boolean).forEach(tok => uniqueSet.add(tok));
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`checkerMsText_${key}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: substCheckerRawRows.map(r => r[key]),
+      selectedSet: substCheckerMultiFilters[key],
+      textId: `checkerMsText_${key}`,
       chkAllId: `checkerChkAll_${key}`,
+      splitRegex: /[,;|\r\n]+/,
       formatLabel: v => (key === 'gadsl' ? renderGadslBadge(v) || escapeHtml(v) : escapeHtml(v)),
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`checkerMsText_${key}`, currentSet, `checkerChkAll_${key}`);
-        filterSubstCheckerRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`checkerMsText_${key}`, currentSet, `checkerChkAll_${key}`);
-        filterSubstCheckerRows();
-      }
+      onChange: filterSubstCheckerRows
     });
   });
 }
@@ -1403,38 +1350,13 @@ function getSubstRegNewsAvailableRows(excludeKey = '') {
 function toggleSubstRegNewsDropdown(key) {
   WsDropdown.toggle(`substNewsMsDropdown_${key}`, `substNewsMsBtn_${key}`, dd => {
     if (!substRegNewsMultiFilters[key]) substRegNewsMultiFilters[key] = new Set();
-    const currentSet = substRegNewsMultiFilters[key];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    getSubstRegNewsAvailableRows(key).forEach(row => {
-      const val = trimVal(row[key]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`substNewsMsText_${key}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: getSubstRegNewsAvailableRows(key).map(row => row[key]),
+      selectedSet: substRegNewsMultiFilters[key],
+      textId: `substNewsMsText_${key}`,
       chkAllId: `substNewsChkAll_${key}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`substNewsMsText_${key}`, currentSet, `substNewsChkAll_${key}`);
-        filterSubstRegNewsRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`substNewsMsText_${key}`, currentSet, `substNewsChkAll_${key}`);
-        filterSubstRegNewsRows();
-      }
+      cleanFn: trimVal,
+      onChange: filterSubstRegNewsRows
     });
   });
 }

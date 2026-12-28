@@ -297,8 +297,7 @@ function rowMatchesClsFilters(row, excludeMultiIdx = -1) {
   for (const [idxStr, selectedSet] of Object.entries(clsMultiFilters)) {
     const colIdx = parseInt(idxStr, 10);
     if (colIdx === excludeMultiIdx || !selectedSet.size) continue;
-    const val = trimVal(row[colIdx]);
-    if (!val ? !selectedSet.has('(blank)') : !selectedSet.has(val)) return false;
+    if (!WsDropdown.matches(row[colIdx], selectedSet, trimVal)) return false;
   }
   return true;
 }
@@ -306,38 +305,13 @@ function rowMatchesClsFilters(row, excludeMultiIdx = -1) {
 function toggleClsDropdown(colIdx) {
   WsDropdown.toggle(`clsMsDropdown_${colIdx}`, `clsMsBtn_${colIdx}`, dd => {
     if (!clsMultiFilters[colIdx]) clsMultiFilters[colIdx] = new Set();
-    const currentSet = clsMultiFilters[colIdx];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    clsRows.filter(row => rowMatchesClsFilters(row, colIdx)).forEach(row => {
-      const val = trimVal(row[colIdx]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`clsMsText_${colIdx}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: clsRows.filter(row => rowMatchesClsFilters(row, colIdx)).map(row => row[colIdx]),
+      selectedSet: clsMultiFilters[colIdx],
+      textId: `clsMsText_${colIdx}`,
       chkAllId: `clsChkAll_${colIdx}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`clsMsText_${colIdx}`, currentSet, `clsChkAll_${colIdx}`);
-        renderClsTable();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`clsMsText_${colIdx}`, currentSet, `clsChkAll_${colIdx}`);
-        renderClsTable();
-      }
+      cleanFn: trimVal,
+      onChange: renderClsTable
     });
   });
 }

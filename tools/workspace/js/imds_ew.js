@@ -303,8 +303,7 @@ function getEwGeneralAvailableRows(excludeIdx = -1) {
     for (const [idxStr, selectedSet] of Object.entries(ewGeneralMultiFilters)) {
       const colIdx = parseInt(idxStr, 10);
       if (colIdx === excludeIdx || !selectedSet.size) continue;
-      const val = trimVal(row[colIdx]);
-      if (!val ? !selectedSet.has('(blank)') : !selectedSet.has(val)) return false;
+      if (!WsDropdown.matches(row[colIdx], selectedSet, trimVal)) return false;
     }
     return true;
   });
@@ -313,40 +312,13 @@ function getEwGeneralAvailableRows(excludeIdx = -1) {
 function toggleEwGenDropdown(colIdx) {
   WsDropdown.toggle(`ewGenMsDropdown_${colIdx}`, `ewGenMsBtn_${colIdx}`, dd => {
     if (!ewGeneralMultiFilters[colIdx]) ewGeneralMultiFilters[colIdx] = new Set();
-    const currentSet = ewGeneralMultiFilters[colIdx];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    getEwGeneralAvailableRows(colIdx).forEach(row => {
-      const val = trimVal(row[colIdx]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: getEwGeneralAvailableRows(colIdx).map(row => row[colIdx]),
+      selectedSet: ewGeneralMultiFilters[colIdx],
+      textId: `ewGenMsText_${colIdx}`,
       chkAllId: `ewGenChkAll_${colIdx}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet, `ewGenChkAll_${colIdx}`);
-        ewCurrentPage = 1;
-        filterEwGeneralRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`ewGenMsText_${colIdx}`, currentSet, `ewGenChkAll_${colIdx}`);
-        ewCurrentPage = 1;
-        filterEwGeneralRows();
-      }
+      cleanFn: trimVal,
+      onChange: () => { ewCurrentPage = 1; filterEwGeneralRows(); }
     });
   });
 }
@@ -483,34 +455,15 @@ function toggleEwSc90RevDropdown(kind) {
     const isSubst = kind === 'subst';
     const rows = isSubst ? ewSc90SubstRows : ewSc90ClassifRows;
     const revIdx = isSubst ? 6 : 4;
-    const currentSet = isSubst ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter;
-
-    const uniqueSet = new Set();
-    let hasBlank = false;
-    rows.forEach(r => {
-      const v = trimVal(r[revIdx]);
-      if (!v) hasBlank = true;
-      else uniqueSet.add(v);
-    });
-    const values = Array.from(uniqueSet).sort();
-    if (hasBlank) values.unshift('(blank)');
-
-    const rerender = () => (isSubst ? renderEwSc90SubstTable() : renderEwSc90ClassifTable());
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: rows.map(r => r[revIdx]),
+      selectedSet: isSubst ? ewSc90SubstRevFilter : ewSc90ClassifRevFilter,
+      textId: `ewSc90MsText_${kind}`,
       chkAllId: `ewSc90ChkAll_${kind}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        WsDropdown.syncLabel(`ewSc90MsText_${kind}`, currentSet, `ewSc90ChkAll_${kind}`);
-        rerender();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        WsDropdown.syncLabel(`ewSc90MsText_${kind}`, currentSet, `ewSc90ChkAll_${kind}`);
-        rerender();
-      }
+      cleanFn: trimVal,
+      pruneInvalid: false,
+      sortFn: null,
+      onChange: () => (isSubst ? renderEwSc90SubstTable() : renderEwSc90ClassifTable())
     });
   });
 }

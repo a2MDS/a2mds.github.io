@@ -261,8 +261,7 @@ function getAppAvailableRows(excludeIdx = -1) {
     for (const [idxStr, selectedSet] of Object.entries(appMultiSelectFilters)) {
       const i = parseInt(idxStr, 10);
       if (i === excludeIdx || !selectedSet.size) continue;
-      const cellVal = trimVal(row[i]);
-      if (!cellVal ? !selectedSet.has('(blank)') : !selectedSet.has(cellVal)) return false;
+      if (!WsDropdown.matches(row[i], selectedSet, trimVal)) return false;
     }
     return true;
   });
@@ -279,40 +278,14 @@ function syncAppDropdownUI(idx) {
 function toggleAppDropdown(idx) {
   WsDropdown.toggle(`appMsDropdown_${idx}`, `appMsBtn_${idx}`, dd => {
     if (!appMultiSelectFilters[idx]) appMultiSelectFilters[idx] = new Set();
-    const currentSet = appMultiSelectFilters[idx];
-    const uniqueSet = new Set();
-    let hasBlank = false;
-
-    getAppAvailableRows(idx).forEach(row => {
-      const val = trimVal(row[idx]);
-      if (!val) hasBlank = true;
-      else uniqueSet.add(val);
-    });
-
-    const values = Array.from(uniqueSet).sort();
-    if (hasBlank) values.unshift('(blank)');
-
-    const validSet = new Set(values);
-    for (const v of currentSet) if (!validSet.has(v)) currentSet.delete(v);
-    syncAppDropdownUI(idx);
-
-    WsDropdown.render(dd, {
-      values,
-      selectedSet: currentSet,
+    WsDropdown.populate(dd, {
+      rawValues: getAppAvailableRows(idx).map(row => row[idx]),
+      selectedSet: appMultiSelectFilters[idx],
       chkAllId: `appChkAll_${idx}`,
-      onSelectAll: chk => {
-        currentSet.clear();
-        dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
-        syncAppDropdownUI(idx);
-        appCurrentPage = 1;
-        filterAppTableRows();
-      },
-      onToggle: (val, checked) => {
-        checked ? currentSet.add(val) : currentSet.delete(val);
-        syncAppDropdownUI(idx);
-        appCurrentPage = 1;
-        filterAppTableRows();
-      }
+      cleanFn: trimVal,
+      sortFn: null,
+      onSync: () => syncAppDropdownUI(idx),
+      onChange: () => { appCurrentPage = 1; filterAppTableRows(); }
     });
   });
 }
