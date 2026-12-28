@@ -2436,7 +2436,7 @@ window.MineralsSuite = (function () {
           const lower = email.toLowerCase();
           if (!seenEmails.has(lower)) { seenEmails.add(lower); emailList.push(email); }
         }
-        return `<div style="line-height:1.45;"><span class="text-body">${escapeHtml(name || 'Contact')}:</span> ${email ? `<span class="font-mono text-muted">${escapeHtml(email)}</span>` : ''}</div>`;
+        return `<div style="line-height:1.45;"><span class="text-body">${escapeHtml(name || 'Contact')}:</span> ${email ? `<span class="font-mono text-muted" style="cursor:pointer;" data-email="${escapeHtmlAttr(email)}" onclick="MineralsSuite.copyEmail(this.getAttribute('data-email'))" data-tooltip="Click to copy">${escapeHtml(email)}</span>` : ''}</div>`;
       }).join('');
 
       const safeVid = escapeHtmlAttr(v['Vendor ID']);
@@ -2462,6 +2462,11 @@ window.MineralsSuite = (function () {
     const badge = document.getElementById('mineralsVendorTableBadge');
     if (badge) badge.textContent = `${matched.length} of ${state.vendors.length} vendors`;
     syncPaginationUI({ infoId: 'mineralsVendorsPageInfoDisplay', prevId: 'btnMineralsVendorsPrevPage', nextId: 'btnMineralsVendorsNextPage', page: state.vendorsCurrentPage, totalPages });
+  }
+
+  function copyEmail(email) {
+    if (!email) return;
+    copyTextToClipboard(email).then(() => showToast(`Copied to clipboard: ${email}`));
   }
 
   function copyVendorEmails(vendorId) {
@@ -2691,7 +2696,7 @@ window.MineralsSuite = (function () {
     getVendorsCurrentPage: () => state.vendorsCurrentPage,
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
-    openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyVendorEmails,
+    openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail, copyVendorEmails,
     openCreateProjectModal, submitCreateProject,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,

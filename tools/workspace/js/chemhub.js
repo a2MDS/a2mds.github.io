@@ -1517,7 +1517,7 @@ function renderSubstRegNewsCurrentPage() {
 
     const adminStatusCell = isAdmin ? `<td class="data-cell text-center text-xs text-body cell-ellipsis" title="${escapeHtmlAttr(row.status)}">${escapeHtml(row.status)}</td>` : '';
     const adminActionCell = isAdmin
-      ? `<td class="data-cell text-center"><button type="button" class="btn-row-action btn-edit" onclick="openIndustryUpdateModal(${row.id})" data-tooltip="${escapeHtmlAttr(remarksText ? `Edit (Remarks: ${remarksText})` : 'Edit item')}">✏️</button></td>`
+      ? `<td class="data-cell text-center"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" onclick="openIndustryUpdateModal(${row.id})" data-tooltip="${escapeHtmlAttr(remarksText ? `Edit (Remarks: ${remarksText})` : 'Edit item')}">${WS_ACTION_ICONS.edit}</button></td>`
       : '';
 
     html += `
@@ -1747,7 +1747,7 @@ function renderSubstMilestonesTable() {
           const content = /^https?:\/\//i.test(url)
             ? `<a href="${escapeHtmlAttr(url)}" target="_blank" rel="noopener noreferrer" class="link-anchor" style="color:#0284c7;">${titleHtml}</a>`
             : `<span>${titleHtml}</span>`;
-          const editBtn = isAdmin ? ` <button type="button" class="btn-row-action btn-edit" onclick="openMilestoneModal(${ev.id}, 'edit')" data-tooltip="Edit milestone" style="font-size:0.72rem; vertical-align:middle;">✏️</button>` : '';
+          const editBtn = isAdmin ? ` <button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm ms-act-edit" onclick="openMilestoneModal(${ev.id}, 'edit')" data-tooltip="Edit milestone" style="vertical-align:middle;">${WS_ACTION_ICONS.edit}</button>` : '';
           return `<div class="milestone-badge" style="display:block; margin:${events.length > 1 ? '4px 0' : '0'};">${content}${editBtn}</div>`;
         }).join('');
         return `<td class="data-cell text-center">${eventsHtml}</td>`;

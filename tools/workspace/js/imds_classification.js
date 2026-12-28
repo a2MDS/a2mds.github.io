@@ -393,7 +393,7 @@ function renderClsTable() {
       if (dataIdx === 1) {
         const remarksHtml = remarksText ? `<div class="cls-remarks-inline">* ${escapeHtml(remarksText)}</div>` : '';
         const editBtnHtml = isAdmin
-          ? `<div class="cls-edit-inline-wrap"><button type="button" class="btn-cls-inline-edit" data-cid="${escapeHtmlAttr(cid)}" onclick="openClsEditModal(this.getAttribute('data-cid'))">✏️ Edit</button></div>`
+          ? `<div class="cls-edit-inline-wrap"><button type="button" class="btn-cls-inline-edit" style="display:inline-flex; align-items:center; gap:4px;" data-cid="${escapeHtmlAttr(cid)}" onclick="openClsEditModal(this.getAttribute('data-cid'))"><span class="ms-inline-icon">${WS_ACTION_ICONS.edit}</span><span>Edit</span></button></div>`
           : '';
         return `<td class="data-cell text-left ${cls}"><div>${escapeHtml(val)}</div>${remarksHtml}${editBtnHtml}</td>`;
       }

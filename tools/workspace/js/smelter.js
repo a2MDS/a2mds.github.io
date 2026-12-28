@@ -530,7 +530,7 @@ function renderCahraUnifiedTable() {
     const isoVal = r.isoAlpha2 || '';
     const canonicalVal = r.canonicalCountry || '';
     const actionHtml = canEdit
-      ? `<button type="button" class="btn-row-action btn-edit" data-id="${safeIdAttr}" onclick="openCahraEditModal(this.getAttribute('data-id'))" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" data-id="${safeIdAttr}" onclick="deleteCahraRecord(this.getAttribute('data-id'))" title="Delete">🗑️</button>`
+      ? `<div class="flex-center gap-1"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" data-id="${safeIdAttr}" onclick="openCahraEditModal(this.getAttribute('data-id'))" data-tooltip="Edit">${WS_ACTION_ICONS.edit}</button><button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-id="${safeIdAttr}" onclick="deleteCahraRecord(this.getAttribute('data-id'))" data-tooltip="Delete">${WS_ACTION_ICONS.trash}</button></div>`
       : '';
     return `
       <tr>
@@ -691,7 +691,7 @@ function renderSocsUnifiedTable() {
     const canEdit = (isAdmin || r.scope === 'company') && r.id != null;
     const safeIdAttr = escapeHtmlAttr(r.id);
     const actionHtml = canEdit
-      ? `<button type="button" class="btn-row-action btn-edit" data-id="${safeIdAttr}" onclick="openSocsEditModal(this.getAttribute('data-id'))" title="Edit">✏️</button><button type="button" class="btn-row-action btn-del" data-id="${safeIdAttr}" onclick="deleteSocsRecord(this.getAttribute('data-id'))" title="Delete">🗑️</button>`
+      ? `<div class="flex-center gap-1"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" data-id="${safeIdAttr}" onclick="openSocsEditModal(this.getAttribute('data-id'))" data-tooltip="Edit">${WS_ACTION_ICONS.edit}</button><button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-id="${safeIdAttr}" onclick="deleteSocsRecord(this.getAttribute('data-id'))" data-tooltip="Delete">${WS_ACTION_ICONS.trash}</button></div>`
       : '';
     return `
       <tr>

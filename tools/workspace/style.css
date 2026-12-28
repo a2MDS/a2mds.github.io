@@ -1172,10 +1172,10 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsUniqueSmeltersTable .col-mu-vendor  { width: 14%; } /* Reported By (Vendor) */
 
 /* --- [MINERALS] 5. Vendor Master (#mineralsVendorTable) --- */
-#mineralsVendorTable .col-mv-name     { width: 14%; }  /* Vendor Name (Master) */
+#mineralsVendorTable .col-mv-name     { width: 16%; }  /* Vendor Name (Master) */
 #mineralsVendorTable .col-mv-code     { width: 12%; }  /* Vendor Code (Internal) */
-#mineralsVendorTable .col-mv-status   { width: 6%; }   /* Status */
-#mineralsVendorTable .col-mv-contacts { width: 24%; }  /* Contacts & Email */
+#mineralsVendorTable .col-mv-status   { width: 7%; }   /* Status */
+#mineralsVendorTable .col-mv-contacts { width: 26%; }  /* Contacts & Email */
 #mineralsVendorTable .col-mv-remarks  { width: auto; } /* Remarks */
 #mineralsVendorTable .col-mv-actions  { width: 6%; }   /* Actions */
 
