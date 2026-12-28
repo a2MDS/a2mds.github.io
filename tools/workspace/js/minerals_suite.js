@@ -231,6 +231,7 @@ window.MineralsSuite = (function () {
   }
 
   const formatDbDateOnly = isoStr => (isoStr ? formatKstTimestampDetailed(isoStr).slice(0, 10) : '');
+  const formatDbDateTime = isoStr => (isoStr ? formatKstTimestampDetailed(isoStr).slice(0, 16) : '');
   const updateSyncBadge = text => { const el = document.getElementById('mineralsSyncTimestamp'); if (el) el.textContent = text; };
 
   const checkMultiMatch = (val, selectedSet) => WsDropdown.matches(val, selectedSet);
@@ -254,7 +255,10 @@ window.MineralsSuite = (function () {
       'Status': row.status || 'In Progress',
       'Created By': row.created_by || '',
       'Created At': formatDbDateOnly(row.created_at),
+      'Created At Full': formatDbDateTime(row.created_at),
       'Status Changed': formatDbDateOnly(row.status_changed_at),
+      'Status Changed Full': formatDbDateTime(row.status_changed_at),
+      'Status History': Array.isArray(row.status_history) ? row.status_history : [],
       'Remarks': row.remarks || ''
     };
   }
@@ -324,7 +328,7 @@ window.MineralsSuite = (function () {
     try {
       const [projRes, subSummaryRes, vndRes] = await Promise.all([
         sb.from('ws_minerals_projects')
-          .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, remarks, created_at, updated_at')
+          .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, status_history, remarks, created_at, updated_at')
           .eq('company_id', companyId).neq('status', 'Deleted').order('created_at', { ascending: false }),
         sb.from('ws_minerals_submissions')
           .select('id, company_id, project_id, status')
@@ -618,7 +622,7 @@ window.MineralsSuite = (function () {
     const paged = matched.slice(startIdx, startIdx + state.projectsPageSize);
 
     const scopeClsMap = { CMRT: 'text-info', EMRT: 'text-warning' };
-    const statusClsMap = { Completed: 'text-primary', 'In Progress': 'text-info' };
+    const statusClsMap = { Completed: 'text-primary', 'In Progress': 'text-body' };
 
     const slotCountsByProj = new Map();
     for (let i = 0; i < state.submissions.length; i++) {
@@ -648,14 +652,14 @@ window.MineralsSuite = (function () {
 
       const templateHtml = rawTemplate ? `<span class="font-mono ${scopeClsMap[rawTemplate] || 'text-muted'}" ${rawTemplate === 'AMRT' ? 'style="color:#7c3aed;"' : ''}>${escapeHtml(rawTemplate)}</span>` : '';
       const safePid = escapeHtmlAttr(pId);
-      const declScopeHtml = `<select class="ms-inline-scope-select" data-pid="${safePid}"${isCompleted ? ' disabled title="Completed project scope cannot be edited"' : ' title="Change project scope"'}><option value="Company"${rawDeclScope === 'Company' ? ' selected' : ''}>Company</option><option value="Product"${rawDeclScope === 'Product' ? ' selected' : ''}>Product</option><option value="User-defined"${rawDeclScope === 'User-defined' ? ' selected' : ''}>User-defined</option></select>`;
+      const declScopeHtml = `<select class="ms-inline-scope-select" data-pid="${safePid}"${isCompleted ? ' disabled' : ''}><option value="Company"${rawDeclScope === 'Company' ? ' selected' : ''}>Company</option><option value="Product"${rawDeclScope === 'Product' ? ' selected' : ''}>Product</option><option value="User-defined"${rawDeclScope === 'User-defined' ? ' selected' : ''}>User-defined</option></select>`;
       const projRemarks = cleanVal(proj['Remarks']);
-      const statusHtml = `<select class="ms-inline-status-select ${statusClsMap[rawStatus] || 'text-muted'}" data-pid="${safePid}" title="Change project status"><option value="In Progress"${rawStatus === 'In Progress' ? ' selected' : ''}>In Progress</option><option value="Completed"${rawStatus === 'Completed' ? ' selected' : ''}>Completed</option></select>`;
+      const statusHtml = `<select class="ms-inline-status-select ${statusClsMap[rawStatus] || 'text-muted'}" data-pid="${safePid}"><option value="In Progress"${rawStatus === 'In Progress' ? ' selected' : ''}>In Progress</option><option value="Completed"${rawStatus === 'Completed' ? ' selected' : ''}>Completed</option></select>`;
 
       return `
         <tr>
           <td class="data-cell cell-left cell-ellipsis" style="padding:8px 12px;">
-            <a href="javascript:void(0)" data-pid="${safePid}" onclick="MineralsSuite.openProjectWorkspace(this.getAttribute('data-pid'))" class="text-info flex-start gap-1" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" title="${escapeHtmlAttr(pName)}">
+            <a href="javascript:void(0)" data-pid="${safePid}" onclick="MineralsSuite.openProjectWorkspace(this.getAttribute('data-pid'))" class="text-info flex-start gap-1" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
               <span class="ms-inline-icon">${SLOT_ACTION_ICONS.folder}</span><span class="cell-ellipsis" style="max-width:200px;">${escapeHtml(pName)}</span>
             </a>
           </td>
@@ -669,6 +673,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-left ms-inline-remarks-cell"><div class="ms-inline-remarks-display" data-pid="${safePid}" title="${escapeHtmlAttr(projRemarks || 'Click to edit')}">${escapeHtml(projRemarks)}</div><span class="ms-inline-save-badge"></span></td>
           <td class="data-cell cell-center">
             <div class="flex-center gap-1">
+              <button type="button" class="btn-row-action ms-act-btn ms-act-log" data-pid="${safePid}" onclick="MineralsSuite.openProjectLogModal(this.getAttribute('data-pid'))" data-tooltip="Project Log">${SLOT_ACTION_ICONS.log}</button>
               <button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-pid="${safePid}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" data-tooltip="Delete Project">${SLOT_ACTION_ICONS.trash}</button>
             </div>
           </td>
@@ -2068,7 +2073,16 @@ window.MineralsSuite = (function () {
         generatedSnapshot = MineralsParser.buildProjectSnapshot(project, state.submissions, window.consolidatedDataStore || [], getUserContext().userName, harvestDate);
       }
 
-      const updatePayload = { status: newStatus, status_changed_at: new Date().toISOString() };
+      const nowIso = new Date().toISOString();
+      const prevHistory = Array.isArray(project['Status History']) ? project['Status History'] : [];
+      const newHistoryEntry = {
+        at: nowIso,
+        from: oldStatus,
+        to: newStatus,
+        by: getUserContext().userName || ''
+      };
+      const nextHistory = [newHistoryEntry, ...prevHistory];
+      const updatePayload = { status: newStatus, status_changed_at: nowIso, status_history: nextHistory };
       if (newStatus === 'Completed' && generatedSnapshot) updatePayload.snapshot = generatedSnapshot;
       else if (newStatus === 'In Progress') updatePayload.snapshot = null;
 
@@ -2076,6 +2090,8 @@ window.MineralsSuite = (function () {
       if (updErr) throw updErr;
 
       project['Status Changed'] = getKstDateOnly();
+      project['Status Changed Full'] = formatDbDateTime(nowIso);
+      project['Status History'] = nextHistory;
       project['Status'] = newStatus;
       renderProjectsDirectory();
 
@@ -2273,7 +2289,7 @@ window.MineralsSuite = (function () {
       const [newProjId] = await allocateEntityIds('PRJ', 1);
       const { data: inserted, error } = await getSb().from('ws_minerals_projects')
         .insert({ id: newProjId, company_id: ctx.companyId, project_name: rawName, scope, declaration_scope: declarationScope, status: 'In Progress', created_by: ctx.userName, remarks })
-        .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, remarks, created_at, updated_at').single();
+        .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, status_history, remarks, created_at, updated_at').single();
       if (error) throw error;
 
       const mapped = mapProjectRow(inserted);
@@ -2285,6 +2301,64 @@ window.MineralsSuite = (function () {
       showToast(`[Create Error] ${err.message}`, true);
       updateSyncBadge('Sync Error');
     }
+  }
+
+  function openProjectLogModal(pId) {
+    const project = state.projects.find(p => p['Project ID'] === pId);
+    if (!project) return;
+
+    let modal = document.getElementById('modalMineralsProjectLog');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'modalMineralsProjectLog';
+      modal.className = 'modal-overlay';
+      modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+      modal.innerHTML = `
+        <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
+          <div class="modal-header-row">
+            <h3 class="modal-title-text">🕒 Project Log</h3>
+            <button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsProjectLog').style.display='none'">&times;</button>
+          </div>
+          <div id="mineralsProjectLogBody" style="border:1px solid var(--border-light); border-radius:8px; overflow:hidden;"></div>
+          <div class="modal-footer-row">
+            <button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsProjectLog').style.display='none'">Close</button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+    }
+
+    const rawHistory = Array.isArray(project['Status History']) ? [...project['Status History']] : [];
+    rawHistory.sort((a, b) => String(b?.at || '').localeCompare(String(a?.at || '')));
+
+    let statusChangedHtml = '<span class="text-muted">-</span>';
+    if (rawHistory.length) {
+      statusChangedHtml = `<div class="ms-proj-log-list">${rawHistory.map(item => {
+        const dt = formatDbDateTime(item?.at) || '-';
+        const fromSt = cleanVal(item?.from) || '-';
+        const toSt = cleanVal(item?.to) || '-';
+        const actor = cleanVal(item?.by);
+        const actorHtml = actor ? `<span class="text-muted">(${escapeHtml(actor)})</span>` : '';
+        return `<div class="ms-proj-log-entry"><span class="font-mono text-muted text-xs">${escapeHtml(dt)}</span><span>${escapeHtml(fromSt)} → ${escapeHtml(toSt)}</span>${actorHtml}</div>`;
+      }).join('')}</div>`;
+    } else if (project['Status Changed Full'] || project['Status Changed']) {
+      const legacyDt = project['Status Changed Full'] || project['Status Changed'];
+      statusChangedHtml = `<div class="ms-proj-log-entry"><span class="font-mono text-muted text-xs">${escapeHtml(legacyDt)}</span><span>${escapeHtml(project['Status'] || '-')}</span></div>`;
+    }
+
+    const bodyEl = document.getElementById('mineralsProjectLogBody');
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <table class="ms-proj-log-table">
+          <tbody>
+            <tr><th>Project Name</th><td>${escapeHtml(project['Project Name'] || '-')}</td></tr>
+            <tr><th>Created By</th><td>${escapeHtml(project['Created By'] || '-')}</td></tr>
+            <tr><th>Created At</th><td class="font-mono text-xs">${escapeHtml(project['Created At Full'] || project['Created At'] || '-')}</td></tr>
+            <tr><th>Status Changed</th><td>${statusChangedHtml}</td></tr>
+          </tbody>
+        </table>`;
+    }
+
+    modal.style.display = 'flex';
   }
 
   // ==========================================
@@ -2955,7 +3029,7 @@ window.MineralsSuite = (function () {
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
     openSmelterVerificationModal, openQualityInspectionModal, copySlotNonConformantSmelters, copySlotQualityWarnings, toggleModalExceptConformant, copyModalAll, copyEmail, copyVendorEmails,
-    openCreateProjectModal, submitCreateProject,
+    openCreateProjectModal, submitCreateProject, openProjectLogModal,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,
     deleteProject, deleteSlot,
