@@ -1007,13 +1007,35 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsSlotsTable .col-ms-tmpl    { width: 12%; }  /* Name (Template) */
 #mineralsSlotsTable .col-ms-master  { width: 11%; }  /* Name (Master) */
 #mineralsSlotsTable .col-ms-version { width: 5.5%; } /* Version */
-#mineralsSlotsTable .col-ms-scope   { width: 8.5%; } /* Scope */
+#mineralsSlotsTable .col-ms-scope   { width: 8%; }   /* Scope */
 #mineralsSlotsTable .col-ms-effdate { width: 8%; }   /* Effective Date */
-#mineralsSlotsTable .col-ms-policy  { width: 6%; }   /* Policy */
 #mineralsSlotsTable .col-ms-status  { width: 7%; }   /* Status */
-#mineralsSlotsTable .col-ms-verify  { width: 9%; }  /* Smelter */
+#mineralsSlotsTable .col-ms-verify  { width: 7.5%; } /* Smelter */
+#mineralsSlotsTable .col-ms-quality { width: 7.5%; } /* Quality */
 #mineralsSlotsTable .col-ms-remarks { width: auto; } /* Remarks */
 #mineralsSlotsTable .col-ms-actions { width: 10%; }  /* Actions */
+.mq-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  transition: transform 0.15s ease;
+}
+.mq-status-icon svg { width: 13px; height: 13px; }
+.mq-status-icon.mq-ok   { background: #dcfce7; color: #16a34a; }
+.mq-status-icon.mq-warn { background: #fef3c7; color: #d97706; }
+.mq-status-icon.mq-nok  { background: #fee2e2; color: #dc2626; }
+.mq-status-icon.mq-na   { background: #f1f5f9; color: #94a3b8; }
+.mq-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.mq-icon-link:hover .mq-status-icon { transform: scale(1.12); }
 #mineralsSlotsTable td.ms-inline-remarks-cell,
 #mineralsProjectsTable td.ms-inline-remarks-cell {
   position: relative;

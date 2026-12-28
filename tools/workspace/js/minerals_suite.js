@@ -65,7 +65,7 @@ window.MineralsSuite = (function () {
 
     filters: {
       projects: { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
-      slots: { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', policy: new Set(), status: new Set(['Pending', 'Submitted']), verify: '', remarks: '' },
+      slots: { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' },
       allSmelters: { supplier: new Set(), metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '' },
       uniqueSmelters: { metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '', supplier: new Set() },
       products: { supplier: new Set(), responderPartNum: '', responderPartName: '', requesterPartNum: '', requesterPartName: '', comments: '' },
@@ -292,6 +292,7 @@ window.MineralsSuite = (function () {
       'File Name': row.file_name || '',
       'Storage Path': row.storage_path || '',
       'Remarks': row.remarks || '',
+      'Created At': row.created_at || '',
       'Updated At': row.updated_at || ''
     };
   }
@@ -699,10 +700,38 @@ window.MineralsSuite = (function () {
   }
 
   function resetSlotFilters() {
-    state.filters.slots = { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', policy: new Set(), status: new Set(['Pending', 'Submitted']), verify: '', remarks: '' };
+    state.filters.slots = { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' };
     document.querySelectorAll('#mineralsSlotsFilterRow input').forEach(inp => { inp.value = ''; });
-    ['scope', 'policy', 'status'].forEach(k => WsDropdown.syncLabel(`slotMsText_${k}`, state.filters.slots[k], `slotChkAll_${k}`));
+    ['scope', 'status', 'verify', 'quality'].forEach(k => WsDropdown.syncLabel(`slotMsText_${k}`, state.filters.slots[k], `slotChkAll_${k}`));
     renderSlotsTable();
+  }
+
+  function renderStatusIndicator(variant, tooltipText = '') {
+    const tipAttr = tooltipText ? ` data-tooltip="${escapeHtmlAttr(tooltipText)}" aria-label="${escapeHtmlAttr(tooltipText)}"` : '';
+    if (variant === 'ok') {
+      return `<span class="mq-status-icon mq-ok"${tipAttr}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+    }
+    if (variant === 'warn') {
+      return `<span class="mq-status-icon mq-warn"${tipAttr}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>`;
+    }
+    if (variant === 'nok') {
+      return `<span class="mq-status-icon mq-nok"${tipAttr}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>`;
+    }
+    return `<span class="mq-status-icon mq-na"${tipAttr}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></span>`;
+  }
+
+  function getSlotSmelterLabel(slot) {
+    if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) return '';
+    const s = cleanVal(slot['Smelter Verification']);
+    if (!s || s === 'Action Needed') return 'Attention Required';
+    return s;
+  }
+
+  function getSlotQualityEval(slot) {
+    if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) return null;
+    if (!state.activeProjectData?.backupsLoaded) return null;
+    const backup = state.activeProjectData?.backupsBySlotId?.[slot['Slot ID']] || null;
+    return MineralsParser.evaluateQuality(backup, slot['Created At'] || slot['Updated At'], slot['Scope Class']);
   }
 
   function formatSlotVersionNumber(rawVer) {
@@ -809,14 +838,17 @@ window.MineralsSuite = (function () {
     const matched = slots.filter(s => {
       const meta = getSlotDeclarationMeta(s);
       const verNum = formatSlotVersionNumber(s['Template Version']);
+      const smelterLabel = getSlotSmelterLabel(s);
+      const qEval = getSlotQualityEval(s);
+      const qualityLabel = qEval ? qEval.overall : '';
       if (f.tmplName && !(s['Company Name (Template)'] || '').toLowerCase().includes(f.tmplName)) return false;
       if (f.masterName && !(s['Company Name (Master)'] || '').toLowerCase().includes(f.masterName)) return false;
       if (f.version && !verNum.toLowerCase().includes(f.version) && !(s['Template Version'] || '').toLowerCase().includes(f.version)) return false;
       if (!checkMultiMatch(meta.scope, f.scope)) return false;
       if (f.effDate && !meta.effectiveDate.toLowerCase().includes(f.effDate)) return false;
-      if (!checkMultiMatch(meta.policyAnswer, f.policy)) return false;
       if (!checkMultiMatch(s['Status'], f.status)) return false;
-      if (f.verify && !(s['Smelter Verification'] || '').toLowerCase().includes(f.verify)) return false;
+      if (!checkMultiMatch(smelterLabel, f.verify)) return false;
+      if (!checkMultiMatch(qualityLabel, f.quality)) return false;
       if (f.remarks && !(s['Remarks'] || '').toLowerCase().includes(f.remarks)) return false;
       return true;
     });
@@ -831,6 +863,8 @@ window.MineralsSuite = (function () {
       const remarks = cleanVal(slot['Remarks']);
       const versionNum = formatSlotVersionNumber(slot['Template Version']);
       const meta = getSlotDeclarationMeta(slot);
+      const smelterLabel = getSlotSmelterLabel(slot);
+      const qEval = getSlotQualityEval(slot);
 
       const tmplCellHtml = tmplName
         ? (hasSubmission
@@ -838,14 +872,18 @@ window.MineralsSuite = (function () {
             : `<span class="text-muted">${escapeHtml(tmplName)}</span>`)
         : '';
 
+      const smelterVariant = smelterLabel === 'All Conformant'
+        ? 'ok'
+        : (smelterLabel === 'All Conformant or Active' ? 'warn' : 'nok');
       const verifyHtml = hasSubmission
-        ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="Click to inspect reported smelters">${escapeHtml(slot['Smelter Verification'] || 'Action Needed')}</a>`
+        ? `<a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))">${renderStatusIndicator(smelterVariant, `${smelterLabel} (Click to inspect smelters)`)}</a>`
         : '';
 
-      const policyText = meta.policyAnswer || (meta.policyUrl ? 'Link' : '');
-      const policyCellHtml = meta.policyUrl
-        ? `<a href="${escapeHtmlAttr(meta.policyUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="${escapeHtmlAttr(meta.policyUrl)}">${escapeHtml(policyText)}</a>`
-        : escapeHtml(policyText);
+      const qualityHtml = hasSubmission
+        ? (qEval
+            ? `<a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openQualityInspectionModal(this.getAttribute('data-sid'))">${renderStatusIndicator(qEval.overall === 'Acceptable' ? 'ok' : 'warn', `${qEval.overall} (Click to inspect quality)`)}</a>`
+            : '<span class="text-muted">-</span>')
+        : '';
 
       const editMapBtn = (isCompleted || isArchived) ? '' : `<button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm ms-act-edit" data-sid="${sid}" onclick="MineralsSuite.editSlotMasterMapping(this.getAttribute('data-sid'))" data-tooltip="Select standard master vendor">${SLOT_ACTION_ICONS.edit}</button>`;
       const downloadBtn = slot['Storage Path']
@@ -878,9 +916,9 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center font-mono text-body" title="${escapeHtmlAttr(cleanVal(slot['Template Version']))}">${escapeHtml(versionNum)}</td>
           <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.scope)}">${escapeHtml(meta.scope)}</td>
           <td class="data-cell cell-center font-mono text-muted" title="${escapeHtmlAttr(meta.effectiveDate)}">${escapeHtml(meta.effectiveDate)}</td>
-          <td class="data-cell cell-center cell-ellipsis text-body"${meta.policyUrl ? '' : ` title="${escapeHtmlAttr(policyText)}"`}>${policyCellHtml}</td>
           <td class="data-cell cell-center" style="color:${isSubmitted ? 'var(--primary-green)' : '#94a3b8'};">${escapeHtml(slot['Status'])}</td>
           <td class="data-cell cell-center">${verifyHtml}</td>
+          <td class="data-cell cell-center">${qualityHtml}</td>
           ${remarksCellHtml}
           <td class="data-cell cell-center">${actionBtns}</td>
         </tr>`;
@@ -2229,8 +2267,97 @@ window.MineralsSuite = (function () {
   }
 
   // ==========================================
-  // 9. SMELTER VERIFICATION MODAL & MRT INSPECTION DRAWER
+  // 9. SMELTER VERIFICATION MODAL, QUALITY MODAL & MRT INSPECTION DRAWER
   // ==========================================
+  async function openQualityInspectionModal(slotId) {
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
+    if (!slot) return;
+
+    if (!state.activeProjectData?.backupsLoaded) {
+      await ensureProjectBackupsLoaded();
+    }
+    const evalRes = getSlotQualityEval(slot);
+    if (!evalRes) return;
+
+    let modalEl = document.getElementById('mineralsQualityModal');
+    if (!modalEl) {
+      modalEl = document.createElement('div');
+      modalEl.id = 'mineralsQualityModal';
+      modalEl.className = 'modal-overlay';
+      modalEl.onclick = e => { if (e.target.id === 'mineralsQualityModal') modalEl.style.display = 'none'; };
+      modalEl.innerHTML = `
+        <div class="modal-card modal-card-flex" style="max-width:640px; width:94%; padding:18px 22px;" onclick="event.stopPropagation()">
+          <div class="modal-header-row">
+            <div class="modal-title-wrap">
+              <span>📋</span>
+              <h3 class="modal-title-text" id="minQualityModalTitle">Template Quality Check</h3>
+            </div>
+            <button type="button" class="drawer-close" onclick="document.getElementById('mineralsQualityModal').style.display='none'">&times;</button>
+          </div>
+          <div id="minQualityModalSummaryBar" class="bg-slate text-body text-xs" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 12px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:8px;"></div>
+          <div class="table-wrapper" style="border:1px solid var(--border-gray); border-radius:6px;">
+            <table class="data-table" id="minQualityModalTable">
+              <colgroup>
+                <col style="width:24%;">
+                <col style="width:14%;">
+                <col style="width:62%;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="data-table-th">Check Item</th>
+                  <th class="data-table-th">Result</th>
+                  <th class="data-table-th">Details</th>
+                </tr>
+              </thead>
+              <tbody id="minQualityModalTableBody"></tbody>
+            </table>
+          </div>
+        </div>`;
+      document.body.appendChild(modalEl);
+    }
+
+    const supplierName = slot['Company Name (Master)'] || slot['Company Name (Template)'] || 'Supplier';
+    const titleEl = document.getElementById('minQualityModalTitle');
+    if (titleEl) titleEl.textContent = `${supplierName} — Quality Check`;
+
+    const summaryBar = document.getElementById('minQualityModalSummaryBar');
+    if (summaryBar) {
+      const overallColor = evalRes.overall === 'Acceptable' ? '#16a34a' : '#d97706';
+      summaryBar.innerHTML = `
+        <span>Overall Result: <span style="color:${overallColor};">${escapeHtml(evalRes.overall)}</span></span>
+        <span class="text-muted">Upload Date: ${escapeHtml(evalRes.uploadDate)} (Valid window: ${escapeHtml(evalRes.minDate)} ~ ${escapeHtml(evalRes.uploadDate)})</span>`;
+    }
+
+    const renderModalResultIcon = status => {
+      if (status === 'OK') return renderStatusIndicator('ok', 'OK');
+      if (status === 'NOK') return renderStatusIndicator('warn', 'Attention Required (NOK)');
+      return renderStatusIndicator('na', 'N/A');
+    };
+
+    const tbody = document.getElementById('minQualityModalTableBody');
+    if (tbody) {
+      tbody.innerHTML = evalRes.checks.map(chk => {
+        let detailHtml = escapeHtml(chk.detail || '');
+        if (chk.key === 'completeness' && chk.subtext) {
+          detailHtml = `<div>${escapeHtml(chk.detail || '')}</div><div class="text-xs text-muted">${escapeHtml(chk.subtext)}</div>`;
+        } else if (chk.key === 'responseRate' && Array.isArray(chk.minerals) && chk.minerals.length) {
+          detailHtml = chk.minerals.map(m => `${escapeHtml(m.name)}: ${escapeHtml(m.answer)}`).join('<br>');
+        } else if (chk.key === 'policy' && chk.url) {
+          const linkLabel = chk.detail && chk.detail !== 'Blank' ? chk.detail : 'Policy Link';
+          detailHtml = `<a href="${escapeHtmlAttr(chk.url)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="${escapeHtmlAttr(chk.url)}">${escapeHtml(linkLabel)} ↗</a>`;
+        }
+        return `
+          <tr>
+            <td class="data-cell cell-left text-main" style="padding-left:12px;">${escapeHtml(chk.label)}</td>
+            <td class="data-cell cell-center">${renderModalResultIcon(chk.status)}</td>
+            <td class="data-cell cell-left text-body" style="white-space:normal; word-break:break-word; line-height:1.5;" title="${escapeHtmlAttr(chk.url || chk.detail || '')}">${detailHtml}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    modalEl.style.display = 'flex';
+  }
+
   function openSmelterVerificationModal(slotId) {
     const slot = state.submissions.find(s => s['Slot ID'] === slotId);
     if (!slot) return;
@@ -2641,8 +2768,12 @@ window.MineralsSuite = (function () {
         const slots = state.submissions.filter(s => s['Project ID'] === state.activeProjectId && s['Status'] !== 'Deleted');
         rawList = slots.map(s => {
           if (key === 'status') return s['Status'];
-          const meta = getSlotDeclarationMeta(s);
-          return key === 'scope' ? meta.scope : meta.policyAnswer;
+          if (key === 'verify') return getSlotSmelterLabel(s);
+          if (key === 'quality') {
+            const qEval = getSlotQualityEval(s);
+            return qEval ? qEval.overall : '';
+          }
+          return getSlotDeclarationMeta(s).scope;
         });
         rerender = () => renderSlotsTable();
       } else if (tableType === 'vnd') {
@@ -2728,7 +2859,7 @@ window.MineralsSuite = (function () {
     getVendorsCurrentPage: () => state.vendorsCurrentPage,
     exportVendorMaster, triggerVendorBulkUpload, handleVendorFileInputChange,
     handleFileInputChange, triggerSlotFileUpload,
-    openSmelterVerificationModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail, copyVendorEmails,
+    openSmelterVerificationModal, openQualityInspectionModal, toggleModalExceptConformant, copyModalCidsOnly, copyModalAll, copyEmail, copyVendorEmails,
     openCreateProjectModal, submitCreateProject,
     editSlotMasterMapping, filterMappingVendorList, selectMappingVendor, clearMappingSelection,
     openAddSlotModal, filterAddSlotVendorList, toggleAddSlotSelectAll, updateAddSlotSelectedCount, submitAddSlotModal,

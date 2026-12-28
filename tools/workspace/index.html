@@ -1810,9 +1810,9 @@
                   <col class="col-ms-version">
                   <col class="col-ms-scope">
                   <col class="col-ms-effdate">
-                  <col class="col-ms-policy">
                   <col class="col-ms-status">
                   <col class="col-ms-verify">
+                  <col class="col-ms-quality">
                   <col class="col-ms-remarks">
                   <col class="col-ms-actions">
                 </colgroup>
@@ -1823,9 +1823,9 @@
                     <th class="data-table-th">Version</th>
                     <th class="data-table-th">Scope</th>
                     <th class="data-table-th">Effective Date</th>
-                    <th class="data-table-th">Policy</th>
                     <th class="data-table-th">Status</th>
                     <th class="data-table-th">Smelter</th>
+                    <th class="data-table-th">Quality</th>
                     <th class="data-table-th">Remarks</th>
                     <th class="data-table-th">Actions</th>
                   </tr>
@@ -1845,15 +1845,6 @@
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Date..." oninput="MineralsSuite.onSlotFilterChange('effDate', this.value)"></th>
                     <th class="filter-th">
                       <div class="multiselect-container">
-                        <button type="button" class="multiselect-btn" id="slotMsBtn_policy" onclick="MineralsSuite.toggleDropdown('slot', 'policy')">
-                          <span class="multiselect-btn-text" id="slotMsText_policy">All</span>
-                          <span class="text-xs text-muted">▼</span>
-                        </button>
-                        <div class="multiselect-dropdown" id="slotMsDropdown_policy"></div>
-                      </div>
-                    </th>
-                    <th class="filter-th">
-                      <div class="multiselect-container">
                         <button type="button" class="multiselect-btn" id="slotMsBtn_status" onclick="MineralsSuite.toggleDropdown('slot', 'status')">
                           <span class="multiselect-btn-text" id="slotMsText_status">Pending, Submitted</span>
                           <span class="text-xs text-muted">▼</span>
@@ -1861,7 +1852,24 @@
                         <div class="multiselect-dropdown" id="slotMsDropdown_status"></div>
                       </div>
                     </th>
-                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Verification..." oninput="MineralsSuite.onSlotFilterChange('verify', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_verify" onclick="MineralsSuite.toggleDropdown('slot', 'verify')">
+                          <span class="multiselect-btn-text" id="slotMsText_verify">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_verify"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_quality" onclick="MineralsSuite.toggleDropdown('slot', 'quality')">
+                          <span class="multiselect-btn-text" id="slotMsText_quality">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_quality"></div>
+                      </div>
+                    </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Remarks..." oninput="MineralsSuite.onSlotFilterChange('remarks', this.value)"></th>
                     <th class="filter-th"></th>
                   </tr>

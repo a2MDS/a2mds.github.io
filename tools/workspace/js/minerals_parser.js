@@ -191,6 +191,19 @@ window.MineralsParser = (function () {
       }
     }
 
+    const checkerSheetName = findSheetName(workbook, ['checker']);
+    if (checkerSheetName && workbook.Sheets[checkerSheetName]) {
+      const d2Cell = workbook.Sheets[checkerSheetName]['D2'];
+      const EXCEL_ERR_MAP = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A' };
+      let d2Val = null;
+      if (d2Cell) {
+        if (d2Cell.t === 'e') d2Val = d2Cell.w || EXCEL_ERR_MAP[d2Cell.v] || '#ERROR';
+        else d2Val = d2Cell.v !== undefined ? d2Cell.v : d2Cell.w;
+      }
+      fullBackup.checker = { d2: d2Val };
+    }
+    fullBackup.uploadedAt = new Date().toISOString();
+
     const smelterSheetName = findSheetName(workbook, ['smelter list']);
     const extractedCids = extractUniqueCidsFromSheet(smelterSheetName ? workbook.Sheets[smelterSheetName] : null);
     const verification = evaluateSmelterConformance(extractedCids, smelterMasterDb);
@@ -483,7 +496,7 @@ window.MineralsParser = (function () {
   }
 
   function evaluateSmelterConformance(cids, masterDb) {
-    if (!cids?.length) return { status: 'Action Needed', issues: ['No smelters (CIDs) reported.'] };
+    if (!cids?.length) return { status: 'Attention Required', issues: ['No smelters (CIDs) reported.'] };
 
     const issues = [];
     let hasIssue = false, hasActive = false, hasSanctioned = false;
@@ -522,7 +535,7 @@ window.MineralsParser = (function () {
 
     const status = (!hasSanctioned && !hasIssue)
       ? (hasActive ? 'All Conformant or Active' : 'All Conformant')
-      : 'Action Needed';
+      : 'Attention Required';
     return { status, issues };
   }
 
@@ -1594,10 +1607,206 @@ window.MineralsParser = (function () {
     return { scope, effectiveDate, policyAnswer, policyUrl, contacts };
   }
 
+  function extractResponseRateAnswers(backup) {
+    const declRows = (backup?.declaration || []).map(row => (Array.isArray(row) ? row.map(trimVal) : []));
+    const answerHeaderRe = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
+    const commentHeaderRe = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
+    const questions = [];
+    let currentQ = null;
+    let ansColIdx = -1;
+
+    for (let r = 0; r < declRows.length; r++) {
+      const row = declRows[r];
+      if (!row.length) continue;
+
+      row.forEach((v, c) => {
+        if (answerHeaderRe.test(v)) ansColIdx = c;
+      });
+
+      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
+      if (!nonEmpties.length) continue;
+      const firstCell = nonEmpties[0].val;
+
+      if (/answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i.test(firstCell)) {
+        break;
+      }
+      if (currentQ && /^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
+        break;
+      }
+      if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
+        if (currentQ) questions.push(currentQ);
+        currentQ = { title: firstCell, minerals: [] };
+        continue;
+      }
+      if (!currentQ) continue;
+
+      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
+      let mineralLabel = '';
+      for (let c = targetAnsCol - 1; c >= 0; c--) {
+        const cellStr = row[c];
+        if (
+          cellStr &&
+          !answerHeaderRe.test(cellStr) &&
+          !commentHeaderRe.test(cellStr) &&
+          !/^(mineral\s*\/\s*metal|\d+[\.\)]?)$/i.test(cellStr) &&
+          cellStr.length < 60
+        ) {
+          mineralLabel = cellStr;
+          break;
+        }
+      }
+
+      let rawAns = trimVal(row[targetAnsCol]);
+      if (!rawAns && nonEmpties.length >= 2 && mineralLabel) {
+        const labelItemIdx = nonEmpties.findIndex(x => x.val === mineralLabel);
+        if (labelItemIdx >= 0 && nonEmpties[labelItemIdx + 1]) {
+          rawAns = nonEmpties[labelItemIdx + 1].val;
+        }
+      }
+      if (mineralLabel && rawAns && rawAns !== '-' && !answerHeaderRe.test(rawAns) && !commentHeaderRe.test(rawAns)) {
+        currentQ.minerals.push({ name: mineralLabel, answer: rawAns });
+      }
+    }
+    if (currentQ) questions.push(currentQ);
+
+    const pctTitleRe = /(percentage|%|퍼센트|비율|百分比|パーセント|pourcent|prozentsatz|porcentaje|percentuale)/i;
+    let targetQ = questions.find(q => pctTitleRe.test(q.title));
+    if (!targetQ) {
+      targetQ = questions.find(q => q.minerals.some(m => /\d+\s*%/.test(m.answer)));
+    }
+    return targetQ ? targetQ.minerals : [];
+  }
+
+  function parseYmdDate(ymdStr) {
+    const m = trimVal(ymdStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
+
+  function subtractMonthsClamped(dateObj, months) {
+    const targetMonthIndex = dateObj.getMonth() - months;
+    const base = new Date(dateObj.getFullYear(), targetMonthIndex, 1);
+    const maxDay = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+    return new Date(base.getFullYear(), base.getMonth(), Math.min(dateObj.getDate(), maxDay));
+  }
+
+  function formatYmdLocal(dateObj) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
+  }
+
+  function evaluateQuality(backup, uploadIsoDate = '', fallbackScopeClass = '') {
+    const summary = extractDeclarationSummary(backup, fallbackScopeClass);
+
+    // 1. Completeness (Checker!D2)
+    let completeness;
+    const rawD2 = backup?.checker ? backup.checker.d2 : undefined;
+    const checkerCaption = 'Required fields remaining to be completed (Checker D2)';
+    if (rawD2 === undefined || rawD2 === null || trimVal(rawD2) === '') {
+      completeness = { key: 'completeness', label: 'Completeness', status: 'N/A', detail: 'Not recorded', subtext: checkerCaption };
+    } else {
+      const d2Str = trimVal(rawD2);
+      const numVal = Number(d2Str);
+      const isZero = !Number.isNaN(numVal) && numVal === 0;
+      completeness = {
+        key: 'completeness',
+        label: 'Completeness',
+        status: isZero ? 'OK' : 'NOK',
+        detail: d2Str,
+        subtext: checkerCaption
+      };
+    }
+
+    // 2. Effective Date (between uploadDate - 10 months and uploadDate, inclusive)
+    const refIso = backup?.uploadedAt || uploadIsoDate;
+    const refYmd = refIso
+      ? (typeof formatKstTimestampDetailed === 'function' ? formatKstTimestampDetailed(refIso).slice(0, 10) : String(refIso).slice(0, 10))
+      : formatYmdLocal(new Date());
+    const uploadDateObj = parseYmdDate(refYmd) || new Date();
+    const minDateObj = subtractMonthsClamped(uploadDateObj, 10);
+    const minYmd = formatYmdLocal(minDateObj);
+    const uploadYmd = formatYmdLocal(uploadDateObj);
+
+    let effectiveDate;
+    const effStr = trimVal(summary.effectiveDate);
+    const effDateObj = parseYmdDate(effStr);
+    if (!effDateObj) {
+      effectiveDate = {
+        key: 'effectiveDate',
+        label: 'Effective Date',
+        status: 'NOK',
+        detail: effStr ? `${effStr} (Invalid date)` : 'Blank',
+        windowText: `${minYmd} ~ ${uploadYmd}`
+      };
+    } else if (effDateObj >= minDateObj && effDateObj <= uploadDateObj) {
+      effectiveDate = {
+        key: 'effectiveDate',
+        label: 'Effective Date',
+        status: 'OK',
+        detail: effStr,
+        windowText: `${minYmd} ~ ${uploadYmd}`
+      };
+    } else {
+      const reason = effDateObj > uploadDateObj ? 'Future date' : 'Older than 10 months';
+      effectiveDate = {
+        key: 'effectiveDate',
+        label: 'Effective Date',
+        status: 'NOK',
+        detail: `${effStr} (${reason})`,
+        windowText: `${minYmd} ~ ${uploadYmd}`
+      };
+    }
+
+    // 3. Response Rate (all reported minerals must be 100%; all blank -> N/A)
+    const rateAnswers = extractResponseRateAnswers(backup);
+    let responseRate;
+    if (!rateAnswers.length) {
+      responseRate = { key: 'responseRate', label: 'Response Rate', status: 'N/A', detail: 'All blank', minerals: [] };
+    } else {
+      const is100Pct = ans => {
+        const s = trimVal(ans);
+        return /^100(?:\.0+)?\s*%$/i.test(s) || s === '1';
+      };
+      const all100 = rateAnswers.every(m => is100Pct(m.answer));
+      const summaryDetail = rateAnswers.map(m => `${m.name}: ${m.answer}`).join('\n');
+      responseRate = {
+        key: 'responseRate',
+        label: 'Response Rate',
+        status: all100 ? 'OK' : 'NOK',
+        detail: summaryDetail,
+        minerals: rateAnswers
+      };
+    }
+
+    // 4. Policy (Question A: Yes -> OK, No/other -> NOK, blank -> N/A)
+    const polAns = trimVal(summary.policyAnswer);
+    let policy;
+    if (!polAns) {
+      policy = { key: 'policy', label: 'Policy', status: 'N/A', detail: 'Blank', url: summary.policyUrl || '' };
+    } else if (/^(yes|예|是|はい|oui|ja|sí|si)\b/i.test(polAns)) {
+      policy = { key: 'policy', label: 'Policy', status: 'OK', detail: polAns, url: summary.policyUrl || '' };
+    } else {
+      policy = { key: 'policy', label: 'Policy', status: 'NOK', detail: polAns, url: summary.policyUrl || '' };
+    }
+
+    const checks = [completeness, effectiveDate, responseRate, policy];
+    const hasNok = checks.some(c => c.status === 'NOK');
+    return {
+      overall: hasNok ? 'Attention Required' : 'Acceptable',
+      checks,
+      uploadDate: uploadYmd,
+      minDate: minYmd
+    };
+  }
+
   return {
     MRT_SHEET_REGISTRY,
     parseMrtFile,
     detectTemplateAndVersion,
+    evaluateQuality,
     extractDeclarationSummary,
     aggregateAllSmelters,
     aggregateUniqueSmelters,

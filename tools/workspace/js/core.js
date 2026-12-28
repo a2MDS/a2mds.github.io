@@ -1271,6 +1271,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    const isRedundantCellTip =
+      (t.classList.contains('cell-ellipsis') || t.matches('td, th, .ms-inline-remarks-display')) &&
+      msg.trim() === (t.textContent || '').trim();
+    if (isRedundantCellTip) {
+      const checkEl = t.classList.contains('cell-ellipsis') ? t : (t.querySelector('.cell-ellipsis') || t);
+      const isOverflowing = (checkEl.scrollWidth > checkEl.clientWidth + 1) || (checkEl.scrollHeight > checkEl.clientHeight + 1);
+      if (!isOverflowing) {
+        if (activeTipTarget) hideGlobalTooltip();
+        return;
+      }
+    }
+
     activeTipTarget = t;
     tip.textContent = msg;
     tip.style.display = 'block';
