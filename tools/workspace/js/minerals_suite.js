@@ -53,7 +53,7 @@ window.MineralsSuite = (function () {
     filteredVendorsCount: 0,
 
     filters: {
-      projects: { name: '', scope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
+      projects: { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
       slots: { tmplName: '', masterName: '', version: '', status: '', verify: '', file: '', remarks: '' },
       allSmelters: { supplier: new Set(), metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '' },
       uniqueSmelters: { metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '', supplier: new Set() },
@@ -144,6 +144,7 @@ window.MineralsSuite = (function () {
       'Company ID': row.company_id || '',
       'Project Name': row.project_name || '',
       'Scope': row.scope || 'CMRT',
+      'Declaration Scope': row.declaration_scope || 'Company',
       'Status': row.status || 'In Progress',
       'Created By': row.created_by || '',
       'Created At': formatDbDateOnly(row.created_at),
@@ -214,7 +215,7 @@ window.MineralsSuite = (function () {
     try {
       const [projRes, subSummaryRes, vndRes] = await Promise.all([
         sb.from('ws_minerals_projects')
-          .select('id, company_id, project_name, scope, status, created_by, status_changed_at, remarks, created_at, updated_at')
+          .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, remarks, created_at, updated_at')
           .eq('company_id', companyId).neq('status', 'Deleted').order('created_at', { ascending: false }),
         sb.from('ws_minerals_submissions')
           .select('id, company_id, project_id, status')
@@ -453,10 +454,10 @@ window.MineralsSuite = (function () {
   }
 
   function resetProjectFilters() {
-    state.filters.projects = { name: '', scope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' };
+    state.filters.projects = { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' };
     state.projectsCurrentPage = 1;
     document.querySelectorAll('#mineralsProjectsFilterRow input').forEach(inp => { inp.value = ''; });
-    ['scope', 'status'].forEach(k => WsDropdown.syncLabel(`projMsText_${k}`, state.filters.projects[k], `projChkAll_${k}`));
+    ['template', 'declScope', 'status'].forEach(k => WsDropdown.syncLabel(`projMsText_${k}`, state.filters.projects[k], `projChkAll_${k}`));
     renderProjectsDirectory();
   }
 
@@ -488,7 +489,8 @@ window.MineralsSuite = (function () {
       const pRemarks = proj['Remarks'] || '';
 
       if (f.name && !pName.toLowerCase().includes(f.name.toLowerCase())) return false;
-      if (!checkMultiMatch(proj['Scope'], f.scope)) return false;
+      if (!checkMultiMatch(proj['Scope'], f.template)) return false;
+      if (!checkMultiMatch(proj['Declaration Scope'], f.declScope)) return false;
       if (f.creator && !pCreator.toLowerCase().includes(f.creator.toLowerCase())) return false;
       if (f.date && !pDate.toLowerCase().includes(f.date.toLowerCase())) return false;
       if (!checkMultiMatch(proj['Status'], f.status)) return false;
@@ -519,7 +521,10 @@ window.MineralsSuite = (function () {
 
     tbody.innerHTML = paged.map(proj => {
       const pId = proj['Project ID'], pName = proj['Project Name'] || '';
-      const rawScope = cleanVal(proj['Scope']), rawStatus = cleanVal(proj['Status']);
+      const rawTemplate = cleanVal(proj['Scope']);
+      const rawDeclScope = cleanVal(proj['Declaration Scope']) || 'Company';
+      const rawStatus = cleanVal(proj['Status']);
+      const isCompleted = rawStatus === 'Completed';
       const counts = slotCountsByProj.get(pId) || { total: 0, submitted: 0 };
       const submitted = counts.submitted, total = counts.total;
 
@@ -529,8 +534,9 @@ window.MineralsSuite = (function () {
         progressHtml = `<div class="flex-center gap-2"><div style="width:70px; height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden;"><div style="width:${pct}%; height:100%; background:var(--primary-green);"></div></div><span class="font-mono text-body">${submitted}/${total} (${pct}%)</span></div>`;
       }
 
-      const scopeHtml = rawScope ? `<span class="font-mono ${scopeClsMap[rawScope] || 'text-muted'}" ${rawScope === 'AMRT' ? 'style="color:#7c3aed;"' : ''}>${escapeHtml(rawScope)}</span>` : '';
+      const templateHtml = rawTemplate ? `<span class="font-mono ${scopeClsMap[rawTemplate] || 'text-muted'}" ${rawTemplate === 'AMRT' ? 'style="color:#7c3aed;"' : ''}>${escapeHtml(rawTemplate)}</span>` : '';
       const safePid = escapeHtmlAttr(pId);
+      const declScopeHtml = `<select class="ms-inline-scope-select" data-pid="${safePid}"${isCompleted ? ' disabled title="Completed project scope cannot be edited"' : ' title="Change project scope"'}><option value="Company"${rawDeclScope === 'Company' ? ' selected' : ''}>Company</option><option value="Product"${rawDeclScope === 'Product' ? ' selected' : ''}>Product</option><option value="User-defined"${rawDeclScope === 'User-defined' ? ' selected' : ''}>User-defined</option></select>`;
       const projRemarks = cleanVal(proj['Remarks']);
       const statusHtml = `<select class="ms-inline-status-select ${statusClsMap[rawStatus] || 'text-muted'}" data-pid="${safePid}" title="Change project status"><option value="In Progress"${rawStatus === 'In Progress' ? ' selected' : ''}>In Progress</option><option value="Completed"${rawStatus === 'Completed' ? ' selected' : ''}>Completed</option></select>`;
 
@@ -542,8 +548,9 @@ window.MineralsSuite = (function () {
             </a>
           </td>
           <td class="data-cell cell-center">${progressHtml}</td>
-          <td class="data-cell cell-center">${scopeHtml}</td>
-          <td class="data-cell cell-center cell-ellipsis text-muted" title="${escapeHtmlAttr(proj['Created By'])}">${escapeHtml(proj['Created By'])}</td>
+          <td class="data-cell cell-center">${templateHtml}</td>
+          <td class="data-cell cell-center">${declScopeHtml}</td>
+          <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(proj['Created By'])}">${escapeHtml(proj['Created By'])}</td>
           <td class="data-cell cell-center font-mono text-muted">${escapeHtml((proj['Created At'] || '').slice(0, 10))}</td>
           <td class="data-cell cell-center">${statusHtml}</td>
           <td class="data-cell cell-center font-mono text-muted">${escapeHtml((proj['Status Changed'] || '').slice(0, 10))}</td>
@@ -554,7 +561,7 @@ window.MineralsSuite = (function () {
             </div>
           </td>
         </tr>`;
-    }).join('') || '<tr><td colspan="9" class="empty-state-row text-sm">No matching projects found.</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="empty-state-row text-sm">No matching projects found.</td></tr>';
 
     const badge = document.getElementById('mineralsProjectsCountBadge');
     if (badge) badge.textContent = `${matched.length} of ${state.projects.length} projects`;
@@ -1530,6 +1537,7 @@ window.MineralsSuite = (function () {
     tbody.dataset.inlineProjBound = '1';
     tbody.addEventListener('change', (e) => {
       if (e.target.classList.contains('ms-inline-status-select')) handleInlineProjectStatusChange(e.target);
+      else if (e.target.classList.contains('ms-inline-scope-select')) handleInlineProjectScopeChange(e.target);
     });
     tbody.addEventListener('click', (e) => {
       const displayEl = e.target.closest('.ms-inline-remarks-display');
@@ -1603,6 +1611,45 @@ window.MineralsSuite = (function () {
     } finally {
       selectEl.dataset.saving = '0';
       selectEl.disabled = false;
+    }
+  }
+
+  async function handleInlineProjectScopeChange(selectEl) {
+    if (!selectEl || selectEl.dataset.saving === '1') return;
+    const targetProjId = selectEl.getAttribute('data-pid');
+    const project = state.projects.find(p => p['Project ID'] === targetProjId);
+    if (!project) return;
+
+    const oldDeclScope = project['Declaration Scope'] || 'Company';
+    if (project['Status'] === 'Completed') {
+      selectEl.value = oldDeclScope;
+      return;
+    }
+
+    const newDeclScope = selectEl.value;
+    if (!['Company', 'Product', 'User-defined'].includes(newDeclScope) || newDeclScope === oldDeclScope) {
+      selectEl.value = oldDeclScope;
+      return;
+    }
+
+    selectEl.dataset.saving = '1';
+    selectEl.disabled = true;
+
+    try {
+      const { error } = await getSb().from('ws_minerals_projects')
+        .update({ declaration_scope: newDeclScope })
+        .eq('id', targetProjId);
+      if (error) throw error;
+
+      project['Declaration Scope'] = newDeclScope;
+      renderProjectsDirectory();
+      showToast('Project scope updated.');
+    } catch (err) {
+      selectEl.value = oldDeclScope;
+      showToast(`[Scope Update Error] ${err.message}`, true);
+    } finally {
+      selectEl.dataset.saving = '0';
+      selectEl.disabled = project['Status'] === 'Completed';
     }
   }
 
@@ -1710,8 +1757,9 @@ window.MineralsSuite = (function () {
         <div class="modal-card" style="max-width:440px;">
           <div class="modal-header-row"><h3 class="modal-title-text">📁 Create New Project</h3><button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsCreateProject').style.display='none'">&times;</button></div>
           <div class="flex-col gap-3">
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Project Name</label><input type="text" id="inpNewProjName" placeholder="e.g. Ford_Company Level" autofocus></div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Reporting Scope</label><select id="selNewProjScope" class="page-select"><option value="CMRT" selected>CMRT (Conflict Minerals: 3TG)</option><option value="EMRT">EMRT (Extended Minerals: Cobalt, Mica, etc.)</option><option value="AMRT">AMRT (Additional Minerals: Aluminum, etc.)</option></select></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Project Name *</label><input type="text" id="inpNewProjName" placeholder="e.g. Ford_Company Level" autofocus></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Template *</label><select id="selNewProjScope" class="page-select"><option value="" selected>-- Select Template --</option><option value="CMRT">CMRT (Conflict Minerals: 3TG)</option><option value="EMRT">EMRT (Extended Minerals: Cobalt, Mica, etc.)</option><option value="AMRT">AMRT (Additional Minerals: Aluminum, etc.)</option></select></div>
+            <div class="modal-field"><label class="text-sm font-medium text-muted">Scope *</label><select id="selNewProjDeclScope" class="page-select"><option value="" selected>-- Select Scope --</option><option value="Company">Company</option><option value="Product">Product</option><option value="User-defined">User-defined</option></select></div>
             <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks (Optional)</label><input type="text" id="inpNewProjRemarks" placeholder="e.g. Due by Sep & Dec"></div>
           </div>
           <div class="modal-footer-row"><button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsCreateProject').style.display='none'">Cancel</button><button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.submitCreateProject()">Create Project</button></div>
@@ -1719,7 +1767,8 @@ window.MineralsSuite = (function () {
       document.body.appendChild(modal);
     }
     document.getElementById('inpNewProjName').value = '';
-    document.getElementById('selNewProjScope').value = 'CMRT';
+    document.getElementById('selNewProjScope').value = '';
+    document.getElementById('selNewProjDeclScope').value = '';
     document.getElementById('inpNewProjRemarks').value = '';
     modal.style.display = 'flex';
   }
@@ -1727,7 +1776,10 @@ window.MineralsSuite = (function () {
   async function submitCreateProject() {
     const rawName = trimVal(document.getElementById('inpNewProjName')?.value);
     if (!rawName) return showToast('Please enter project name.', true);
-    const scope = document.getElementById('selNewProjScope')?.value || 'CMRT';
+    const scope = document.getElementById('selNewProjScope')?.value || '';
+    if (!scope) return showToast('Please select a template.', true);
+    const declarationScope = document.getElementById('selNewProjDeclScope')?.value || '';
+    if (!declarationScope) return showToast('Please select a scope.', true);
     const remarks = trimVal(document.getElementById('inpNewProjRemarks')?.value);
     const ctx = getUserContext();
 
@@ -1737,8 +1789,8 @@ window.MineralsSuite = (function () {
     try {
       const [newProjId] = await allocateEntityIds('PRJ', 1);
       const { data: inserted, error } = await getSb().from('ws_minerals_projects')
-        .insert({ id: newProjId, company_id: ctx.companyId, project_name: rawName, scope, status: 'In Progress', created_by: ctx.userName, remarks })
-        .select('id, company_id, project_name, scope, status, created_by, status_changed_at, remarks, created_at, updated_at').single();
+        .insert({ id: newProjId, company_id: ctx.companyId, project_name: rawName, scope, declaration_scope: declarationScope, status: 'In Progress', created_by: ctx.userName, remarks })
+        .select('id, company_id, project_name, scope, declaration_scope, status, created_by, status_changed_at, remarks, created_at, updated_at').single();
       if (error) throw error;
 
       const mapped = mapProjectRow(inserted);
@@ -2127,7 +2179,7 @@ window.MineralsSuite = (function () {
 
       if (tableType === 'proj') {
         currentSet = state.filters.projects[key];
-        const prop = key === 'scope' ? 'Scope' : 'Status';
+        const prop = key === 'template' ? 'Scope' : (key === 'declScope' ? 'Declaration Scope' : 'Status');
         rawList = state.projects.filter(p => p['Status'] !== 'Deleted').map(p => p[prop]);
         rerender = () => { state.projectsCurrentPage = 1; renderProjectsDirectory(); };
       } else if (tableType === 'vnd') {

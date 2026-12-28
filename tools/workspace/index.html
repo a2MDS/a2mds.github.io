@@ -1685,7 +1685,8 @@
               <colgroup>
                 <col class="col-mp-name">
                 <col class="col-mp-progress">
-                <col class="col-mp-scope">
+                <col class="col-mp-template">
+                <col class="col-mp-decl-scope">
                 <col class="col-mp-creator">
                 <col class="col-mp-date">
                 <col class="col-mp-status">
@@ -1697,6 +1698,7 @@
                 <tr>
                   <th class="data-table-th">Project Name</th>
                   <th class="data-table-th">Progress</th>
+                  <th class="data-table-th">Template</th>
                   <th class="data-table-th">Scope</th>
                   <th class="data-table-th">Created By</th>
                   <th class="data-table-th">Created At</th>
@@ -1710,11 +1712,20 @@
                   <th class="filter-th"></th>
                   <th class="filter-th">
                     <div class="multiselect-container">
-                      <button type="button" class="multiselect-btn" id="projMsBtn_scope" onclick="MineralsSuite.toggleDropdown('proj', 'scope')">
-                        <span class="multiselect-btn-text" id="projMsText_scope">All</span>
+                      <button type="button" class="multiselect-btn" id="projMsBtn_template" onclick="MineralsSuite.toggleDropdown('proj', 'template')">
+                        <span class="multiselect-btn-text" id="projMsText_template">All</span>
                         <span class="text-xs text-muted">▼</span>
                       </button>
-                      <div class="multiselect-dropdown" id="projMsDropdown_scope"></div>
+                      <div class="multiselect-dropdown" id="projMsDropdown_template"></div>
+                    </div>
+                  </th>
+                  <th class="filter-th">
+                    <div class="multiselect-container">
+                      <button type="button" class="multiselect-btn" id="projMsBtn_declScope" onclick="MineralsSuite.toggleDropdown('proj', 'declScope')">
+                        <span class="multiselect-btn-text" id="projMsText_declScope">All</span>
+                        <span class="text-xs text-muted">▼</span>
+                      </button>
+                      <div class="multiselect-dropdown" id="projMsDropdown_declScope"></div>
                     </div>
                   </th>
                   <th class="filter-th"><input type="text" class="filter-input" placeholder="Creator..." oninput="MineralsSuite.onProjectFilterChange('creator', this.value)"></th>

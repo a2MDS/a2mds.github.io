@@ -986,15 +986,16 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #socsUnifiedTable .col-socs-action  { width: 6%; }   /* Action */
 
 /* --- [MINERALS] 1. Projects Directory (#mineralsProjectsTable) --- */
-#mineralsProjectsTable .col-mp-name          { width: 18%; }  /* Project Name */
-#mineralsProjectsTable .col-mp-progress      { width: 13%; }  /* Progress */
-#mineralsProjectsTable .col-mp-scope         { width: 5.5%; }   /* Scope */
-#mineralsProjectsTable .col-mp-creator       { width: 7.5%; }   /* Created By */
-#mineralsProjectsTable .col-mp-date          { width: 7.5%; }   /* Created At */
+#mineralsProjectsTable .col-mp-name          { width: 16%; }  /* Project Name */
+#mineralsProjectsTable .col-mp-progress      { width: 12%; }  /* Progress */
+#mineralsProjectsTable .col-mp-template      { width: 6%; }   /* Template */
+#mineralsProjectsTable .col-mp-decl-scope    { width: 9%; }   /* Scope */
+#mineralsProjectsTable .col-mp-creator       { width: 8%; } /* Created By */
+#mineralsProjectsTable .col-mp-date          { width: 8%; } /* Created At */
 #mineralsProjectsTable .col-mp-status        { width: 9%; }   /* Status */
 #mineralsProjectsTable .col-mp-status-change { width: 9%; }   /* Status Changed */
 #mineralsProjectsTable .col-mp-remarks       { width: auto; } /* Remarks */
-#mineralsProjectsTable .col-mp-actions       { width: 6%; }   /* Actions */
+#mineralsProjectsTable .col-mp-actions       { width: 5%; } /* Actions */
 
 /* --- [MINERALS] 2. Survey Progress / Slots (#mineralsSlotsTable) --- */
 #mineralsSlotsTable .col-ms-tmpl    { width: 13%; }  /* Name (Template) */
@@ -1014,7 +1015,8 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsProjectsTable td.ms-inline-remarks-cell.is-editing {
   white-space: normal !important;
 }
-.ms-inline-status-select {
+.ms-inline-status-select,
+.ms-inline-scope-select {
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
@@ -1023,15 +1025,20 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
   padding: 2px 4px;
   cursor: pointer;
   outline: none;
-  text-align: center;
+  text-align: left;
   max-width: 100%;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.ms-inline-status-select:hover {
+.ms-inline-scope-select {
+  color: var(--text-body);
+}
+.ms-inline-status-select:hover:not(:disabled),
+.ms-inline-scope-select:hover:not(:disabled) {
   border-color: var(--border-darker);
   background: #ffffff;
 }
-.ms-inline-status-select:focus {
+.ms-inline-status-select:focus,
+.ms-inline-scope-select:focus {
   border-color: var(--primary-green);
   background: #ffffff;
   box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.12);
@@ -1040,9 +1047,19 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
   opacity: 0.6;
   cursor: wait;
 }
-.ms-inline-status-select option {
+.ms-inline-scope-select:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.ms-inline-scope-select[data-saving="1"] {
+  opacity: 0.6;
+  cursor: wait;
+}
+.ms-inline-status-select option,
+.ms-inline-scope-select option {
   color: var(--text-main);
   background: #ffffff;
+  text-align: left;
 }
 .ms-inline-remarks-display {
   width: 100%;
