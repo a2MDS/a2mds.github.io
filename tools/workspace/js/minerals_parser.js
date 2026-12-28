@@ -1595,7 +1595,7 @@ window.MineralsParser = (function () {
     } else {
       const d2Str = trimVal(rawD2);
       const numVal = Number(d2Str);
-      const isOk = (!Number.isNaN(numVal) && numVal === 0) || /^#?n\/a$/i.test(d2Str);
+      const isOk = !Number.isNaN(numVal) && numVal === 0;
       completeness = {
         key: 'completeness',
         label: 'Completeness',
