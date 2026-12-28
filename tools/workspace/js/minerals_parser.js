@@ -1488,7 +1488,11 @@ window.MineralsParser = (function () {
     const rawScope = getFieldVal(/^declaration\s*scope\s*or\s*class\s*\(\*\):?$/i)
       || getFieldVal(/(declaration\s*scope|선언\s*범위|声明范围|宣言範囲|erkl[aä]rungsumfang|port[eé]e\s*de\s*la\s*d[eé]claration)/i)
       || trimVal(fallbackScopeClass);
-    const scope = (rawScope && rawScope !== '-') ? rawScope.replace(/^[A-Z]\.\s*/i, '').trim() : '';
+    let scope = (rawScope && rawScope !== '-')
+      ? rawScope.replace(/^[A-Z]\.\s*/i, '').replace(/\s*\[[^\]]*\]\s*$/g, '').trim()
+      : '';
+    if (/^user[\s-]*defined\b/i.test(scope)) scope = 'User-defined';
+    else if (/^product\s*\(or\s*list\s*of\s*products\)$/i.test(scope)) scope = 'Product';
 
     const rawEffDate = getFieldVal(/^effective\s*date\s*\(\*\):?$/i)
       || getFieldVal(/(effective\s*date|발효일|효력\s*발생일|유효\s*일자|生效日期|発効日|gültigkeitsdatum|date\s*d['’]entrée\s*en\s*vigueur)/i);

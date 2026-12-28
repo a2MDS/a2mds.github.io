@@ -1019,6 +1019,10 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsProjectsTable td.ms-inline-remarks-cell.is-editing {
   white-space: normal !important;
 }
+#mineralsSlotsTableBody tr.ms-slot-row-dragover td {
+  background-color: var(--primary-green-subtle) !important;
+  box-shadow: inset 0 1px 0 var(--primary-green), inset 0 -1px 0 var(--primary-green);
+}
 .ms-inline-status-select,
 .ms-inline-scope-select {
   border: 1px solid transparent;

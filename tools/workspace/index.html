@@ -1852,7 +1852,15 @@
                         <div class="multiselect-dropdown" id="slotMsDropdown_policy"></div>
                       </div>
                     </th>
-                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Status..." oninput="MineralsSuite.onSlotFilterChange('status', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_status" onclick="MineralsSuite.toggleDropdown('slot', 'status')">
+                          <span class="multiselect-btn-text" id="slotMsText_status">Pending, Submitted</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_status"></div>
+                      </div>
+                    </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Verification..." oninput="MineralsSuite.onSlotFilterChange('verify', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Remarks..." oninput="MineralsSuite.onSlotFilterChange('remarks', this.value)"></th>
                     <th class="filter-th"></th>
