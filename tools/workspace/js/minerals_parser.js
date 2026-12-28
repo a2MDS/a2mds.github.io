@@ -1467,10 +1467,134 @@ window.MineralsParser = (function () {
     return { toInsert, toUpdate, skipped, allPayloadVendors };
   }
 
+  function extractDeclarationSummary(backup, fallbackScopeClass = '') {
+    const declRows = (backup?.declaration || []).map(row => (Array.isArray(row) ? row.map(trimVal) : []));
+
+    const getFieldVal = labelRegex => {
+      for (const row of declRows) {
+        for (let c = 0; c < Math.min(row.length, 6); c++) {
+          if (labelRegex.test(row[c])) {
+            for (let nextC = c + 1; nextC <= Math.min(c + 3, row.length - 1); nextC++) {
+              const val = row[nextC];
+              if (val && !val.startsWith('(*)') && !labelRegex.test(val) && !/^(note|참고|注|注意)\s*[:：]/i.test(val)) return val;
+            }
+            return '';
+          }
+        }
+      }
+      return '';
+    };
+
+    const rawScope = getFieldVal(/^declaration\s*scope\s*or\s*class\s*\(\*\):?$/i)
+      || getFieldVal(/(declaration\s*scope|선언\s*범위|声明范围|宣言範囲|erkl[aä]rungsumfang|port[eé]e\s*de\s*la\s*d[eé]claration)/i)
+      || trimVal(fallbackScopeClass);
+    const scope = (rawScope && rawScope !== '-') ? rawScope.replace(/^[A-Z]\.\s*/i, '').trim() : '';
+
+    const rawEffDate = getFieldVal(/^effective\s*date\s*\(\*\):?$/i)
+      || getFieldVal(/(effective\s*date|발효일|효력\s*발생일|유효\s*일자|生效日期|発効日|gültigkeitsdatum|date\s*d['’]entrée\s*en\s*vigueur)/i);
+    const cleanedEffDate = rawEffDate ? cleanDateString(rawEffDate) : '';
+    const effectiveDate = (cleanedEffDate && cleanedEffDate !== '-') ? cleanedEffDate : '';
+
+    // Parse Question A (Policy Answer) & Question B (Policy Link)
+    let policyAnswer = '';
+    let policyUrl = '';
+    let parsingCompanyLevel = false;
+    let seenNumberedQ = false;
+    let ansColIdx = -1;
+    let commColIdx = -1;
+    const answerHeaderRe = /^(answer|답변|응답|回答|réponse|antwort|respuesta)$/i;
+    const commentHeaderRe = /^(comments?|코멘트|의견|비고|설명|备注|コメント|commentaires?|kommentare?|comentarios?)$/i;
+    const isInvalidAns = v => !v || v === '-' || v === '0' || /^\d{1,4}$/.test(v) || /change\s*drop\s*down\s*menu/i.test(v) || answerHeaderRe.test(v) || commentHeaderRe.test(v) || /^yes\s*\/\s*no$/i.test(v);
+
+    for (let r = 0; r < declRows.length; r++) {
+      const row = declRows[r];
+      if (!row.length) continue;
+
+      row.forEach((v, c) => {
+        if (answerHeaderRe.test(v)) ansColIdx = c;
+        if (commentHeaderRe.test(v)) commColIdx = c;
+      });
+
+      const nonEmpties = row.map((v, idx) => ({ val: v, idx })).filter(item => item.val);
+      if (!nonEmpties.length) continue;
+      const firstCell = nonEmpties[0].val;
+
+      if (/answer\s*the\s*following\s*questions\s*at\s*a\s*company\s*level|company\s*level\s*questions|회사\s*차원에서\s*다음\s*질문/i.test(firstCell)) {
+        parsingCompanyLevel = true;
+        continue;
+      }
+      if (!parsingCompanyLevel) {
+        if (/^(\d+[\.\)])\s*(.+)/.test(firstCell)) {
+          seenNumberedQ = true;
+          continue;
+        }
+        if (seenNumberedQ && /^([A-J][\.\)])\s*(.+)/i.test(firstCell)) {
+          parsingCompanyLevel = true;
+        } else {
+          continue;
+        }
+      }
+
+      const targetAnsCol = ansColIdx >= 0 ? ansColIdx : 3;
+      if (/^A[\.\)]\s+/i.test(firstCell) && !policyAnswer) {
+        let ans = isInvalidAns(trimVal(row[targetAnsCol])) ? '' : trimVal(row[targetAnsCol]);
+        if (!ans) {
+          for (let i = 1; i < nonEmpties.length; i++) {
+            const v = nonEmpties[i].val;
+            if (!isInvalidAns(v) && (/^(yes|no|unknown|partially|예|아니오|모름|알\s*수\s*없음|是|否|未知|はい|いいえ|不明|oui|non|ja|nein|sí)/i.test(v) || v.length <= 45)) {
+              ans = v;
+              break;
+            }
+          }
+        }
+        policyAnswer = ans;
+      } else if (/^B[\.\)]\s+/i.test(firstCell) && !policyUrl) {
+        for (let i = 1; i < nonEmpties.length; i++) {
+          const m = nonEmpties[i].val.match(/((?:https?:\/\/|www\.)[^\s<>"'()]+)/i);
+          if (m) {
+            const rawUrl = m[1].replace(/[.,;)\]]+$/, '');
+            const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+            if (/^https?:\/\//i.test(normalized)) {
+              policyUrl = normalized;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // Extract Contact & Authorizer (Name + Email)
+    const contactName = getFieldVal(/^contact\s*name\s*\(\*\):?$/i)
+      || getFieldVal(/^(contact\s*name|담당자\s*이름|담당자명|联系人姓名|連絡先担当者)/i);
+    const contactEmail = getFieldVal(/^email\s*[–-]\s*contact\s*\(\*\):?$/i)
+      || getFieldVal(/(email.*contact|담당자.*이메일|이메일.*담당자|联系人.*邮箱)/i);
+    const authorizerName = getFieldVal(/^authorizer\s*\(\*\):?$/i)
+      || getFieldVal(/^(authorizer|승인자|授权人|承認者)/i);
+    const authorizerEmail = getFieldVal(/^email\s*[–-]\s*authorizer\s*\(\*\):?$/i)
+      || getFieldVal(/(email.*authorizer|승인자.*이메일|이메일.*승인자|授权人.*邮箱)/i);
+
+    const contacts = [];
+    const seenEmails = new Set();
+    const pushContact = (name, email, role) => {
+      const cleanName = (trimVal(name) === '-' ? '' : trimVal(name));
+      const cleanEmail = (trimVal(email) === '-' ? '' : trimVal(email));
+      if (!cleanName && !cleanEmail) return;
+      const key = cleanEmail.toLowerCase();
+      if (key && seenEmails.has(key)) return;
+      if (key) seenEmails.add(key);
+      contacts.push({ name: cleanName, email: cleanEmail, role });
+    };
+    pushContact(contactName, contactEmail, 'Contact');
+    pushContact(authorizerName, authorizerEmail, 'Authorizer');
+
+    return { scope, effectiveDate, policyAnswer, policyUrl, contacts };
+  }
+
   return {
     MRT_SHEET_REGISTRY,
     parseMrtFile,
     detectTemplateAndVersion,
+    extractDeclarationSummary,
     aggregateAllSmelters,
     aggregateUniqueSmelters,
     aggregateProducts,

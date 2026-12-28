@@ -998,18 +998,22 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsProjectsTable .col-mp-actions       { width: 5%; } /* Actions */
 
 /* --- [MINERALS] 2. Survey Progress / Slots (#mineralsSlotsTable) --- */
-#mineralsSlotsTable .col-ms-tmpl    { width: 13%; }  /* Name (Template) */
-#mineralsSlotsTable .col-ms-master  { width: 12%; }  /* Name (Master) */
-#mineralsSlotsTable .col-ms-version { width: 7%; }   /* Version */
+#mineralsSlotsTable .col-ms-tmpl    { width: 12%; }  /* Name (Template) */
+#mineralsSlotsTable .col-ms-master  { width: 11%; }  /* Name (Master) */
+#mineralsSlotsTable .col-ms-version { width: 5.5%; } /* Version */
+#mineralsSlotsTable .col-ms-scope   { width: 8.5%; } /* Scope */
+#mineralsSlotsTable .col-ms-effdate { width: 8%; }   /* Effective Date */
+#mineralsSlotsTable .col-ms-policy  { width: 6%; }   /* Policy */
 #mineralsSlotsTable .col-ms-status  { width: 7%; }   /* Status */
-#mineralsSlotsTable .col-ms-verify  { width: 12%; }  /* Smelter Verification */
-#mineralsSlotsTable .col-ms-file    { width: 9%; }   /* Uploaded File */
+#mineralsSlotsTable .col-ms-verify  { width: 9%; }  /* Smelter */
 #mineralsSlotsTable .col-ms-remarks { width: auto; } /* Remarks */
-#mineralsSlotsTable .col-ms-actions { width: 9%; }   /* Actions */
+#mineralsSlotsTable .col-ms-actions { width: 10%; }  /* Actions */
 #mineralsSlotsTable td.ms-inline-remarks-cell,
 #mineralsProjectsTable td.ms-inline-remarks-cell {
   position: relative;
   padding: 3px 6px !important;
+  white-space: normal !important;
+  vertical-align: top;
 }
 #mineralsSlotsTable td.ms-inline-remarks-cell.is-editing,
 #mineralsProjectsTable td.ms-inline-remarks-cell.is-editing {
@@ -1064,14 +1068,13 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 .ms-inline-remarks-display {
   width: 100%;
   min-height: 24px;
-  line-height: 22px;
-  padding: 1px 6px;
+  line-height: 1.48;
+  padding: 2px 6px;
   border: 1px solid transparent;
   border-radius: 4px;
   color: var(--text-body);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  word-break: break-word;
   cursor: text;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }

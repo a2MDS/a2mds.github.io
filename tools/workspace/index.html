@@ -1808,9 +1808,11 @@
                   <col class="col-ms-tmpl">
                   <col class="col-ms-master">
                   <col class="col-ms-version">
+                  <col class="col-ms-scope">
+                  <col class="col-ms-effdate">
+                  <col class="col-ms-policy">
                   <col class="col-ms-status">
                   <col class="col-ms-verify">
-                  <col class="col-ms-file">
                   <col class="col-ms-remarks">
                   <col class="col-ms-actions">
                 </colgroup>
@@ -1819,19 +1821,39 @@
                     <th class="data-table-th">Name (Template)</th>
                     <th class="data-table-th">Name (Master)</th>
                     <th class="data-table-th">Version</th>
+                    <th class="data-table-th">Scope</th>
+                    <th class="data-table-th">Effective Date</th>
+                    <th class="data-table-th">Policy</th>
                     <th class="data-table-th">Status</th>
-                    <th class="data-table-th">Smelter Verification</th>
-                    <th class="data-table-th">Uploaded File</th>
+                    <th class="data-table-th">Smelter</th>
                     <th class="data-table-th">Remarks</th>
                     <th class="data-table-th">Actions</th>
                   </tr>
                   <tr id="mineralsSlotsFilterRow">
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Template name..." oninput="MineralsSuite.onSlotFilterChange('tmplName', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Master name..." oninput="MineralsSuite.onSlotFilterChange('masterName', this.value)"></th>
-                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Version..." oninput="MineralsSuite.onSlotFilterChange('version', this.value)"></th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Ver..." oninput="MineralsSuite.onSlotFilterChange('version', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_scope" onclick="MineralsSuite.toggleDropdown('slot', 'scope')">
+                          <span class="multiselect-btn-text" id="slotMsText_scope">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_scope"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th"><input type="text" class="filter-input" placeholder="Date..." oninput="MineralsSuite.onSlotFilterChange('effDate', this.value)"></th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_policy" onclick="MineralsSuite.toggleDropdown('slot', 'policy')">
+                          <span class="multiselect-btn-text" id="slotMsText_policy">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_policy"></div>
+                      </div>
+                    </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Status..." oninput="MineralsSuite.onSlotFilterChange('status', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Verification..." oninput="MineralsSuite.onSlotFilterChange('verify', this.value)"></th>
-                    <th class="filter-th"><input type="text" class="filter-input" placeholder="File name..." oninput="MineralsSuite.onSlotFilterChange('file', this.value)"></th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Remarks..." oninput="MineralsSuite.onSlotFilterChange('remarks', this.value)"></th>
                     <th class="filter-th"></th>
                   </tr>
