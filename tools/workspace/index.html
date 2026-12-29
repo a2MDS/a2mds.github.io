@@ -1804,6 +1804,7 @@
                 <span class="viewer-badge" id="mineralsSlotsCountBadge">0 slots</span>
               </div>
               <div class="viewer-actions">
+                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportProjectWorkbookExcel()" data-tooltip="Export all project tabs to Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetSlotFilters()" data-tooltip="Clear filters">🧹 Clear</button>
               </div>
             </div>
@@ -1915,7 +1916,6 @@
               </div>
               <div class="viewer-actions">
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.filterAllSmeltersExceptConf()">⚠️ Except Conformant</button>
-                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportAllSmeltersExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetAllSmeltersFilters()" data-tooltip="Clear filters">🧹 Clear</button>
               </div>
             </div>
@@ -2012,7 +2012,6 @@
               </div>
               <div class="viewer-actions">
                 <button type="button" class="btn-action-soft" id="btnUniqueFilterExceptConf" onclick="MineralsSuite.filterUniqueSmeltersExceptConf()">⚠️ Except Conformant</button>
-                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportUniqueSmeltersExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.copyUniqueCidsOnly()" data-tooltip="Copy unique CIDs to paste directly into MRT">📋 Copy (CIDs only)</button>
                 <button type="button" class="btn-action-soft" id="btnCopyUniqueAll" onclick="MineralsSuite.copyUniqueSmeltersAll()" data-tooltip="Copy formatted table for Outlook / Email pasting">📑 Copy (All)</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetUniqueSmeltersFilters()" data-tooltip="Clear filters">🧹 Clear</button>
@@ -2111,7 +2110,6 @@
                 <span class="viewer-badge" id="mineralsProductsBadge">0 records</span>
               </div>
               <div class="viewer-actions">
-                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportProductsExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProductsFilters()" data-tooltip="Clear filters">🧹 Clear</button>
               </div>
             </div>
@@ -2158,7 +2156,6 @@
                 <span class="viewer-badge" id="mineralsMinesBadge">0 records</span>
               </div>
               <div class="viewer-actions">
-                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportMinesExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetMinesFilters()" data-tooltip="Clear filters">🧹 Clear</button>
               </div>
             </div>
@@ -2221,7 +2218,6 @@
                 <span class="viewer-badge" id="mineralsBatteryScBadge">0 records</span>
               </div>
               <div class="viewer-actions">
-                <button type="button" class="btn-export-excel" onclick="MineralsSuite.exportBatteryScExcel()" data-tooltip="Download as Excel (.xlsx)">📥 Export</button>
                 <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetBatteryScFilters()" data-tooltip="Clear filters">🧹 Clear</button>
               </div>
             </div>
