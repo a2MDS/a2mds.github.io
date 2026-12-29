@@ -4,7 +4,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>a2MDS | AI 활용가이드</title>
+  <title>a2MDS IMDS·책임광물 통합 교육 아카이브</title>
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <style>
     :root {
@@ -83,21 +83,36 @@
       display: flex;
       flex-direction: row;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
       text-align: right;
     }
     .header-brand {
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.45;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-right: 14px;
+      border-right: 1px solid var(--border);
     }
     .header-brand a {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
       color: var(--slate-sub);
       text-decoration: none;
-      font-weight: 700;
+      line-height: 1.2;
+      transition: all 0.15s ease;
     }
     .header-brand a:hover {
-      color: var(--brand);
+      background: var(--card);
+      border-color: var(--border);
+      color: var(--brand-dark);
+      box-shadow: var(--shadow-sm);
     }
     .btn.btn-primary {
       background: var(--brand);
@@ -123,12 +138,16 @@
         gap: 10px;
         text-align: left;
       }
+      .header-brand {
+        padding-right: 0;
+        border-right: none;
+      }
     }
 
     /* Toolbar & Tabs */
     .toolbar {
       display: flex;
-      justify-content: flex-end;
+      justify-content: flex-start;
       align-items: center;
       margin-bottom: 22px;
       flex-wrap: wrap;
@@ -150,15 +169,26 @@
       flex-wrap: wrap;
     }
     .tab-btn {
-      background: var(--brand);
-      border: 1px solid var(--brand);
-      color: #ffffff;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--slate-sub);
       font-family: inherit;
       font-size: 14px;
-      font-weight: 700;
-      padding: 8px 16px;
+      font-weight: 600;
+      padding: 8px 18px;
       border-radius: 8px;
-      cursor: default;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover:not(.active) {
+      color: var(--slate);
+      background: rgba(255, 255, 255, 0.7);
+    }
+    .tab-btn.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+      font-weight: 700;
       box-shadow: 0 2px 6px rgba(22, 163, 74, 0.24);
     }
 
@@ -370,6 +400,122 @@
       padding: 28px 16px;
     }
 
+    /* IMDS / RM Topic Guide 2-Column Layout */
+    .topic-guide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+    .guide-section-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .guide-section-count {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .imds-guide-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .imds-guide-list li + li {
+      border-top: 1px solid var(--border);
+    }
+    .imds-guide-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 18px;
+      text-decoration: none;
+      transition: background-color 0.15s ease;
+    }
+    .imds-guide-item.is-link {
+      cursor: pointer;
+      color: var(--slate);
+    }
+    .imds-guide-item.is-link:hover {
+      background: var(--brand-soft);
+    }
+    .imds-guide-item.is-link:hover .imds-item-topic {
+      color: var(--brand-dark);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    .imds-guide-item.is-link:hover .imds-item-action {
+      color: var(--brand-dark);
+      transform: translate(2px, -2px);
+    }
+    .imds-guide-item.is-tbd {
+      cursor: default;
+      color: #94a3b8;
+      background: #fcfcfd;
+    }
+    .imds-item-no {
+      flex-shrink: 0;
+      width: 34px;
+      text-align: center;
+      font-size: 14.5px;
+      font-weight: 400;
+      font-style: normal;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .imds-guide-item.is-tbd .imds-item-no {
+      color: #94a3b8;
+    }
+    .imds-item-topic {
+      flex: 1;
+      min-width: 0;
+      font-size: 15.5px;
+      font-weight: 400;
+      font-style: normal;
+      line-height: 1.5;
+      word-break: keep-all;
+      color: var(--slate);
+      transition: color 0.15s ease;
+    }
+    .imds-guide-item.is-tbd .imds-item-topic {
+      color: #94a3b8;
+    }
+    .imds-item-action {
+      flex-shrink: 0;
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--brand);
+      transition: transform 0.15s ease, color 0.15s ease;
+    }
+    .imds-item-status {
+      flex-shrink: 0;
+      font-size: 12.5px;
+      font-weight: 400;
+      color: #94a3b8;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      padding: 2px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 860px) {
+      .topic-guide-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .imds-guide-item {
+        padding: 14px 16px;
+        gap: 12px;
+      }
+      .imds-item-no {
+        width: 28px;
+      }
+    }
+
     @media (max-width: 820px) {
       .guide-panel {
         overflow-x: auto;
@@ -405,18 +551,27 @@
     <header class="header">
       <div class="header-left">
         <span class="brand-tag">Training Guide</span>
-        <h1 class="session-title">AI 활용가이드</h1>
-        <p style="font-size: 13.5px; color: var(--muted); margin-top: 6px; word-break: keep-all;">각사의 내부 보안 기준에 맞춰 사용해 주시기 바랍니다.</p>
+        <h1 class="session-title">a2MDS IMDS·책임광물 통합 교육 아카이브</h1>
+        <p style="font-size: 13.5px; color: var(--muted); margin-top: 6px; word-break: keep-all;">IMDS | Responsible Minerals | Product Environment Compliance<br>부품 협력사 실무자를 위한 핵심 가이드를 제공합니다.</p>
       </div>
       <div class="header-right">
         <div class="header-brand">
-          <a href="https://a2mds.com" target="_blank" rel="noopener">a2MDS Consulting ↗</a><br>
-          IMDS | Responsible Minerals | Product Environment Compliance
+          <a href="https://a2mds.com" target="_blank" rel="noopener">Home ↗</a>
+          <a href="https://a2mds.com/tools/workspace/" target="_blank" rel="noopener">Workspace ↗</a>
+          <a href="https://blog.naver.com/a2mds" target="_blank" rel="noopener">Blog ↗</a>
         </div>
         <a href="https://a2mds.com/contact.html" target="_blank" rel="noopener" class="btn btn-primary">전문가와 상담하기</a>
       </div>
     </header>
-    
+
+    <div class="toolbar">
+      <div class="session-tabs" role="tablist" aria-label="가이드 선택">
+        <button type="button" class="tab-btn active" id="tab-imds" role="tab" aria-selected="true" onclick="switchTab('imds')">IMDS 실무가이드</button>
+        <button type="button" class="tab-btn" id="tab-rm" role="tab" aria-selected="false" onclick="switchTab('rm')">책임광물 실무가이드</button>
+        <button type="button" class="tab-btn" id="tab-ai" role="tab" aria-selected="false" onclick="switchTab('ai')">AI 활용가이드</button>
+      </div>
+    </div>
+
     <div class="error-banner" id="errorBanner"></div>
     <main id="mainContent"></main>
     
@@ -424,8 +579,31 @@
 
   <script>
     const SHEET_ID = '1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk';
-    const AI_GUIDE_SHEET_NAME = 'AI Guide';
+    const TAB_KEYS = ['imds', 'rm', 'ai'];
+    const TAB_CONFIG = {
+      imds: {
+        sheetName: 'IMDS Guide',
+        defaultCategory: 'IMDS 실무가이드',
+        emptyMessage: '등록된 IMDS 실무가이드가 없습니다.'
+      },
+      rm: {
+        sheetName: 'RM Guide',
+        defaultCategory: '기초',
+        emptyMessage: '준비중'
+      },
+      ai: {
+        sheetName: 'AI Guide',
+        emptyMessage: '등록된 AI 활용가이드가 없습니다.'
+      }
+    };
 
+    const tabState = {
+      imds: { loading: false, loaded: false, rows: null, error: '' },
+      rm: { loading: false, loaded: false, rows: null, error: '' },
+      ai: { loading: false, loaded: false, rows: null, error: '' }
+    };
+
+    let activeTab = 'imds';
     let promptStore = [];
 
     function escapeHTML(str) {
@@ -648,29 +826,209 @@
       main.innerHTML = `<div class="guide-sections">${sectionsHTML}</div>`;
     }
 
-    async function loadData() {
+    function parseTopicGuide(allRows, defaultCategory = '가이드') {
+      if (!allRows || allRows.length === 0) return [];
+
+      const first = allRows[0];
+      const f0 = (first[0] || '').trim();
+      const f1 = (first[1] || '').trim();
+      const f2 = (first[2] || '').trim();
+
+      // 3열 구조(No | 주제 | 블로그 링크) vs 4열 구조(분류 | No | 주제 | 블로그 링크) 자동 판별
+      const isThreeColFormat = f0.toLowerCase() === 'no' || f1 === '주제';
+      const isFourColHeader = f0 === '분류' || f2 === '주제' || f1.toLowerCase() === 'no';
+
+      const groups = [];
+      const groupMap = new Map();
+      let lastCategory = '';
+
+      allRows.forEach((row, idx) => {
+        if (idx === 0 && (isThreeColFormat || isFourColHeader)) {
+          return;
+        }
+
+        const c0 = (row[0] || '').trim();
+        const c1 = (row[1] || '').trim();
+        const c2 = (row[2] || '').trim();
+        const c3 = (row[3] || '').trim();
+
+        const category = isThreeColFormat ? defaultCategory : (c0 || lastCategory || defaultCategory);
+        const no = isThreeColFormat ? c0 : c1;
+        const topic = isThreeColFormat ? c1 : c2;
+        const url = isThreeColFormat ? c2 : c3;
+
+        if (!topic) return;
+        lastCategory = category;
+
+        if (!groupMap.has(category)) {
+          const group = { category, items: [] };
+          groupMap.set(category, group);
+          groups.push(group);
+        }
+
+        groupMap.get(category).items.push({ no, topic, url });
+      });
+
+      return groups;
+    }
+
+    function renderTopicGuide(allRows, config) {
+      const main = document.getElementById('mainContent');
+      const groups = parseTopicGuide(allRows, config.defaultCategory);
+
+      if (groups.length === 0) {
+        main.innerHTML = `<div class="guide-panel"><p class="empty-note">${escapeHTML(config.emptyMessage)}</p></div>`;
+        return;
+      }
+
+      const sectionsHTML = groups.map((group) => {
+        const itemsHTML = group.items.map((item) => {
+          const hasValidLink = isValidHttpsUrl(item.url);
+          const safeNo = escapeHTML(item.no);
+          const safeTopic = escapeHTML(item.topic);
+
+          if (hasValidLink) {
+            const safeUrl = escapeHTML(item.url.trim());
+            return `
+              <li>
+                <a class="imds-guide-item is-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer">
+                  <span class="imds-item-no">${safeNo}</span>
+                  <span class="imds-item-topic" title="${safeTopic}">${safeTopic}</span>
+                  <span class="imds-item-action" aria-hidden="true">↗</span>
+                </a>
+              </li>
+            `;
+          }
+
+          return `
+            <li>
+              <div class="imds-guide-item is-tbd">
+                <span class="imds-item-no">${safeNo}</span>
+                <span class="imds-item-topic" title="${safeTopic}">${safeTopic}</span>
+                <span class="imds-item-status">준비중</span>
+              </div>
+            </li>
+          `;
+        }).join('');
+
+        return `
+          <section class="guide-section-block">
+            <h2 class="guide-section-title guide-section-title-row">
+              <span>${escapeHTML(group.category)}</span>
+              <span class="guide-section-count">(${group.items.length})</span>
+            </h2>
+            <div class="guide-panel">
+              <ul class="imds-guide-list">
+                ${itemsHTML}
+              </ul>
+            </div>
+          </section>
+        `;
+      }).join('');
+
+      main.innerHTML = `<div class="topic-guide-grid">${sectionsHTML}</div>`;
+    }
+
+    function renderActiveTab() {
+      const state = tabState[activeTab];
+      const config = TAB_CONFIG[activeTab];
+      const main = document.getElementById('mainContent');
+
+      if (state.loading && !state.loaded) {
+        setError('');
+        main.innerHTML = `<div class="guide-panel"><p class="empty-note">데이터를 불러오는 중입니다...</p></div>`;
+        return;
+      }
+
+      if (state.error) {
+        setError(state.error);
+        main.innerHTML = '';
+        return;
+      }
+
+      setError('');
+      if (activeTab === 'ai') {
+        parseAndRenderGuide(state.rows || []);
+      } else {
+        renderTopicGuide(state.rows || [], config);
+      }
+    }
+
+    function updateTabs() {
+      TAB_KEYS.forEach((key) => {
+        const btn = document.getElementById(`tab-${key}`);
+        const isActive = key === activeTab;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+    }
+
+    function switchTab(tabKey, updateHash = true) {
+      if (!TAB_CONFIG[tabKey]) return;
+      activeTab = tabKey;
+      updateTabs();
+
+      if (updateHash) {
+        const targetHash = `#${tabKey}`;
+        if (window.location.hash !== targetHash) {
+          history.replaceState(null, '', targetHash);
+        }
+      }
+
+      renderActiveTab();
+      if (!tabState[tabKey].loaded && !tabState[tabKey].loading) {
+        loadSheetTab(tabKey);
+      }
+    }
+
+    async function loadSheetTab(tabKey) {
+      const sheetName = TAB_CONFIG[tabKey].sheetName;
+      const state = tabState[tabKey];
+      state.loading = true;
+      state.error = '';
+
+      if (activeTab === tabKey && !state.loaded) {
+        renderActiveTab();
+      }
+
       try {
-        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(AI_GUIDE_SHEET_NAME)}&headers=0&_=${Date.now()}`;
+        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}&headers=0&_=${Date.now()}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const csv = await res.text();
 
-        const rows = parseCSV(csv);
-        if (rows.length === 0) {
-          setError('시트 데이터를 불러오지 못했습니다. AI Guide 시트 탭 이름과 데이터를 확인해 주세요.');
-          return false;
-        }
-
-        setError('');
-        parseAndRenderGuide(rows);
-        return true;
+        state.rows = parseCSV(csv);
+        state.loaded = true;
+        state.error = '';
       } catch (err) {
-        setError('데이터 불러오기 실패 (구글 시트 공유 권한 및 AI Guide 탭 이름을 확인해 주세요)');
-        return false;
+        state.error = `데이터 불러오기 실패 (구글 시트 공유 권한 및 ${sheetName} 탭 이름을 확인해 주세요)`;
+        state.rows = null;
+      } finally {
+        state.loading = false;
+        if (activeTab === tabKey) {
+          renderActiveTab();
+        }
       }
     }
 
-    loadData();
+    function initApp() {
+      const hash = window.location.hash.replace('#', '').toLowerCase();
+      activeTab = TAB_CONFIG[hash] ? hash : 'imds';
+      updateTabs();
+      renderActiveTab();
+
+      // 세 시트를 병렬로 미리 불러와 탭 전환 시 지연 없이 표시
+      TAB_KEYS.forEach((key) => loadSheetTab(key));
+    }
+
+    window.addEventListener('hashchange', () => {
+      const hash = window.location.hash.replace('#', '').toLowerCase();
+      if (TAB_CONFIG[hash] && hash !== activeTab) {
+        switchTab(hash, false);
+      }
+    });
+
+    initApp();
   </script>
 </body>
 </html>
