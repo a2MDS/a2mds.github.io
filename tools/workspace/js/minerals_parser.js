@@ -1510,16 +1510,23 @@ window.MineralsParser = (function () {
       if (/^A[\.\)]\s+/i.test(cq.qText) && !policyAnswer) {
         policyAnswer = cq.answer && cq.answer !== '-' ? cq.answer : '';
       } else if (/^B[\.\)]\s+/i.test(cq.qText) && !policyUrl) {
+        const urlRe = /(?:https?:\/\/|www\.)[^\s<>"'()]+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>"'()]*)?/gi;
         for (let i = 1; i < (cq.nonEmpties || []).length; i++) {
-          const m = cq.nonEmpties[i].val.match(/((?:https?:\/\/|www\.)[^\s<>"'()]+)/i);
-          if (m) {
-            const rawUrl = m[1].replace(/[.,;)\]]+$/, '');
+          const rawCell = cq.nonEmpties[i].val;
+          urlRe.lastIndex = 0;
+          let m;
+          while ((m = urlRe.exec(rawCell)) !== null) {
+            const idx = m.index;
+            const prevChar = idx > 0 ? rawCell[idx - 1] : '';
+            if (prevChar === '@' || /[a-z0-9._-]/i.test(prevChar)) continue;
+            const rawUrl = m[0].replace(/[.,;)\]]+$/, '');
             const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
             if (/^https?:\/\//i.test(normalized)) {
               policyUrl = normalized;
               break;
             }
           }
+          if (policyUrl) break;
         }
       }
     }

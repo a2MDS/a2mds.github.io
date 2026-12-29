@@ -715,11 +715,23 @@ window.MineralsSuite = (function () {
     return `<span class="mq-status-icon mq-na"${tipAttr}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg></span>`;
   }
 
-  function getSlotSmelterLabel(slot) {
+  function getSlotSmelterVariant(slot) {
     if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) return '';
     const s = cleanVal(slot['Smelter Verification']);
-    if (!s || s === 'Action Needed') return 'Attention Required';
-    return s;
+    if (s === 'All Conformant') return 'ok';
+    if (s === 'All Conformant or Active') return 'warn';
+    return 'nok';
+  }
+
+  function getSlotSmelterModalText(variant) {
+    if (variant === 'ok') return 'All Conformant';
+    if (variant === 'warn') return 'All Conformant or Active';
+    return 'Smelters Outside Conformant & Active Status Identified';
+  }
+
+  function getSlotSmelterLabel(slot) {
+    if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) return '';
+    return getSlotSmelterVariant(slot) === 'ok' ? 'All Conformant' : 'Attention Required';
   }
 
   function getSlotQualityEval(slot) {
@@ -835,6 +847,22 @@ window.MineralsSuite = (function () {
     }
   }
 
+  const SLOT_STATUS_ORDER = { Pending: 0, Submitted: 1, Archived: 2 };
+
+  function compareSlotsForDisplay(a, b) {
+    const rankA = SLOT_STATUS_ORDER[a['Status']] ?? 3;
+    const rankB = SLOT_STATUS_ORDER[b['Status']] ?? 3;
+    if (rankA !== rankB) return rankA - rankB;
+
+    const timeA = Date.parse(a['Updated At'] || a['Created At'] || '') || 0;
+    const timeB = Date.parse(b['Updated At'] || b['Created At'] || '') || 0;
+    if (timeA !== timeB) return timeB - timeA;
+
+    const nameA = cleanVal(a['Company Name (Master)']) || cleanVal(a['Company Name (Template)']) || '';
+    const nameB = cleanVal(b['Company Name (Master)']) || cleanVal(b['Company Name (Template)']) || '';
+    return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
   function renderSlotsTable() {
     const tbody = document.getElementById('mineralsSlotsTableBody');
     if (!tbody) return;
@@ -863,7 +891,7 @@ window.MineralsSuite = (function () {
       if (!checkMultiMatch(qualityLabel, f.quality)) return false;
       if (f.remarks && !(s['Remarks'] || '').toLowerCase().includes(f.remarks)) return false;
       return true;
-    });
+    }).sort(compareSlotsForDisplay);
 
     tbody.innerHTML = matched.map(slot => {
       const isSubmitted = slot['Status'] === 'Submitted';
@@ -885,14 +913,12 @@ window.MineralsSuite = (function () {
             : `<span class="text-muted">${escapeHtml(tmplName)}</span>`)
         : '';
 
-      const smelterVariant = smelterLabel === 'All Conformant'
-        ? 'ok'
-        : (smelterLabel === 'All Conformant or Active' ? 'warn' : 'nok');
-      const smelterCopyBtn = (hasSubmission && smelterLabel !== 'All Conformant')
+      const smelterVariant = getSlotSmelterVariant(slot);
+      const smelterCopyBtn = (hasSubmission && smelterVariant !== 'ok')
         ? `<button type="button" class="btn-row-action ms-act-btn ms-act-btn-sm mq-copy-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotNonConformantSmelters(this.getAttribute('data-sid'))" data-tooltip="Copy non-conformant smelters for email">${SLOT_ACTION_ICONS.copy}</button>`
         : '';
       const verifyHtml = hasSubmission
-        ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))">${renderStatusIndicator(smelterVariant, `${smelterLabel} (Click to inspect smelters)`)}</a>${smelterCopyBtn}</div>`
+        ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openSmelterVerificationModal(this.getAttribute('data-sid'))">${renderStatusIndicator(smelterVariant, `${smelterLabel} (Click to View Details)`)}</a>${smelterCopyBtn}</div>`
         : '';
 
       const qualityCopyBtn = (hasSubmission && qualityLabel === 'Attention Required')
@@ -900,7 +926,7 @@ window.MineralsSuite = (function () {
         : '';
       const qualityHtml = hasSubmission
         ? (qualityLabel
-            ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openQualityInspectionModal(this.getAttribute('data-sid'))">${renderStatusIndicator(qualityLabel === 'Acceptable' ? 'ok' : 'warn', `${qualityLabel} (Click to inspect quality)`)}</a>${qualityCopyBtn}</div>`
+            ? `<div class="flex-center gap-1"><a href="javascript:void(0)" class="mq-icon-link" data-sid="${sid}" onclick="MineralsSuite.openQualityInspectionModal(this.getAttribute('data-sid'))">${renderStatusIndicator(qualityLabel === 'Acceptable' ? 'ok' : 'warn', `${qualityLabel} (Click to View Details)`)}</a>${qualityCopyBtn}</div>`
             : '<span class="text-muted">-</span>')
         : '';
 
@@ -2423,9 +2449,21 @@ window.MineralsSuite = (function () {
     }
 
     const renderModalResultIcon = status => {
-      if (status === 'OK') return renderStatusIndicator('ok', 'OK');
-      if (status === 'NOK') return renderStatusIndicator('warn', 'Attention Required (NOK)');
-      return renderStatusIndicator('na', 'N/A');
+      if (status === 'OK') return renderStatusIndicator('ok');
+      if (status === 'NOK') return renderStatusIndicator('warn');
+      return renderStatusIndicator('na');
+    };
+
+    const QUALITY_CHECK_TOOLTIPS = {
+      completeness: 'Green (OK): Checker D2 = 0\nYellow (NOK): Checker D2 > 0 or invalid\nGray (N/A): Checker D2 not recorded',
+      effectiveDate: 'Green (OK): Within 10 months\nYellow (NOK): Blank, future, or >10 mos',
+      responseRate: 'Green (OK): All minerals are 100%\nYellow (NOK): Any mineral below 100%\nGray (N/A): All rates are blank',
+      policy: 'Green (OK): Question A is "Yes"\nYellow (NOK): Question A is not "Yes"\nGray (N/A): Question A is blank'
+    };
+    const renderHelpIcon = tip => {
+      if (!tip) return '';
+      const escaped = escapeHtmlAttr(tip);
+      return `<span class="ms-inline-icon" style="width:15px; height:15px; color:#94a3b8; cursor:help; flex-shrink:0;" data-tooltip="${escaped}" aria-label="${escaped}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span>`;
     };
 
     const tbody = document.getElementById('minQualityModalTableBody');
@@ -2437,14 +2475,16 @@ window.MineralsSuite = (function () {
         } else if (chk.key === 'responseRate' && Array.isArray(chk.minerals) && chk.minerals.length) {
           detailHtml = chk.minerals.map(m => `${escapeHtml(m.name)}: ${escapeHtml(m.answer)}`).join('<br>');
         } else if (chk.key === 'policy' && chk.url) {
-          const linkLabel = chk.detail && chk.detail !== 'Blank' ? chk.detail : 'Policy Link';
-          detailHtml = `<a href="${escapeHtmlAttr(chk.url)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="${escapeHtmlAttr(chk.url)}">${escapeHtml(linkLabel)} ↗</a>`;
+          const linkLabel = chk.detail && chk.detail !== 'Blank'
+            ? `${chk.detail} (Click to check the publicly available policy)`
+            : 'Click to check the publicly available policy';
+          detailHtml = `<a href="${escapeHtmlAttr(chk.url)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${escapeHtml(linkLabel)} ↗</a>`;
         }
         return `
           <tr>
-            <td class="data-cell cell-left text-main" style="padding-left:12px;">${escapeHtml(chk.label)}</td>
+            <td class="data-cell cell-left text-main" style="padding-left:12px;"><div style="display:inline-flex; align-items:center; gap:5px;"><span>${escapeHtml(chk.label)}</span>${renderHelpIcon(QUALITY_CHECK_TOOLTIPS[chk.key])}</div></td>
             <td class="data-cell cell-center">${renderModalResultIcon(chk.status)}</td>
-            <td class="data-cell cell-left text-body" style="white-space:normal; word-break:break-word; line-height:1.5;" title="${escapeHtmlAttr(chk.url || chk.detail || '')}">${detailHtml}</td>
+            <td class="data-cell cell-left text-body" style="white-space:normal; word-break:break-word; line-height:1.5;">${detailHtml}</td>
           </tr>`;
       }).join('');
     }
@@ -2562,9 +2602,12 @@ window.MineralsSuite = (function () {
         <div class="modal-card modal-card-flex" style="max-width:960px; width:95%; padding:18px 22px;">
           <div class="modal-header-row"><div class="modal-title-wrap"><span>🏭</span><h3 class="modal-title-text" id="minVerifModalTitle">Reported Smelter Inspection</h3></div><button type="button" class="drawer-close" onclick="document.getElementById('mineralsVerificationModal').style.display='none'">&times;</button></div>
           <div id="minVerifModalDisclaimerBar" class="bg-slate text-body text-xs" style="display:none; border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px; margin-bottom:10px; line-height:1.45;"></div>
-          <div class="flex-start gap-1 mb-3" style="justify-content:flex-end;">
-            <button type="button" class="btn-action-soft" id="btnModalFilterExcept" onclick="MineralsSuite.toggleModalExceptConformant()">⚠️ Except Conformant</button>
-            <button type="button" class="btn-action-soft" id="btnCopyModalAll" onclick="MineralsSuite.copyModalAll()" data-tooltip="Copy formatted table for Email / Outlook">📑 Copy (All)</button>
+          <div class="flex-between gap-2 mb-3" style="align-items:center;">
+            <div id="minVerifModalStatusSummary" class="flex-start gap-2 text-sm text-main" style="align-items:center;"></div>
+            <div class="flex-start gap-1">
+              <button type="button" class="btn-action-soft" id="btnModalFilterExcept" onclick="MineralsSuite.toggleModalExceptConformant()">⚠️ Except Conformant</button>
+              <button type="button" class="btn-action-soft" id="btnCopyModalAll" onclick="MineralsSuite.copyModalAll()" data-tooltip="Copy formatted table for Email / Outlook">📑 Copy (All)</button>
+            </div>
           </div>
           <div class="table-wrapper" style="flex:1; max-height:460px; border:1px solid var(--border-gray); border-radius:6px;">
             <table class="data-table" id="minVerifModalTable">
@@ -2583,6 +2626,12 @@ window.MineralsSuite = (function () {
     if (bar) {
       bar.style.display = isCompleted ? 'block' : 'none';
       if (isCompleted) bar.innerHTML = '🔒 <strong>Snapshot Record</strong><br>The smelter verification details below reflect the statuses at the time of project completion and may differ from current database records.';
+    }
+    const statusSummaryEl = document.getElementById('minVerifModalStatusSummary');
+    if (statusSummaryEl) {
+      const variant = getSlotSmelterVariant(slot);
+      const statusText = getSlotSmelterModalText(variant);
+      statusSummaryEl.innerHTML = `${renderStatusIndicator(variant)}<span>${escapeHtml(statusText)}</span>`;
     }
     const btn = document.getElementById('btnModalFilterExcept');
     if (btn) Object.assign(btn.style, { backgroundColor: '', color: '', borderColor: '', fontWeight: '' });
