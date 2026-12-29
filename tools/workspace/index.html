@@ -1814,6 +1814,7 @@
                   <col class="col-ms-master">
                   <col class="col-ms-version">
                   <col class="col-ms-scope">
+                  <col class="col-ms-minerals">
                   <col class="col-ms-effdate">
                   <col class="col-ms-status">
                   <col class="col-ms-verify">
@@ -1827,6 +1828,7 @@
                     <th class="data-table-th">Name (Master)</th>
                     <th class="data-table-th">Version</th>
                     <th class="data-table-th">Scope</th>
+                    <th class="data-table-th"><span style="display:inline-flex; align-items:center; gap:4px; justify-content:center;"><span>Minerals</span><span class="ms-inline-icon" style="width:14px; height:14px; color:#94a3b8; cursor:help; flex-shrink:0;" data-tooltip="Based on Declaration responses&#10;(CMRT/EMRT: Q1 &amp; Q2, AMRT: Q1)&#10;Not based on reported smelters" aria-label="Based on Declaration responses (CMRT/EMRT: Q1 &amp; Q2, AMRT: Q1). Not based on reported smelters"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span></span></th>
                     <th class="data-table-th">Effective Date</th>
                     <th class="data-table-th">Status</th>
                     <th class="data-table-th">Smelter</th>
@@ -1845,6 +1847,15 @@
                           <span class="text-xs text-muted">▼</span>
                         </button>
                         <div class="multiselect-dropdown" id="slotMsDropdown_scope"></div>
+                      </div>
+                    </th>
+                    <th class="filter-th">
+                      <div class="multiselect-container">
+                        <button type="button" class="multiselect-btn" id="slotMsBtn_minerals" onclick="MineralsSuite.toggleDropdown('slot', 'minerals')">
+                          <span class="multiselect-btn-text" id="slotMsText_minerals">All</span>
+                          <span class="text-xs text-muted">▼</span>
+                        </button>
+                        <div class="multiselect-dropdown" id="slotMsDropdown_minerals"></div>
                       </div>
                     </th>
                     <th class="filter-th"><input type="text" class="filter-input" placeholder="Date..." oninput="MineralsSuite.onSlotFilterChange('effDate', this.value)"></th>

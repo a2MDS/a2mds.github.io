@@ -1204,66 +1204,6 @@ window.MineralsParser = (function () {
       });
     }
 
-    if (hasOwn('productList')) {
-      const productRows = Array.isArray(backup.productList) ? backup.productList : [];
-      tabs.push({
-        key: 'productList',
-        label: 'Product List',
-        count: productRows.length,
-        html: `
-          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px 16px;">
-            <div class="flex-between mb-2"><strong class="text-main text-sm" style="text-transform:uppercase;">Product List</strong><span class="text-muted text-xs">Total: ${productRows.length} item(s)</span></div>
-            ${renderDynamicFullTableHtml(productRows, 'No item rows registered in Product List sheet (Completion required only if reporting level "Product" selected).', getCanonical('productList'))}
-          </div>`
-      });
-    }
-
-    if (hasOwn('mineList') && (backup.mineList?.length > 0 || upperVer.includes('EMRT') || upperVer.includes('AMRT'))) {
-      const mineRows = Array.isArray(backup.mineList) ? backup.mineList : [];
-      tabs.push({
-        key: 'mineList',
-        label: 'Mine List',
-        count: mineRows.length,
-        html: `
-          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px 16px;">
-            <div class="flex-between mb-2"><strong class="text-main text-sm" style="text-transform:uppercase;">Mine List</strong><span class="text-muted text-xs">Total: ${mineRows.length} facility(ies)</span></div>
-            ${renderDynamicFullTableHtml(mineRows, 'No mine facility rows registered.', getCanonical('mineList'))}
-          </div>`
-      });
-    }
-
-    if (hasOwn('batteryScList')) {
-      const bscData = backup.batteryScList;
-      const isObj = bscData && !Array.isArray(bscData) && typeof bscData === 'object';
-      const questions = isObj && Array.isArray(bscData.questions) ? bscData.questions : [];
-      const bscRows = isObj ? (Array.isArray(bscData.rows) ? bscData.rows : []) : (Array.isArray(bscData) ? bscData : []);
-
-      const qBoxHtml = questions.length ? `
-        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:10px 12px; margin-bottom:10px;">
-          ${questions.map(q => `
-            <div class="text-xs" style="padding:3px 0;">
-              <div class="text-main mb-1">${escapeHtml(q.question || q.id)}</div>
-              <div class="flex-start gap-3">
-                <span class="text-muted">Answer:</span>
-                <span class="text-main">${escapeHtml(q.answer || '-')}</span>
-                ${q.necessary ? `<span class="text-muted" style="margin-left:12px;">Necessary to include: ${escapeHtml(q.necessary)}</span>` : ''}
-              </div>
-            </div>`).join('')}
-        </div>` : '';
-
-      tabs.push({
-        key: 'batteryScList',
-        label: 'Battery SC List',
-        count: bscRows.length,
-        html: `
-          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:12px 16px;">
-            <div class="flex-between mb-2"><strong class="text-main text-sm" style="text-transform:uppercase;">Battery SC List</strong><span class="text-muted text-xs">Total: ${bscRows.length} facility(ies)</span></div>
-            ${qBoxHtml}
-            ${renderDynamicFullTableHtml(bscRows, 'No Battery Supply Chain facility rows registered.', getCanonical('batteryScList'))}
-          </div>`
-      });
-    }
-
     const tabBtnsHtml = tabs.map((t, idx) => `
       <button type="button" class="smelter-sub-tab-btn mrt-inspect-tab-btn${idx === 0 ? ' active' : ''}" onclick="MineralsParser.switchInspectTab('${t.key}', this)">
         ${escapeHtml(t.label)}${t.count !== null ? ` <span class="viewer-badge">${t.count}</span>` : ''}
@@ -1272,11 +1212,13 @@ window.MineralsParser = (function () {
     const tabPanesHtml = tabs.map((t, idx) => `
       <div class="mrt-inspect-tab-pane" data-tab="${t.key}" style="display:${idx === 0 ? 'block' : 'none'};">${t.html}</div>`).join('');
 
+    const tabBarHtml = tabs.length > 1
+      ? `<div class="smelter-sub-tabs-wrapper" style="margin-bottom:2px;"><div class="smelter-sub-tabs">${tabBtnsHtml}</div></div>`
+      : '';
+
     return `
       <div class="mrt-inspect-root flex-col gap-3">
-        <div class="smelter-sub-tabs-wrapper" style="margin-bottom:2px;">
-          <div class="smelter-sub-tabs">${tabBtnsHtml}</div>
-        </div>
+        ${tabBarHtml}
         ${tabPanesHtml}
       </div>`;
   }
@@ -1484,6 +1426,64 @@ window.MineralsParser = (function () {
     return { toInsert, toUpdate, skipped, allPayloadVendors };
   }
 
+  const MINERAL_SHORT_MAP = {
+    gold: 'Au', tin: 'Sn', tantalum: 'Ta', tungsten: 'W',
+    cobalt: 'Co', copper: 'Cu', lithium: 'Li', nickel: 'Ni',
+    aluminum: 'Al', aluminium: 'Al', manganese: 'Mn', zinc: 'Zn',
+    molybdenum: 'Mo', silver: 'Ag', lead: 'Pb', platinum: 'Pt',
+    palladium: 'Pd', rhodium: 'Rh', iridium: 'Ir', ruthenium: 'Ru',
+    iron: 'Fe', cadmium: 'Cd', chromium: 'Cr', rhenium: 'Re',
+    tellurium: 'Te', selenium: 'Se', titanium: 'Ti', zirconium: 'Zr',
+    magnesium: 'Mg', silicon: 'Si', antimony: 'Sb', bismuth: 'Bi',
+    indium: 'In', vanadium: 'V', gallium: 'Ga', germanium: 'Ge',
+    'natural graphite': 'Gr', graphite: 'Gr', 'graphite (artificial)': 'Gr (Art.)',
+    'natural mica': 'Mica', mica: 'Mica',
+    'rare earth elements': 'REE', 'rare earths': 'REE'
+  };
+
+  function formatMineralShort(name) {
+    const clean = trimVal(name).replace(/\s*\(\*\)\s*$/g, '').trim();
+    if (!clean) return '';
+    return MINERAL_SHORT_MAP[clean.toLowerCase()] || clean;
+  }
+
+  function extractDeclaredMineralsFromQuestions(mineralQuestions) {
+    if (!Array.isArray(mineralQuestions) || !mineralQuestions.length) return [];
+    const isYesAns = v => /^(yes|예|是|はい|oui|ja|sí|si)\b/i.test(trimVal(v));
+    const normName = n => trimVal(n).replace(/\s*\(\*\)\s*$/g, '').trim();
+    const pctTitleRe = /(percentage|%|퍼센트|비율|百分比|パーセント|pourcent|prozentsatz|porcentaje|percentuale)/i;
+
+    const q1 = mineralQuestions.find(q => /^1[\.\)]\s*/.test(q.title)) || mineralQuestions[0];
+    if (!q1 || !Array.isArray(q1.minerals) || !q1.minerals.length) return [];
+
+    const q2 = mineralQuestions.find(q => /^2[\.\)]\s*/.test(q.title));
+    const hasQ2Remain = Boolean(
+      q2 &&
+      Array.isArray(q2.minerals) &&
+      q2.minerals.length &&
+      !pctTitleRe.test(q2.title) &&
+      !q2.minerals.some(m => /\d+\s*%/.test(m.answer))
+    );
+
+    const q2YesSet = hasQ2Remain
+      ? new Set(q2.minerals.filter(m => isYesAns(m.answer)).map(m => normName(m.name).toLowerCase()).filter(Boolean))
+      : null;
+
+    const result = [];
+    const seen = new Set();
+    q1.minerals.forEach(m => {
+      if (!isYesAns(m.answer)) return;
+      const clean = normName(m.name);
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (q2YesSet && !q2YesSet.has(key)) return;
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(clean);
+    });
+    return result;
+  }
+
   function extractDeclarationSummary(backup, fallbackScopeClass = '') {
     const declRows = (backup?.declaration || []).map(row => (Array.isArray(row) ? row.map(trimVal) : []));
     const getFieldVal = labelRegex => extractDeclFieldVal(declRows, labelRegex);
@@ -1502,8 +1502,11 @@ window.MineralsParser = (function () {
     const cleanedEffDate = rawEffDate ? cleanDateString(rawEffDate) : '';
     const effectiveDate = (cleanedEffDate && cleanedEffDate !== '-') ? cleanedEffDate : '';
 
-    // Parse Question A (Policy Answer) & Question B (Policy Link) via shared question parser
-    const { companyQuestions } = parseDeclarationQuestions(declRows);
+    // Parse Question A (Policy Answer), Question B (Policy Link) & Q1/Q2 Declared Minerals via shared question parser
+    const { mineralQuestions, companyQuestions } = parseDeclarationQuestions(declRows);
+    const declaredMinerals = extractDeclaredMineralsFromQuestions(mineralQuestions);
+    const declaredMineralsShort = declaredMinerals.map(formatMineralShort).filter(Boolean).join(', ');
+    const declaredMineralsFull = declaredMinerals.join(', ');
     let policyAnswer = '';
     let policyUrl = '';
     for (const cq of companyQuestions) {
@@ -1555,7 +1558,7 @@ window.MineralsParser = (function () {
     pushContact(contactName, contactEmail, 'Contact');
     pushContact(authorizerName, authorizerEmail, 'Authorizer');
 
-    return { scope, effectiveDate, policyAnswer, policyUrl, contacts };
+    return { scope, effectiveDate, policyAnswer, policyUrl, contacts, declaredMinerals, declaredMineralsShort, declaredMineralsFull };
   }
 
   function extractResponseRateAnswers(backup) {

@@ -57,7 +57,7 @@ window.MineralsSuite = (function () {
 
     filters: {
       projects: { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
-      slots: { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' },
+      slots: { tmplName: '', masterName: '', version: '', scope: new Set(), minerals: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' },
       allSmelters: { supplier: new Set(), metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '' },
       uniqueSmelters: { metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '', supplier: new Set() },
       products: { supplier: new Set(), responderPartNum: '', responderPartName: '', requesterPartNum: '', requesterPartName: '', comments: '' },
@@ -695,9 +695,9 @@ window.MineralsSuite = (function () {
   }
 
   function resetSlotFilters() {
-    state.filters.slots = { tmplName: '', masterName: '', version: '', scope: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' };
+    state.filters.slots = { tmplName: '', masterName: '', version: '', scope: new Set(), minerals: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' };
     document.querySelectorAll('#mineralsSlotsFilterRow input').forEach(inp => { inp.value = ''; });
-    ['scope', 'status', 'verify', 'quality'].forEach(k => WsDropdown.syncLabel(`slotMsText_${k}`, state.filters.slots[k], `slotChkAll_${k}`));
+    ['scope', 'minerals', 'status', 'verify', 'quality'].forEach(k => WsDropdown.syncLabel(`slotMsText_${k}`, state.filters.slots[k], `slotChkAll_${k}`));
     renderSlotsTable();
   }
 
@@ -762,7 +762,7 @@ window.MineralsSuite = (function () {
 
   function getSlotDeclarationMeta(slot) {
     if (!slot || (slot['Status'] !== 'Submitted' && slot['Status'] !== 'Archived')) {
-      return { scope: '', effectiveDate: '', policyAnswer: '', policyUrl: '', contacts: [] };
+      return { scope: '', effectiveDate: '', policyAnswer: '', policyUrl: '', contacts: [], declaredMinerals: [], declaredMineralsShort: '', declaredMineralsFull: '' };
     }
     const sid = slot['Slot ID'];
     const backup = state.activeProjectData?.backupsBySlotId?.[sid] || null;
@@ -885,6 +885,11 @@ window.MineralsSuite = (function () {
       if (f.masterName && !(s['Company Name (Master)'] || '').toLowerCase().includes(f.masterName)) return false;
       if (f.version && !verNum.toLowerCase().includes(f.version) && !(s['Template Version'] || '').toLowerCase().includes(f.version)) return false;
       if (!checkMultiMatch(meta.scope, f.scope)) return false;
+      if (f.minerals.size) {
+        const mins = Array.isArray(meta.declaredMinerals) ? meta.declaredMinerals : [];
+        const matchedMin = mins.length ? mins.some(m => f.minerals.has(m)) : f.minerals.has('(blank)');
+        if (!matchedMin) return false;
+      }
       if (f.effDate && !effDateDisplay.toLowerCase().includes(f.effDate)) return false;
       if (!checkMultiMatch(s['Status'], f.status)) return false;
       if (!checkMultiMatch(smelterLabel, f.verify)) return false;
@@ -909,7 +914,7 @@ window.MineralsSuite = (function () {
 
       const tmplCellHtml = tmplName
         ? (hasSubmission
-            ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openMrtInspectionDrawer(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="Click to inspect uploaded declaration &amp; products"><span class="cell-ellipsis" style="max-width:180px;">${escapeHtml(tmplName)}</span></a>`
+            ? `<a href="javascript:void(0)" data-sid="${sid}" onclick="MineralsSuite.openMrtInspectionDrawer(this.getAttribute('data-sid'))" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'" data-tooltip="Click to View Declaration Details"><span class="cell-ellipsis" style="max-width:180px;">${escapeHtml(tmplName)}</span></a>`
             : `<span class="text-muted">${escapeHtml(tmplName)}</span>`)
         : '';
 
@@ -960,6 +965,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-left cell-ellipsis text-body"><div class="flex-start gap-1" style="max-width:100%;"><span class="cell-ellipsis" title="${escapeHtmlAttr(masterName)}">${masterName ? escapeHtml(masterName) : '<span class="text-muted">(Unmapped)</span>'}</span>${editMapBtn}</div></td>
           <td class="data-cell cell-center font-mono text-body" title="${escapeHtmlAttr(cleanVal(slot['Template Version']))}">${escapeHtml(versionNum)}</td>
           <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.scope)}">${escapeHtml(meta.scope)}</td>
+          <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.declaredMineralsFull || '')}">${escapeHtml(meta.declaredMineralsShort || '')}</td>
           <td class="data-cell cell-center font-mono text-muted" title="${escapeHtmlAttr(effDateDisplay)}">${escapeHtml(effDateDisplay)}</td>
           <td class="data-cell cell-center" style="color:${isSubmitted ? 'var(--primary-green)' : '#94a3b8'};">${escapeHtml(slot['Status'])}</td>
           <td class="data-cell cell-center">${verifyHtml}</td>
@@ -967,7 +973,7 @@ window.MineralsSuite = (function () {
           ${remarksCellHtml}
           <td class="data-cell cell-center">${actionBtns}</td>
         </tr>`;
-    }).join('') || '<tr><td colspan="10" class="empty-state-row text-sm">No matching slots found.</td></tr>';
+    }).join('') || '<tr><td colspan="11" class="empty-state-row text-sm">No matching slots found.</td></tr>';
 
     const badge = document.getElementById('mineralsSlotsCountBadge');
     if (badge) badge.textContent = `${matched.length} slots`;
@@ -3009,12 +3015,20 @@ window.MineralsSuite = (function () {
       } else if (tableType === 'slot') {
         currentSet = state.filters.slots[key];
         const slots = state.submissions.filter(s => s['Project ID'] === state.activeProjectId && s['Status'] !== 'Deleted');
-        rawList = slots.map(s => {
-          if (key === 'status') return s['Status'];
-          if (key === 'verify') return getSlotSmelterLabel(s);
-          if (key === 'quality') return getSlotQualityLabel(s);
-          return getSlotDeclarationMeta(s).scope;
-        });
+        if (key === 'minerals') {
+          slots.forEach(s => {
+            const mins = getSlotDeclarationMeta(s).declaredMinerals || [];
+            if (mins.length) rawList.push(...mins);
+            else rawList.push('');
+          });
+        } else {
+          rawList = slots.map(s => {
+            if (key === 'status') return s['Status'];
+            if (key === 'verify') return getSlotSmelterLabel(s);
+            if (key === 'quality') return getSlotQualityLabel(s);
+            return getSlotDeclarationMeta(s).scope;
+          });
+        }
         rerender = () => renderSlotsTable();
       } else if (tableType === 'vnd') {
         currentSet = state.filters.vendors[key];

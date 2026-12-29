@@ -1099,8 +1099,9 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsSlotsTable .col-ms-tmpl    { width: 12%; }  /* Name (Template) */
 #mineralsSlotsTable .col-ms-master  { width: 11%; }  /* Name (Master) */
 #mineralsSlotsTable .col-ms-version { width: 5.5%; } /* Version */
-#mineralsSlotsTable .col-ms-scope   { width: 8%; }   /* Scope */
-#mineralsSlotsTable .col-ms-effdate { width: 8%; }   /* Effective Date */
+#mineralsSlotsTable .col-ms-scope    { width: 8%; }   /* Scope */
+#mineralsSlotsTable .col-ms-minerals { width: 9%; }   /* Minerals */
+#mineralsSlotsTable .col-ms-effdate  { width: 8%; }   /* Effective Date */
 #mineralsSlotsTable .col-ms-status  { width: 7%; }   /* Status */
 #mineralsSlotsTable .col-ms-verify  { width: 7.5%; } /* Smelter */
 #mineralsSlotsTable .col-ms-quality { width: 7.5%; } /* Quality */
