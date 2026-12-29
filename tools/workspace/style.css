@@ -504,6 +504,17 @@ table.data-table td.cell-left { text-align: left !important; }
 }
 .multiselect-item:hover { background: var(--bg-slate); color: var(--text-main); }
 .multiselect-item input[type="checkbox"] { cursor: pointer; accent-color: var(--primary-green); flex-shrink: 0; }
+.multiselect-search-wrap {
+  position: sticky; top: -6px; background: #fff; padding: 2px 0 6px 0; margin: -2px 0 2px 0;
+  border-bottom: 1px solid var(--border-gray); z-index: 2; flex-shrink: 0;
+}
+.multiselect-search-input {
+  width: 100%; box-sizing: border-box; height: 26px; padding: 2px 8px;
+  font-size: 0.76rem; border: 1px solid var(--border-darker); border-radius: 4px;
+  outline: none; background: #f8fafc; color: var(--text-main); font-family: inherit;
+}
+.multiselect-search-input:focus { border-color: var(--primary-green); background: #fff; }
+.multiselect-empty { padding: 8px 6px; font-size: 0.75rem; color: var(--text-muted); text-align: center; }
 .dropdown-blank { color: #94a3b8; font-weight: 400; }
 
 .pagination-bar {

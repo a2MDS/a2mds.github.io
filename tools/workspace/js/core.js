@@ -307,6 +307,9 @@ const WsDropdown = {
       dd.style.top = `${top}px`;
       dd.style.left = `${left}px`;
       dd.style.visibility = '';
+
+      const searchInput = dd.querySelector('.multiselect-search-input');
+      if (searchInput) searchInput.focus({ preventScroll: true });
     }
   },
 
@@ -320,9 +323,29 @@ const WsDropdown = {
     }
   },
 
-  render(dd, { values = [], selectedSet = new Set(), chkAllId = '', onSelectAll, onToggle, formatLabel, isCheckedFn } = {}) {
+  render(dd, { values = [], selectedSet = new Set(), chkAllId = '', onSelectAll, onSelectVisible, onToggle, formatLabel, isCheckedFn, searchable = 'auto', searchThreshold = 6 } = {}) {
     if (!dd) return;
     dd.innerHTML = '';
+
+    const showSearch = searchable === true || (searchable !== false && values.length >= searchThreshold);
+    let searchQuery = '';
+    let searchInput = null;
+
+    if (showSearch) {
+      const searchWrap = document.createElement('div');
+      searchWrap.className = 'multiselect-search-wrap';
+      searchInput = document.createElement('input');
+      searchInput.type = 'text';
+      searchInput.className = 'multiselect-search-input';
+      searchInput.placeholder = 'Search...';
+      searchInput.autocomplete = 'off';
+      searchInput.addEventListener('click', e => e.stopPropagation());
+      searchInput.addEventListener('keydown', e => {
+        if (e.key === 'Escape') this.closeAll();
+      });
+      searchWrap.appendChild(searchInput);
+      dd.appendChild(searchWrap);
+    }
 
     const allLabel = document.createElement('label');
     allLabel.className = 'multiselect-item';
@@ -330,9 +353,6 @@ const WsDropdown = {
     allChk.type = 'checkbox';
     if (chkAllId) allChk.id = chkAllId;
     allChk.checked = !selectedSet.size;
-    allChk.addEventListener('change', () => {
-      if (typeof onSelectAll === 'function') onSelectAll(allChk);
-    });
     const allSpan = document.createElement('span');
     allSpan.textContent = '(Select All)';
     allLabel.append(allChk, allSpan);
@@ -342,6 +362,7 @@ const WsDropdown = {
     hr.className = 'multiselect-divider';
     dd.appendChild(hr);
 
+    const itemEntries = [];
     values.forEach(val => {
       const itemLabel = document.createElement('label');
       itemLabel.className = 'multiselect-item';
@@ -349,9 +370,6 @@ const WsDropdown = {
       chk.type = 'checkbox';
       chk.value = val;
       chk.checked = typeof isCheckedFn === 'function' ? isCheckedFn(val) : selectedSet.has(val);
-      chk.addEventListener('change', () => {
-        if (typeof onToggle === 'function') onToggle(val, chk.checked, chk);
-      });
       const span = document.createElement('span');
       if (val === '(blank)') {
         span.innerHTML = '<span class="dropdown-blank">(blank)</span>';
@@ -362,7 +380,85 @@ const WsDropdown = {
       }
       itemLabel.append(chk, span);
       dd.appendChild(itemLabel);
+      itemEntries.push({ val, label: itemLabel, chk, searchText: String(val || '').toLowerCase() });
     });
+
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'multiselect-empty';
+    emptyEl.textContent = 'No matching items';
+    emptyEl.style.display = 'none';
+    dd.appendChild(emptyEl);
+
+    const getVisibleEntries = () => (searchQuery
+      ? itemEntries.filter(e => e.searchText.includes(searchQuery))
+      : itemEntries);
+
+    const updateSelectAllState = () => {
+      if (!searchQuery) {
+        allLabel.style.display = '';
+        hr.style.display = '';
+        emptyEl.style.display = 'none';
+        allSpan.textContent = '(Select All)';
+        allChk.indeterminate = false;
+        allChk.checked = !selectedSet.size;
+        return;
+      }
+      const visible = getVisibleEntries();
+      if (!visible.length) {
+        allLabel.style.display = 'none';
+        hr.style.display = 'none';
+        emptyEl.style.display = '';
+        allChk.indeterminate = false;
+        allChk.checked = false;
+        return;
+      }
+      allLabel.style.display = '';
+      hr.style.display = '';
+      emptyEl.style.display = 'none';
+      allSpan.textContent = '(Select All Matching)';
+      const checkedCount = visible.filter(e => e.chk.checked).length;
+      allChk.checked = checkedCount === visible.length;
+      allChk.indeterminate = checkedCount > 0 && checkedCount < visible.length;
+    };
+
+    allChk.addEventListener('change', () => {
+      if (!searchQuery) {
+        if (typeof onSelectAll === 'function') onSelectAll(allChk);
+        updateSelectAllState();
+        return;
+      }
+      const visible = getVisibleEntries();
+      const targetChecked = allChk.checked;
+      if (typeof onSelectVisible === 'function') {
+        visible.forEach(e => { e.chk.checked = targetChecked; });
+        onSelectVisible(visible.map(e => e.val), targetChecked);
+      } else {
+        visible.forEach(e => {
+          if (e.chk.checked !== targetChecked) {
+            e.chk.checked = targetChecked;
+            if (typeof onToggle === 'function') onToggle(e.val, targetChecked, e.chk);
+          }
+        });
+      }
+      updateSelectAllState();
+    });
+
+    itemEntries.forEach(entry => {
+      entry.chk.addEventListener('change', () => {
+        if (typeof onToggle === 'function') onToggle(entry.val, entry.chk.checked, entry.chk);
+        updateSelectAllState();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value.trim().toLowerCase();
+        itemEntries.forEach(e => {
+          e.label.style.display = (!searchQuery || e.searchText.includes(searchQuery)) ? '' : 'none';
+        });
+        updateSelectAllState();
+      });
+    }
   },
 
   matches(val, selectedSet, cleanFn = cleanVal) {
@@ -384,6 +480,8 @@ const WsDropdown = {
     cleanFn = cleanVal,
     includeBlank = true,
     pruneInvalid = true,
+    searchable = 'auto',
+    searchThreshold = 6,
     sortFn = (a, b) => a.localeCompare(b, undefined, { numeric: true })
   } = {}) {
     let values;
@@ -429,9 +527,16 @@ const WsDropdown = {
       selectedSet,
       chkAllId,
       formatLabel,
+      searchable,
+      searchThreshold,
       onSelectAll: chk => {
         selectedSet.clear();
         dd.querySelectorAll('input[type="checkbox"]').forEach(c => { if (c !== chk) c.checked = false; });
+        syncUI(true);
+        if (typeof onChange === 'function') onChange();
+      },
+      onSelectVisible: (visibleValues, checked) => {
+        visibleValues.forEach(v => { checked ? selectedSet.add(v) : selectedSet.delete(v); });
         syncUI(true);
         if (typeof onChange === 'function') onChange();
       },
