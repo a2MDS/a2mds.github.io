@@ -1412,18 +1412,18 @@ function renderSubstRegNewsCurrentPage() {
   let html = '';
   for (let i = start; i < end; i++) {
     const row = substRegNewsFilteredRows[i];
-    const execTime = trimVal(row.monitored_at).split(' ')[0] || '-';
+    const execTime = trimVal(row.monitored_at).split(' ')[0] || '';
     const source = trimVal(row.source_endpoint), sourceUrl = trimVal(row.source_url);
     const title = trimVal(row.title), link = trimVal(row.link_url);
     const remarksText = trimVal(row.remarks);
 
     const sourceHtml = isHttp(sourceUrl)
-      ? `<a href="${escapeHtmlAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(source)}">${escapeHtml(source || '-')}</a>`
-      : `<span style="${wrapStyle}" title="${escapeHtmlAttr(source)}">${escapeHtml(source || '-')}</span>`;
+      ? `<a href="${escapeHtmlAttr(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(source)}">${escapeHtml(source)}</a>`
+      : `<span style="${wrapStyle}" title="${escapeHtmlAttr(source)}">${escapeHtml(source)}</span>`;
 
     const titleHtml = isHttp(link)
-      ? `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title || '-')}</a>`
-      : `<span style="color:#1f2937; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title || '-')}</span>`;
+      ? `<a href="${escapeHtmlAttr(link)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title)}</a>`
+      : `<span style="color:#1f2937; ${wrapStyle}" title="${escapeHtmlAttr(title)}">${escapeHtml(title)}</span>`;
 
     const summaryInnerHtml = buildSubstRegNewsSummaryInner(row, isAdmin);
 
@@ -1483,7 +1483,7 @@ function buildSubstRegNewsSummaryInner(row, isAdmin) {
   const moreDetails = trimVal(row.more_details_url);
   const isHttp = u => /^https?:\/\//i.test(u);
 
-  let contentHtml = '<span class="text-muted">-</span>';
+  let contentHtml = '';
   if (summaryText) {
     if (isPlaceholder) {
       contentHtml = `<div style="color:#94a3b8; font-size:0.75rem; line-height:1.4; white-space:pre-line; word-break:break-word;" title="${escapeHtmlAttr(summaryText)}">${escapeHtml(summaryText)}</div>`;

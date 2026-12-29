@@ -946,7 +946,7 @@ window.MineralsSuite = (function () {
           : `<div class="flex-center gap-1">
               ${downloadBtn}
               ${addContactBtn}
-              <button type="button" class="btn-row-action ms-act-btn ms-act-replace" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" data-tooltip="Replace / Re-upload Revision File">${SLOT_ACTION_ICONS.replace}</button>
+              <button type="button" class="btn-row-action ms-act-btn ms-act-replace" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" data-tooltip="Replace / Re-upload Revised Template">${SLOT_ACTION_ICONS.replace}</button>
               ${deleteBtn}
             </div>`);
 
@@ -2468,15 +2468,20 @@ window.MineralsSuite = (function () {
 
     const tbody = document.getElementById('minQualityModalTableBody');
     if (tbody) {
+      const BLANK_PLACEHOLDERS = new Set(['Blank', 'All blank', 'Not recorded']);
       tbody.innerHTML = evalRes.checks.map(chk => {
-        let detailHtml = escapeHtml(chk.detail || '');
+        const rawDetail = cleanVal(chk.detail);
+        const displayDetail = BLANK_PLACEHOLDERS.has(rawDetail) ? '' : rawDetail;
+        let detailHtml = escapeHtml(displayDetail);
         if (chk.key === 'completeness' && chk.subtext) {
-          detailHtml = `<div>${escapeHtml(chk.detail || '')}</div><div class="text-xs text-muted">${escapeHtml(chk.subtext)}</div>`;
+          detailHtml = displayDetail
+            ? `<div>${escapeHtml(displayDetail)}</div><div class="text-xs text-muted">${escapeHtml(chk.subtext)}</div>`
+            : '';
         } else if (chk.key === 'responseRate' && Array.isArray(chk.minerals) && chk.minerals.length) {
           detailHtml = chk.minerals.map(m => `${escapeHtml(m.name)}: ${escapeHtml(m.answer)}`).join('<br>');
         } else if (chk.key === 'policy' && chk.url) {
-          const linkLabel = chk.detail && chk.detail !== 'Blank'
-            ? `${chk.detail} (Click to check the publicly available policy)`
+          const linkLabel = displayDetail
+            ? `${displayDetail} (Click to check the publicly available policy)`
             : 'Click to check the publicly available policy';
           detailHtml = `<a href="${escapeHtmlAttr(chk.url)}" target="_blank" rel="noopener noreferrer" class="text-info" style="text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${escapeHtml(linkLabel)} ↗</a>`;
         }
