@@ -395,7 +395,8 @@
       justify-content: flex-end;
     }
     .sig-box {
-      width: 225px;
+      min-width: 225px;
+      width: auto;
       text-align: center;
     }
     .sig-label-top {
@@ -422,6 +423,7 @@
       font-weight: 700;
       color: var(--text-main);
       line-height: 1.36;
+      white-space: nowrap;
     }
 
     /* Page 2: Annex I Elements */
@@ -1008,8 +1010,15 @@
     }
 
     function printInvoicePdf() {
-      const invNo = (document.getElementById('inpInvoiceNo')?.value || 'Invoice').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-      const pdfFileName = `Invoice_${invNo}_a2MDS`;
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      const yearStr = String(invoicePayload?.year || '').trim();
+      let monthStr = String(invoicePayload?.month || '').trim();
+      if (!monthStr && invoicePayload?.monthFull) {
+        const mIdx = monthNames.indexOf(invoicePayload.monthFull);
+        if (mIdx >= 0) monthStr = String(mIdx + 1).padStart(2, '0');
+      }
+      const ymSuffix = (yearStr && monthStr) ? `${yearStr}${monthStr}` : '';
+      const pdfFileName = ymSuffix ? `Invoice_${ymSuffix}` : 'Invoice';
       const origTitle = document.title;
       let parentOrigTitle = '';
 

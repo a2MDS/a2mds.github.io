@@ -1200,6 +1200,7 @@ function buildMonthlyInvoicePayload(configData) {
     defaultInvoiceNo: `${yearStr.slice(2)}${monthStr}-01`,
     defaultInvoiceDate: formatEnglishDateTodayKst(),
     monthFull: MONTH_NAMES_FULL[monthIdx],
+    month: monthStr,
     year: yearStr,
     totalHours,
     weeks,
@@ -1238,7 +1239,7 @@ async function openApaInvoiceModal() {
     const frame = $('apaInvoiceFrame');
     if (modal && frame) {
       modal.style.display = 'flex';
-      frame.src = 'invoice.html?v=1.1';
+      frame.src = 'invoice.html?v=1.3';
     }
   } catch (err) {
     alert(err.message || 'Error preparing invoice.');
