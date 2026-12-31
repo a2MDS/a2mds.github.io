@@ -33,7 +33,7 @@ let adminState = {
   isLoaded: false,
   textFilters: { wsUsers: {}, contacts: {}, inquiry: {}, channels: {} },
   multiFilters: {
-    wsUsers: { companyId: new Set(), status: new Set(), wsRole: new Set() },
+    wsUsers: { companyId: new Set(), status: new Set(), wsRole: new Set(), digestStatus: new Set() },
     contacts: { imds: new Set(), regRm: new Set(), supplyChain: new Set(), channel: new Set() },
     inquiry: { status: new Set(), sourcePage: new Set(), syncStatus: new Set() },
     channels: { region: new Set(), status: new Set() }
@@ -339,6 +339,7 @@ function renderAdminBase(container) {
           <div class="viewer-title">Users <span class="viewer-badge" id="wsUsersBadgeCount">0 users</span></div>
           <div class="viewer-actions flex-start gap-2">
             <button type="button" class="btn-act btn-save-all" onclick="openWsUserFormModal()">+ New User</button>
+            <button type="button" class="btn-action-soft" id="btnSendTestDigest" onclick="sendTestWeeklyDigest()" data-tooltip="Send a preview Weekly Briefing email to your admin inbox">📧 Test Digest</button>
             <button type="button" class="btn-export-excel" onclick="downloadWsUsersExcel()" data-tooltip="Export filtered users (all DB columns) to Excel (.xlsx)">📥 Download</button>
             <button type="button" class="btn-action-soft" onclick="resetAdminFilters('wsUsers')" data-tooltip="Clear all filters">🧹 Clear</button>
           </div>
@@ -355,6 +356,7 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
                 <th class="data-table-th col-wsu-status">Status</th>
                 <th class="data-table-th col-wsu-role">WS Role</th>
+                <th class="data-table-th" style="width:82px;">Briefing</th>
                 <th class="data-table-th col-wsu-expires">Expires At</th>
                 <th class="data-table-th col-wsu-actions">Actions</th>
               </tr>
@@ -367,6 +369,7 @@ function renderAdminBase(container) {
                 ${buildAdminTextFilterTh('wsUsers', 'allowedTabsText', 'Tabs...')}
                 ${buildAdminMsFilterTh('wsUsers', 'status')}
                 ${buildAdminMsFilterTh('wsUsers', 'wsRole')}
+                ${buildAdminMsFilterTh('wsUsers', 'digestStatus')}
                 ${buildAdminTextFilterTh('wsUsers', 'expiresAt', 'YYYY-MM-DD')}
                 <th class="filter-th"></th>
               </tr>
@@ -631,6 +634,40 @@ async function callAdminUsersFunction(payload) {
   return res;
 }
 
+async function sendTestWeeklyDigest() {
+  if (!ensureAdminAccess() || !window.supabaseClient) return;
+  const btn = document.getElementById('btnSendTestDigest');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+  try {
+    const { data: sessionData } = await window.supabaseClient.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const adminEmail = sessionData?.session?.user?.email || PROTECTED_SUPER_ADMIN_EMAIL;
+    if (!token) throw new Error('Active session token not found.');
+
+    const resp = await fetch(`${SUPABASE_URL}/functions/v1/send-weekly-digest`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+        'apikey': SUPABASE_ANON_KEY
+      },
+      body: JSON.stringify({ test_email: adminEmail })
+    });
+    const res = await resp.json();
+    if (!resp.ok || !res.success) throw new Error(res.error || `Edge Function error (${resp.status})`);
+
+    const sampleNote = res.using_sample_updates ? ' (latest 5 completed updates used as preview sample)' : '';
+    showAdminNoticeModal({
+      title: 'Test Digest Sent',
+      message: `Preview Weekly Briefing sent to ${res.sent_to || adminEmail} (${res.updates_count || 0} updates)${sampleNote}.`
+    });
+  } catch (err) {
+    showAdminNoticeModal({ title: 'Test Digest Failed', message: err?.message || 'Failed to send test digest.', isError: true });
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '📧 Test Digest'; }
+  }
+}
+
 async function loadWsUsersData() {
   if (!ensureAdminAccess() || !window.supabaseClient) return;
   try {
@@ -655,6 +692,8 @@ async function loadWsUsersData() {
         status: u.status || 'Active',
         failedAttempts: Number(u.failed_attempts) || 0,
         wsRole: u.role || '',
+        digestSubscribed: u.digest_subscribed !== false,
+        digestStatus: u.digest_subscribed === false ? 'OFF' : 'ON',
         lastLoginAt: u.last_login_at ? formatKstTimestampDetailed(u.last_login_at) : '',
         expiresAt: u.expires_at || '',
         remarks: u.remarks || ''
@@ -685,6 +724,7 @@ function getFilteredWsUsers() {
     if (f.allowedTabsText && !row.allowedTabsText.toLowerCase().includes(f.allowedTabsText)) return false;
     if (!checkAdminMultiMatch(row.status, mf.status)) return false;
     if (!checkAdminMultiMatch(row.wsRole, mf.wsRole)) return false;
+    if (!checkAdminMultiMatch(row.digestStatus, mf.digestStatus)) return false;
     if (f.expiresAt && !row.expiresAt.toLowerCase().includes(f.expiresAt)) return false;
     return true;
   });
@@ -697,7 +737,7 @@ function renderWsUsersTable() {
   const filtered = getFilteredWsUsers();
   const { pagedRows, startIdx } = paginateAndSyncAdmin('wsUsers', filtered);
   if (!pagedRows.length) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state-row text-sm">No users found.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state-row text-sm">No users found.</td></tr>';
     return;
   }
 
@@ -721,6 +761,7 @@ function renderWsUsersTable() {
         <td class="data-cell cell-left cell-ellipsis text-muted" title="${escapeHtmlAttr(r.allowedTabsText)}">${escapeHtml(r.allowedTabsText)}</td>
         <td class="data-cell cell-center" style="color:${statusColor};">${escapeHtml(statusLabel)}</td>
         <td class="data-cell cell-center" style="color:${wsRoleColor};">${escapeHtml(r.wsRole)}</td>
+        <td class="data-cell cell-center text-muted">${escapeHtml(r.digestStatus)}</td>
         <td class="data-cell cell-center font-mono text-muted">${escapeHtml(r.expiresAt)}</td>
         <td class="data-cell cell-center">
           <div class="flex-center gap-1">
@@ -808,6 +849,15 @@ function openWsUserFormModal(userId = null) {
             <label class="text-sm font-medium text-muted">Allowed Tabs</label>
             <div id="wrapWsuAllowedTabs" class="flex-start gap-2 flex-wrap bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;"></div>
           </div>
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted">Weekly Briefing</label>
+            <div class="flex-start gap-2 bg-slate" style="border:1px solid var(--border-gray); border-radius:6px; padding:8px 10px;">
+              <label class="flex-start gap-2 text-sm" style="cursor:pointer; margin:0; white-space:nowrap;">
+                <input type="checkbox" id="chkWsuDigestSubscribed" style="width:auto; margin:0; flex:0 0 auto;" checked>
+                <span>Receive Weekly Regulatory &amp; Smelter Briefing (Mon 09:00 KST)</span>
+              </label>
+            </div>
+          </div>
           <div class="flex-start gap-2">
             <div class="modal-field" style="flex:4;">
               <label class="text-sm font-medium text-muted">Expires At</label>
@@ -872,6 +922,8 @@ function openWsUserFormModal(userId = null) {
 
   document.getElementById('inpWsuExpiresAt').value = target ? target.expiresAt : '';
   document.getElementById('inpWsuRemarks').value = target ? target.remarks : '';
+  const chkDigest = document.getElementById('chkWsuDigestSubscribed');
+  if (chkDigest) chkDigest.checked = target ? target.digestSubscribed : true;
 
   const initialTabs = target ? target.allowedTabs : ['chemhub', 'imds', 'smelter', 'minerals'];
   const selectedTabs = new Set(initialTabs.map(t => t.toLowerCase()));
@@ -903,6 +955,7 @@ async function submitWsUserFormModal() {
   const expires_at = document.getElementById('inpWsuExpiresAt').value || null;
   const remarks = document.getElementById('inpWsuRemarks').value.trim();
   const allowed_tabs = Array.from(document.querySelectorAll('.chk-wsu-tab:checked')).map(c => c.value);
+  const digest_subscribed = Boolean(document.getElementById('chkWsuDigestSubscribed')?.checked);
 
   if (!email || !company_name || !company_id) {
     return showErr('Email, Company Name, and Company ID are required.');
@@ -920,8 +973,8 @@ async function submitWsUserFormModal() {
 
   try {
     await callAdminUsersFunction(editingWsUserId
-      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks }
-      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks }
+      ? { action: 'update_user', user_id: editingWsUserId, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks, digest_subscribed }
+      : { action: 'create_user', email, password, first_name, last_name, company_name, company_id, allowed_tabs, status, ws_role, expires_at, remarks, digest_subscribed }
     );
     document.getElementById('modalAdminWsUserForm').style.display = 'none';
     await loadWsUsersData();
@@ -1842,6 +1895,7 @@ Object.assign(window, {
   goToAdminPage,
   changeAdminPageSize,
   loadWsUsersData,
+  sendTestWeeklyDigest,
   downloadWsUsersExcel,
   openWsUserFormModal,
   submitWsUserFormModal,
