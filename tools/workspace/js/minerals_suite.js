@@ -70,7 +70,6 @@ window.MineralsSuite = (function () {
   };
 
   let isMrtUploading = false;
-  let editingVendorId = null;
   let selectedMappingVendorName = '';
   let modalFilterExceptConf = false;
   let filterDebounceTimers = {};
@@ -317,160 +316,13 @@ window.MineralsSuite = (function () {
     return true;
   }
 
-  function buildDemoDeclarationBackup({ companyName, scope, effectiveDate, contactName, contactEmail, authorizerName, authorizerEmail, policyAns = 'Yes', policyUrl = 'https://example.com/responsible-minerals-policy', responseRate = '100%', checkerD2 = 0, minerals = ['Gold', 'Tin', 'Tantalum', 'Tungsten'] }) {
-    const q1Rows = minerals.map(m => ['', '', m, 'Yes', '', '', '']);
-    const q2Rows = minerals.map(m => ['', '', m, 'Yes', '', '', '']);
-    const q5Rows = minerals.map(m => ['', '', m, responseRate, '', '', '']);
-    return {
-      declaration: [
-        ['Company Name (*):', companyName],
-        ['Declaration Scope or Class (*):', scope],
-        ['Contact Name (*):', contactName],
-        ['Email - Contact (*):', contactEmail],
-        ['Authorizer (*):', authorizerName],
-        ['Email - Authorizer (*):', authorizerEmail],
-        ['Effective Date (*):', effectiveDate],
-        ['1. Is any 3TG intentionally added or used in the product or in the production process? (*)', '', '', 'Answer', '', '', 'Comments'],
-        ...q1Rows,
-        ['2. Does any 3TG remain in the product? (*)', '', '', 'Answer', '', '', 'Comments'],
-        ...q2Rows,
-        ['5. What percentage of relevant suppliers have provided a response to your supply chain survey? (*)', '', '', 'Answer', '', '', 'Comments'],
-        ...q5Rows,
-        ['Answer the following questions at a company level'],
-        ['A. Have you established a responsible minerals sourcing policy? (*)', '', '', policyAns, '', '', ''],
-        ['B. Is your responsible minerals sourcing policy publicly available on your website? (*)', '', '', policyAns === 'Yes' ? 'Yes' : 'No', '', '', policyUrl]
-      ],
-      checker: { d2: checkerD2 },
-      uploadedAt: new Date().toISOString()
-    };
-  }
-
   function loadDemoDataset() {
-    const today = getKstDateOnly();
-    const demoProjects = [
-      {
-        'Project ID': 'PRJ-DEMO-01',
-        'Company ID': 'DEMO',
-        'Project Name': '2026 CMRT Annual Survey (Sample)',
-        'Scope': 'CMRT',
-        'Declaration Scope': 'Company',
-        'Status': 'In Progress',
-        'Created By': 'Demo Manager',
-        'Created At': today,
-        'Created At Full': `${today} 09:00`,
-        'Status Changed': today,
-        'Status Changed Full': `${today} 09:00`,
-        'Status History': [{ at: new Date().toISOString(), from: 'New', to: 'In Progress', by: 'Demo Manager' }],
-        'Remarks': 'Sample CMRT project — click project name to explore verification workflow'
-      },
-      {
-        'Project ID': 'PRJ-DEMO-02',
-        'Company ID': 'DEMO',
-        'Project Name': '2026 EMRT Cobalt & Mica Review (Sample)',
-        'Scope': 'EMRT',
-        'Declaration Scope': 'Product',
-        'Status': 'Completed',
-        'Created By': 'Demo Manager',
-        'Created At': today,
-        'Created At Full': `${today} 09:00`,
-        'Status Changed': today,
-        'Status Changed Full': `${today} 11:30`,
-        'Status History': [{ at: new Date().toISOString(), from: 'In Progress', to: 'Completed', by: 'Demo Manager' }],
-        'Remarks': 'Completed sample project with audit snapshot lock'
-      }
-    ];
-
-    const demoVendors = [
-      { 'Vendor ID': 'VND-DEMO-01', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Hansung Precision Co., Ltd.', 'Master Vendor Name': 'Hansung Precision Co., Ltd.', 'Vendor Code (Internal)': 'V-1001', 'Internal Code': 'V-1001', 'Status': 'Active', 'Contact 1 Name': 'Kim Minsoo', 'Contact 1 Email': 'ms.kim@hansung-sample.com', 'Remarks': 'Tier-2 Press & Stamping' },
-      { 'Vendor ID': 'VND-DEMO-02', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Daehan Metal Tech Co., Ltd.', 'Master Vendor Name': 'Daehan Metal Tech Co., Ltd.', 'Vendor Code (Internal)': 'V-1002', 'Internal Code': 'V-1002', 'Status': 'Active', 'Contact 1 Name': 'Lee Jiwon', 'Contact 1 Email': 'jw.lee@daehan-sample.com', 'Remarks': 'Die Casting' },
-      { 'Vendor ID': 'VND-DEMO-03', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Global Micro Parts Ltd.', 'Master Vendor Name': 'Global Micro Parts Ltd.', 'Vendor Code (Internal)': 'V-1003', 'Internal Code': 'V-1003', 'Status': 'Active', 'Contact 1 Name': 'Sarah Chen', 'Contact 1 Email': 'schen@globalmicro-sample.com', 'Remarks': 'PCB & Connectors' },
-      { 'Vendor ID': 'VND-DEMO-04', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Seojin Electronics Co., Ltd.', 'Master Vendor Name': 'Seojin Electronics Co., Ltd.', 'Vendor Code (Internal)': 'V-1004', 'Internal Code': 'V-1004', 'Status': 'Active', 'Contact 1 Name': 'Park Hyunwoo', 'Contact 1 Email': 'hw.park@seojin-sample.com', 'Remarks': 'Sensor Assembly' },
-      { 'Vendor ID': 'VND-DEMO-05', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Pacific Alloy Corp.', 'Master Vendor Name': 'Pacific Alloy Corp.', 'Vendor Code (Internal)': 'V-1005', 'Internal Code': 'V-1005', 'Status': 'Active', 'Contact 1 Name': 'Alex Rivera', 'Contact 1 Email': 'arivera@pacificalloy-sample.com', 'Remarks': 'Raw Material Alloy' },
-      { 'Vendor ID': 'VND-DEMO-06', 'Company ID': 'DEMO', 'Vendor Name (Master)': 'Koryo Fastener Inc.', 'Master Vendor Name': 'Koryo Fastener Inc.', 'Vendor Code (Internal)': 'V-1006', 'Internal Code': 'V-1006', 'Status': 'Active', 'Contact 1 Name': 'Choi Yuna', 'Contact 1 Email': 'yn.choi@koryo-sample.com', 'Remarks': 'Pending submission' }
-    ];
-
-    const demoSubmissions = [
-      {
-        'Slot ID': 'SUB-DEMO-01', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': 'Hansung Precision Co., Ltd.', 'Company Name (Master)': 'Hansung Precision Co., Ltd.',
-        'Template Version': 'CMRT v6.4', 'Scope Class': 'Company', 'Status': 'Submitted',
-        'Smelter Verification': 'All Conformant', 'Quality Status': 'Acceptable', 'Effective Date': today,
-        'Reported Smelters Count': 3, 'Reported CIDs': ['CID000401', 'CID001070', 'CID001105'],
-        'Issue Details': [], 'File Name': 'Hansung_CMRT_6.4_Sample.xlsx', 'Storage Path': '', 'Remarks': 'Verified clean submission',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-02', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': 'Daehan Metal Tech', 'Company Name (Master)': 'Daehan Metal Tech Co., Ltd.',
-        'Template Version': 'CMRT v6.4', 'Scope Class': 'Company', 'Status': 'Submitted',
-        'Smelter Verification': 'All Conformant or Active', 'Quality Status': 'Acceptable', 'Effective Date': today,
-        'Reported Smelters Count': 3, 'Reported CIDs': ['CID000401', 'CID002779', 'CID003582'],
-        'Issue Details': [], 'File Name': 'Daehan_CMRT_6.4_Sample.xlsx', 'Storage Path': '', 'Remarks': 'Contains 1 Active smelter',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-03', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': 'Global Micro Parts Ltd.', 'Company Name (Master)': 'Global Micro Parts Ltd.',
-        'Template Version': 'CMRT v6.31', 'Scope Class': 'Company', 'Status': 'Submitted',
-        'Smelter Verification': 'Attention Required', 'Quality Status': 'Attention Required', 'Effective Date': '2025-01-15',
-        'Reported Smelters Count': 3, 'Reported CIDs': ['CID000401', 'CID002920', 'Smelter not listed'],
-        'Issue Details': ['Smelter not listed in RMI'], 'File Name': 'GlobalMicro_CMRT_6.31_Sample.xlsx', 'Storage Path': '', 'Remarks': 'Revision requested (Outdated & NL smelter)',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-04', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': 'Seojin Electronics Co., Ltd.', 'Company Name (Master)': 'Seojin Electronics Co., Ltd.',
-        'Template Version': 'CMRT v6.4', 'Scope Class': 'Company', 'Status': 'Submitted',
-        'Smelter Verification': 'All Conformant', 'Quality Status': 'Acceptable', 'Effective Date': today,
-        'Reported Smelters Count': 2, 'Reported CIDs': ['CID001070', 'CID001105'],
-        'Issue Details': [], 'File Name': 'Seojin_CMRT_6.4_Sample.xlsx', 'Storage Path': '', 'Remarks': '',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-05', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': 'Pacific Alloy Corp.', 'Company Name (Master)': 'Pacific Alloy Corp.',
-        'Template Version': 'CMRT v6.4', 'Scope Class': 'Company', 'Status': 'Submitted',
-        'Smelter Verification': 'Attention Required', 'Quality Status': 'Acceptable', 'Effective Date': today,
-        'Reported Smelters Count': 2, 'Reported CIDs': ['CID000401', 'Smelter not yet identified'],
-        'Issue Details': ['Unidentified smelter reported'], 'File Name': 'PacificAlloy_CMRT_6.4_Sample.xlsx', 'Storage Path': '', 'Remarks': 'Follow-up on [NYI] smelter',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-06', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-01', 'Project Name': demoProjects[0]['Project Name'],
-        'Company Name (Template)': '', 'Company Name (Master)': 'Koryo Fastener Inc.',
-        'Template Version': '', 'Scope Class': '', 'Status': 'Pending',
-        'Smelter Verification': '', 'Quality Status': '', 'Effective Date': '',
-        'Reported Smelters Count': 0, 'Reported CIDs': [],
-        'Issue Details': [], 'File Name': '', 'Storage Path': '', 'Remarks': '1st reminder sent',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      },
-      {
-        'Slot ID': 'SUB-DEMO-07', 'Company ID': 'DEMO', 'Project ID': 'PRJ-DEMO-02', 'Project Name': demoProjects[1]['Project Name'],
-        'Company Name (Template)': 'Hansung Precision Co., Ltd.', 'Company Name (Master)': 'Hansung Precision Co., Ltd.',
-        'Template Version': 'EMRT v2.0', 'Scope Class': 'Product', 'Status': 'Submitted',
-        'Smelter Verification': 'All Conformant', 'Quality Status': 'Acceptable', 'Effective Date': today,
-        'Reported Smelters Count': 2, 'Reported CIDs': ['CID003210', 'CID003215'],
-        'Issue Details': [], 'File Name': 'Hansung_EMRT_2.0_Sample.xlsx', 'Storage Path': '', 'Remarks': 'Audit snapshot locked',
-        'Created At': new Date().toISOString(), 'Updated At': new Date().toISOString()
-      }
-    ];
-
-    state.demoBackupsByProject = {
-      'PRJ-DEMO-01': {
-        'SUB-DEMO-01': buildDemoDeclarationBackup({ companyName: 'Hansung Precision Co., Ltd.', scope: 'Company', effectiveDate: today, contactName: 'Kim Minsoo', contactEmail: 'ms.kim@hansung-sample.com', authorizerName: 'Jung Taeho', authorizerEmail: 'th.jung@hansung-sample.com', minerals: ['Tin', 'Gold'] }),
-        'SUB-DEMO-02': buildDemoDeclarationBackup({ companyName: 'Daehan Metal Tech', scope: 'Company', effectiveDate: today, contactName: 'Lee Jiwon', contactEmail: 'jw.lee@daehan-sample.com', authorizerName: 'Kang Dongmin', authorizerEmail: 'dm.kang@daehan-sample.com', minerals: ['Tin', 'Tungsten'] }),
-        'SUB-DEMO-03': buildDemoDeclarationBackup({ companyName: 'Global Micro Parts Ltd.', scope: 'Company', effectiveDate: '2025-01-15', contactName: 'Sarah Chen', contactEmail: 'schen@globalmicro-sample.com', authorizerName: 'David Lin', authorizerEmail: 'dlin@globalmicro-sample.com', policyAns: 'No', policyUrl: '', responseRate: '75%', checkerD2: 2, minerals: ['Gold', 'Tantalum', 'Tin'] }),
-        'SUB-DEMO-04': buildDemoDeclarationBackup({ companyName: 'Seojin Electronics Co., Ltd.', scope: 'Company', effectiveDate: today, contactName: 'Park Hyunwoo', contactEmail: 'hw.park@seojin-sample.com', authorizerName: 'Yoon Seojun', authorizerEmail: 'sj.yoon@seojin-sample.com', minerals: ['Gold', 'Tin'] }),
-        'SUB-DEMO-05': buildDemoDeclarationBackup({ companyName: 'Pacific Alloy Corp.', scope: 'Company', effectiveDate: today, contactName: 'Alex Rivera', contactEmail: 'arivera@pacificalloy-sample.com', authorizerName: 'Maria Gomez', authorizerEmail: 'mgomez@pacificalloy-sample.com', minerals: ['Tungsten', 'Tin'] })
-      },
-      'PRJ-DEMO-02': {
-        'SUB-DEMO-07': buildDemoDeclarationBackup({ companyName: 'Hansung Precision Co., Ltd.', scope: 'Product', effectiveDate: today, contactName: 'Kim Minsoo', contactEmail: 'ms.kim@hansung-sample.com', authorizerName: 'Jung Taeho', authorizerEmail: 'th.jung@hansung-sample.com', minerals: ['Cobalt', 'Natural Mica'] })
-      }
-    };
-
-    state.projects = demoProjects;
-    state.submissions = demoSubmissions;
-    state.vendors = demoVendors;
+    if (!window.MineralsDemo?.createDemoDataset) return;
+    const demo = window.MineralsDemo.createDemoDataset(getKstDateOnly());
+    state.demoBackupsByProject = demo.backupsByProject;
+    state.projects = demo.projects;
+    state.submissions = demo.submissions;
+    state.vendors = demo.vendors;
   }
 
   function applyDemoModeUI() {
@@ -1537,340 +1389,34 @@ window.MineralsSuite = (function () {
   }
 
   // ==========================================
-  // 6. EXPORT & CLIPBOARD HELPERS
+  // 6. EXPORT & CLIPBOARD HELPERS (Delegated to MineralsExport)
   // ==========================================
-  async function exportProjectWorkbookExcel() {
-    if (typeof window.ExcelJS === 'undefined') return showToast('ExcelJS library is not loaded.', true);
-    if (!state.activeProjectId) return showToast('No active project selected.', true);
+  const exportProjectWorkbookExcel = () => window.MineralsExport.exportProjectWorkbookExcel({
+    state,
+    showToast,
+    ensureProjectBackupsLoaded,
+    compareSlotsForDisplay,
+    getSlotDeclarationMeta,
+    getSlotSmelterModalText,
+    getSlotSmelterVariant,
+    getSlotQualityLabel,
+    formatSlotVersionNumber,
+    getActiveSmelterRows,
+    getActiveSheetRows
+  });
 
-    try {
-      if (!state.activeProjectData?.backupsLoaded) {
-        showToast('Loading full project data for export...');
-        await ensureProjectBackupsLoaded();
-      }
+  const copyUniqueCidsOnly = () => window.MineralsExport.copyCidsFromContainer('#mineralsUniqueSmeltersTable tbody tr', showToast);
 
-      const project = state.projects.find(p => p['Project ID'] === state.activeProjectId);
-      const pName = project?.['Project Name'] || 'Project';
-      const cleanPName = pName.replace(/[^a-zA-Z0-9가-힣_-]/g, '_');
-
-      const wb = new window.ExcelJS.Workbook();
-      let sheetCount = 0;
-
-      const calcVisualLen = str => {
-        let len = 0;
-        for (const ch of String(str || '')) {
-          len += /[\u3000-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF]/.test(ch) ? 2 : 1;
-        }
-        return len;
-      };
-
-      const cellBorder = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
-      };
-      const headerBorder = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'medium', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
-      };
-
-      const appendSheet = (name, colDefs, dataRows) => {
-        const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 1 }] });
-        const headers = colDefs.map(c => c.header);
-
-        ws.columns = colDefs.map((c, ci) => {
-          let maxLen = calcVisualLen(c.header);
-          for (let ri = 0; ri < dataRows.length; ri++) {
-            const val = String(dataRows[ri][ci] ?? '');
-            for (const line of val.split('\n')) {
-              const l = calcVisualLen(line);
-              if (l > maxLen) maxLen = l;
-            }
-          }
-          const minW = c.minWidth || 10;
-          const maxW = c.maxWidth || 52;
-          return { header: c.header, key: `c${ci}`, width: Math.min(Math.max(maxLen + 4, minW), maxW) };
-        });
-
-        ws.autoFilter = {
-          from: { row: 1, column: 1 },
-          to: { row: 1, column: headers.length }
-        };
-
-        const headerRow = ws.getRow(1);
-        headerRow.height = 24;
-        headerRow.eachCell(cell => {
-          cell.font = { name: 'Pretendard', size: 10, bold: true, color: { argb: 'FF0F172A' } };
-          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-          cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: false };
-          cell.border = headerBorder;
-        });
-
-        dataRows.forEach((rowVals, rIdx) => {
-          const added = ws.addRow(rowVals);
-          added.height = 20;
-          added.eachCell({ includeEmpty: true }, (cell, colNum) => {
-            const colDef = colDefs[colNum - 1] || {};
-            cell.font = { name: 'Pretendard', size: 10, color: { argb: 'FF334155' } };
-            cell.alignment = {
-              vertical: 'middle',
-              horizontal: colDef.align || 'left',
-              wrapText: Boolean(colDef.wrap)
-            };
-            if (rIdx % 2 === 1) {
-              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFAFAFA' } };
-            }
-            cell.border = cellBorder;
-          });
-        });
-
-        sheetCount++;
-      };
-
-      // 1. Survey Progress
-      const slots = state.submissions
-        .filter(s => s['Project ID'] === state.activeProjectId && s['Status'] !== 'Deleted')
-        .sort(compareSlotsForDisplay);
-      const slotRows = slots.map(slot => {
-        const hasSub = slot['Status'] === 'Submitted' || slot['Status'] === 'Archived';
-        const meta = getSlotDeclarationMeta(slot);
-        const effDate = meta.effectiveDate || cleanVal(slot['Effective Date']);
-        const smelterText = hasSub ? getSlotSmelterModalText(getSlotSmelterVariant(slot)) : '';
-        const qualityText = hasSub ? getSlotQualityLabel(slot) : '';
-        return [
-          cleanVal(slot['Company Name (Template)']),
-          cleanVal(slot['Company Name (Master)']),
-          formatSlotVersionNumber(slot['Template Version']),
-          meta.scope || '',
-          meta.declaredMineralsFull || '',
-          effDate,
-          cleanVal(slot['Status']),
-          smelterText,
-          qualityText,
-          cleanVal(slot['Remarks'])
-        ];
-      });
-      appendSheet(
-        'Survey Progress',
-        [
-          { header: 'Name (Template)', align: 'left' },
-          { header: 'Name (Master)', align: 'left' },
-          { header: 'Version', align: 'center', minWidth: 10 },
-          { header: 'Scope', align: 'center', minWidth: 12 },
-          { header: 'Minerals', align: 'left', minWidth: 14 },
-          { header: 'Effective Date', align: 'center', minWidth: 15 },
-          { header: 'Status', align: 'center', minWidth: 12 },
-          { header: 'Smelter', align: 'left', maxWidth: 56 },
-          { header: 'Quality', align: 'center', minWidth: 18 },
-          { header: 'Remarks', align: 'left', wrap: true, minWidth: 18 }
-        ],
-        slotRows
-      );
-
-      // 2. Smelters (All by Vendor)
-      const allSmelters = getActiveSmelterRows('all');
-      appendSheet(
-        'Smelters (All by Vendor)',
-        [
-          { header: 'Reported by (Vendor)', align: 'left' },
-          { header: 'Metal', align: 'center', minWidth: 10 },
-          { header: 'CID', align: 'center', minWidth: 14 },
-          { header: 'DD Status', align: 'center', minWidth: 14 },
-          { header: 'CAHRA Basis', align: 'center', minWidth: 14 },
-          { header: 'SoCs', align: 'center', minWidth: 12 },
-          { header: 'Level', align: 'center', minWidth: 14 },
-          { header: 'Standard Facility Name', align: 'left' },
-          { header: 'Country', align: 'left', minWidth: 14 }
-        ],
-        allSmelters.map(r => [
-          cleanVal(r.supplierLabel),
-          cleanVal(r.metal),
-          cleanVal(r.cid),
-          cleanVal(r.ddStatus),
-          cleanVal(r.cahra),
-          MineralsParser.normalizeSocValue(r.socs),
-          cleanVal(r.level),
-          cleanVal(r.facName),
-          cleanVal(r.country)
-        ])
-      );
-
-      // 3. Smelters (Unique IDs)
-      const uniqueSmelters = getActiveSmelterRows('unique');
-      appendSheet(
-        'Smelters (Unique IDs)',
-        [
-          { header: 'Metal', align: 'center', minWidth: 10 },
-          { header: 'CID', align: 'center', minWidth: 14 },
-          { header: 'DD Status', align: 'center', minWidth: 14 },
-          { header: 'CAHRA Basis', align: 'center', minWidth: 14 },
-          { header: 'SoCs', align: 'center', minWidth: 12 },
-          { header: 'Level', align: 'center', minWidth: 14 },
-          { header: 'Standard Facility Name', align: 'left' },
-          { header: 'Country', align: 'left', minWidth: 14 },
-          { header: 'Reported by (Vendor)', align: 'left', maxWidth: 60 }
-        ],
-        uniqueSmelters.map(r => [
-          cleanVal(r.metal),
-          cleanVal(r.cid),
-          cleanVal(r.liveStatus || r.ddStatus),
-          cleanVal(r.cahra),
-          MineralsParser.normalizeSocValue(r.socs),
-          cleanVal(r.level),
-          cleanVal(r.facName),
-          cleanVal(r.country),
-          `[${(r.suppliersArr || []).length}] ${cleanVal(r.suppliersText)}`
-        ])
-      );
-
-      // 4. Products (only if data exists)
-      const prodRows = getActiveSheetRows('products');
-      if (prodRows.length) {
-        appendSheet(
-          'Products',
-          [
-            { header: 'Reported by (Vendor)', align: 'left' },
-            { header: 'Responder Product Number (*)', align: 'left' },
-            { header: 'Responder Product Name', align: 'left' },
-            { header: 'Requester Product Number', align: 'left' },
-            { header: 'Requester Product Name', align: 'left' },
-            { header: 'Comments', align: 'left', wrap: true }
-          ],
-          prodRows.map(r => [
-            cleanVal(r.supplierLabel),
-            cleanVal(r.responderPartNum),
-            cleanVal(r.responderPartName),
-            cleanVal(r.requesterPartNum),
-            cleanVal(r.requesterPartName),
-            cleanVal(r.comments)
-          ])
-        );
-      }
-
-      // 5. Mines (only if data exists)
-      const mineRows = getActiveSheetRows('mines');
-      if (mineRows.length) {
-        appendSheet(
-          'Mines',
-          [
-            { header: 'Reported by (Vendor)', align: 'left' },
-            { header: 'Metal', align: 'center', minWidth: 10 },
-            { header: 'Name of Smelter(s) sourcing from this Mine Facility', align: 'left' },
-            { header: 'Mine Facility (Site) Name', align: 'left' },
-            { header: 'Mine Identification (e.g. CID)', align: 'center' },
-            { header: 'DD Status', align: 'center', minWidth: 14 },
-            { header: 'Mine Facility Country', align: 'left' },
-            { header: 'Mine Facility Contact Name', align: 'left' },
-            { header: 'Mine Facility Contact Email', align: 'left' },
-            { header: 'Comments', align: 'left', wrap: true }
-          ],
-          mineRows.map(r => [
-            cleanVal(r.supplierLabel),
-            cleanVal(r.metal),
-            cleanVal(r.smelterName),
-            cleanVal(r.mineName),
-            cleanVal(r.mineId),
-            cleanVal(r.ddStatus),
-            cleanVal(r.country),
-            cleanVal(r.contactName),
-            cleanVal(r.contactEmail),
-            cleanVal(r.comments)
-          ])
-        );
-      }
-
-      // 6. Battery SC (only if data exists)
-      const bscRows = getActiveSheetRows('batterySc');
-      if (bscRows.length) {
-        appendSheet(
-          'Battery SC',
-          [
-            { header: 'Reported by (Vendor)', align: 'left' },
-            { header: 'EB1', align: 'center', minWidth: 10 },
-            { header: 'Battery Supply Chain Stage (*)', align: 'left' },
-            { header: 'Materials', align: 'left' },
-            { header: 'Facility Name', align: 'left' },
-            { header: 'Facility ID', align: 'center' },
-            { header: 'DD Status', align: 'center', minWidth: 14 },
-            { header: 'Contact Name', align: 'left' },
-            { header: 'Contact Email', align: 'left' },
-            { header: 'Associated Smelters', align: 'left' },
-            { header: 'Comments', align: 'left', wrap: true }
-          ],
-          bscRows.map(r => [
-            cleanVal(r.supplierLabel),
-            cleanVal(r.eb1Answer),
-            cleanVal(r.stage),
-            cleanVal(r.materials),
-            cleanVal(r.facilityName),
-            cleanVal(r.facilityId),
-            cleanVal(r.ddStatus),
-            cleanVal(r.contactName),
-            cleanVal(r.contactEmail),
-            cleanVal(r.associatedSmelters),
-            cleanVal(r.comments)
-          ])
-        );
-      }
-
-      const fileName = `${cleanPName}_Export_${getKstDateOnly().replace(/-/g, '')}.xlsx`;
-      const buffer = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      if (typeof window.saveAs === 'function') {
-        window.saveAs(blob, fileName);
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }
-      showToast(`Exported project workbook (${sheetCount} sheets) to Excel.`);
-    } catch (e) {
-      showToast(`[Export Error] ${e.message}`, true);
-    }
-  }
-
-  function copyCidsFromContainer(selector) {
-    const cids = Array.from(document.querySelectorAll(`${selector} .clickable-cid`))
-      .map(el => el.getAttribute('data-cid') || el.textContent.trim())
-      .filter(t => t && t !== '-');
-    if (!cids.length) return showToast('No CIDs to copy.', true);
-    copyTextToClipboard(cids.join('\n')).then(() => showToast(`Copied ${cids.length} CIDs to clipboard!`));
-  }
-
-  const copyUniqueCidsOnly = () => copyCidsFromContainer('#mineralsUniqueSmeltersTable tbody tr');
-
-  async function copyTableRows(selector, headers, btnId, label) {
-    const rowsData = [];
-    document.querySelectorAll(selector).forEach(tr => {
-      const cells = Array.from(tr.querySelectorAll('td')).map(td => {
-        const badgeEl = td.querySelector('.clickable-cid');
-        return badgeEl?.getAttribute('data-cid') || td.textContent.trim().replace(/\s+/g, ' ');
-      });
-      if (cells.length === headers.length) rowsData.push(cells);
-    });
-    if (!rowsData.length) return showToast('No records to copy.', true);
-    const ok = await MineralsParser.copyFormattedTable(headers, rowsData, document.getElementById(btnId), '📑 Copy (All)');
-    if (ok) showToast(`Copied ${rowsData.length} ${label}!`);
-  }
-
-  const copyUniqueSmeltersAll = () => copyTableRows(
+  const copyUniqueSmeltersAll = () => window.MineralsExport.copyTableRows(
     '#mineralsUniqueSmeltersTable tbody tr',
     ['Metal', 'CID', 'DD Status', 'CAHRA Basis', 'SoCs', 'Level', 'Standard Facility Name', 'Country', 'Reported By (Vendor)'],
-    'btnCopyUniqueAll', 'records formatted for Email'
+    'btnCopyUniqueAll', 'records formatted for Email', showToast
   );
 
-  const copyModalAll = () => copyTableRows(
+  const copyModalAll = () => window.MineralsExport.copyTableRows(
     '#minVerifModalTableBody tr',
     ['Metal', 'CID', 'DD Status', 'CAHRA Basis', 'SoCs', 'Level', 'Standard Facility Name', 'Country'],
-    'btnCopyModalAll', 'inspection records'
+    'btnCopyModalAll', 'inspection records', showToast
   );
 
   function updateProjectSubTabBadges() {
@@ -3245,278 +2791,37 @@ window.MineralsSuite = (function () {
   }
 
   // ==========================================
-  // 10. VENDOR MASTER POOL
+  // 10. VENDOR MASTER POOL (Delegated to MineralsVendors)
   // ==========================================
-  function onVendorFilterChange(field, val) {
-    state.filters.vendors[field] = val.toLowerCase().trim();
-    state.vendorsCurrentPage = 1;
-    clearTimeout(filterDebounceTimers.vendors);
-    filterDebounceTimers.vendors = setTimeout(renderVendorMasterTable, 120);
-  }
+  const vendorCtrl = window.MineralsVendors.create({
+    state,
+    getSb,
+    getUserContext,
+    allocateEntityIds,
+    mapVendorRow,
+    checkMultiMatch,
+    guardDemoWrite,
+    showToast,
+    updateSyncBadge,
+    SLOT_ACTION_ICONS,
+    filterDebounceTimers
+  });
 
-  function resetVendorFilters() {
-    state.filters.vendors = { name: '', code: '', status: new Set(), contact: '', remarks: '' };
-    state.vendorsCurrentPage = 1;
-    document.querySelectorAll('#mineralsVendorFilterRow input').forEach(inp => { inp.value = ''; });
-    WsDropdown.syncLabel('vndMsText_status', state.filters.vendors.status, 'vndChkAll_status');
-    renderVendorMasterTable();
-  }
-
-  function getFilteredVendors() {
-    const f = state.filters.vendors;
-    return state.vendors.filter(v => {
-      if (v['Status'] === 'Deleted') return false;
-      const vName = v['Vendor Name (Master)'] || v['Master Vendor Name'] || '';
-      const vCode = v['Vendor Code (Internal)'] || v['Internal Code'] || '';
-      const contactsText = [1, 2, 3, 4].map(i => `${v[`Contact ${i} Name`] || ''} ${v[`Contact ${i} Email`] || ''}`).join(' ');
-      if (f.name && !vName.toLowerCase().includes(f.name)) return false;
-      if (f.code && !vCode.toLowerCase().includes(f.code)) return false;
-      if (!checkMultiMatch(v['Status'], f.status)) return false;
-      if (f.contact && !contactsText.toLowerCase().includes(f.contact)) return false;
-      if (f.remarks && !(v['Remarks'] || '').toLowerCase().includes(f.remarks)) return false;
-      return true;
-    });
-  }
-
-  function exportVendorMaster() {
-    const matched = getFilteredVendors();
-    if (!matched.length) return showToast('No matching vendor data to export.', true);
-    try { MineralsParser.exportVendorsToExcel(matched, 'Vendor_Master'); showToast(`Exported ${matched.length} vendor(s) to Excel.`); }
-    catch (err) { showToast(`[Export Error] ${err.message}`, true); }
-  }
-
-  function triggerVendorBulkUpload() {
-    if (guardDemoWrite()) return;
-    let input = document.getElementById('mineralsVendorFileInput');
-    if (!input) {
-      input = document.createElement('input');
-      input.type = 'file'; input.id = 'mineralsVendorFileInput'; input.accept = '.xlsx, .xls'; input.style.display = 'none';
-      input.onchange = e => MineralsSuite.handleVendorFileInputChange(e);
-      document.body.appendChild(input);
-    }
-    input.value = ''; input.click();
-  }
-
-  async function handleVendorFileInputChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    updateSyncBadge('Parsing Vendors...');
-    try {
-      const targetCompanyId = getUserContext().companyId;
-      const parsed = await MineralsParser.parseVendorMasterFile(file, state.vendors.filter(v => !v['Company ID'] || v['Company ID'] === targetCompanyId));
-      const { toInsert, toUpdate, skipped, allPayloadVendors } = parsed;
-      if (!allPayloadVendors?.length) { showToast('No valid vendor records found to upload.', true); updateSyncBadge('Ready'); return; }
-
-      updateSyncBadge('Saving Vendors to DB...');
-      const sb = getSb();
-      const newIds = toInsert?.length ? await allocateEntityIds('VND', toInsert.length) : [];
-      let newIdx = 0;
-
-      const { error } = await sb.from('ws_minerals_vendors').upsert(allPayloadVendors.map(pv => ({
-        id: String(pv.id || '').startsWith('vnd-') ? (newIds[newIdx++] || pv.id) : pv.id,
-        company_id: targetCompanyId, vendor_name: pv.name, vendor_code: pv.code || '',
-        status: pv.status === 'Inactive' ? 'Inactive' : 'Active',
-        contacts: Array.isArray(pv.contacts) ? pv.contacts.filter(c => c.name || c.email) : [],
-        remarks: pv.remarks || ''
-      })), { onConflict: 'id' });
-      if (error) throw error;
-
-      const { data: refreshed } = await sb.from('ws_minerals_vendors').select('*').eq('company_id', targetCompanyId).neq('status', 'Deleted').order('vendor_name', { ascending: true });
-      if (refreshed) state.vendors = refreshed.map(mapVendorRow);
-      renderVendorMasterTable();
-      showToast(`Bulk Upload Complete: Added ${toInsert.length}, Updated ${toUpdate.length}${skipped.length ? `, Skipped ${skipped.length}` : ''}`);
-      updateSyncBadge(`Saved: ${getKstTimestamp()}`);
-    } catch (err) {
-      showToast(`[Upload Error] ${err.message}`, true);
-      updateSyncBadge('Sync Error');
-    } finally { e.target.value = ''; }
-  }
-
-  function renderVendorMasterTable() {
-    const tbody = document.getElementById('mineralsVendorTableBody');
-    if (!tbody) return;
-
-    WsDropdown.syncLabel('vndMsText_status', state.filters.vendors.status);
-    const matched = getFilteredVendors();
-    state.filteredVendorsCount = matched.length;
-    const totalPages = Math.max(1, Math.ceil(matched.length / state.vendorsPageSize));
-    state.vendorsCurrentPage = Math.max(1, Math.min(state.vendorsCurrentPage, totalPages));
-    const startIdx = (state.vendorsCurrentPage - 1) * state.vendorsPageSize;
-    const paged = matched.slice(startIdx, startIdx + state.vendorsPageSize);
-
-    tbody.innerHTML = paged.map(v => {
-      const vName = v['Vendor Name (Master)'] || v['Master Vendor Name'] || '';
-      const vCode = cleanVal(v['Vendor Code (Internal)'] || v['Internal Code']);
-      const rawStatus = cleanVal(v['Status']);
-      const remarks = cleanVal(v['Remarks']);
-
-      const emailList = [];
-      const seenEmails = new Set();
-      const contactsLines = [1, 2, 3, 4].map(i => {
-        const name = trimVal(v[`Contact ${i} Name`]), email = trimVal(v[`Contact ${i} Email`]);
-        if (!name && !email) return '';
-        if (email) {
-          const lower = email.toLowerCase();
-          if (!seenEmails.has(lower)) { seenEmails.add(lower); emailList.push(email); }
-        }
-        const fullLineText = email ? `${name || 'Contact'}: ${email}` : (name || 'Contact');
-        return `<div class="cell-ellipsis" style="line-height:1.45;" title="${escapeHtmlAttr(fullLineText)}"><span class="text-body">${escapeHtml(name || 'Contact')}:</span> ${email ? `<span class="font-mono text-muted" style="cursor:pointer;" data-email="${escapeHtmlAttr(email)}" onclick="MineralsSuite.copyEmail(this.getAttribute('data-email'))" data-tooltip="${escapeHtmlAttr(email + ' (Click to copy)')}">${escapeHtml(email)}</span>` : ''}</div>`;
-      }).join('');
-
-      const safeVid = escapeHtmlAttr(v['Vendor ID']);
-      const copyEmailsBtn = emailList.length
-        ? `<button type="button" class="btn-row-action ms-act-btn ms-act-copy" style="flex-shrink:0;" data-vid="${safeVid}" onclick="MineralsSuite.copyVendorEmails(this.getAttribute('data-vid'))" data-tooltip="Copy All Emails">${SLOT_ACTION_ICONS.copy}</button>`
-        : '';
-      const contactsCellHtml = contactsLines
-        ? `<div class="flex-between gap-2" style="align-items:center; width:100%; min-width:0;"><div style="min-width:0; flex:1; overflow:hidden;">${contactsLines}</div>${copyEmailsBtn}</div>`
-        : '';
-
-      const statusHtml = rawStatus ? `<span class="${rawStatus === 'Active' ? 'text-primary' : 'text-muted'}">${escapeHtml(rawStatus)}</span>` : '';
-      return `
-        <tr>
-          <td class="data-cell cell-left text-main" style="padding-left:12px;">${escapeHtml(vName)}</td>
-          <td class="data-cell cell-center font-mono text-muted">${escapeHtml(vCode)}</td>
-          <td class="data-cell cell-center">${statusHtml}</td>
-          <td class="data-cell cell-left">${contactsCellHtml}</td>
-          <td class="data-cell cell-left cell-ellipsis" title="${escapeHtmlAttr(remarks)}">${escapeHtml(remarks)}</td>
-          <td class="data-cell cell-center"><button type="button" class="btn-row-action ms-act-btn ms-act-edit" data-vid="${safeVid}" onclick="MineralsSuite.openEditVendorModal(this.getAttribute('data-vid'))" data-tooltip="Edit Vendor Details">${SLOT_ACTION_ICONS.edit}</button></td>
-        </tr>`;
-    }).join('') || '<tr><td colspan="6" class="empty-state-row text-sm">No matching vendors found.</td></tr>';
-
-    const badge = document.getElementById('mineralsVendorTableBadge');
-    if (badge) badge.textContent = `${matched.length} of ${state.vendors.length} vendors`;
-    syncPaginationUI({ infoId: 'mineralsVendorsPageInfoDisplay', prevId: 'btnMineralsVendorsPrevPage', nextId: 'btnMineralsVendorsNextPage', page: state.vendorsCurrentPage, totalPages });
-  }
-
-  function copyEmail(email) {
-    if (!email) return;
-    copyTextToClipboard(email).then(() => showToast(`Copied to clipboard: ${email}`));
-  }
-
-  function copyVendorEmails(vendorId) {
-    const vendor = state.vendors.find(v => v['Vendor ID'] === vendorId);
-    if (!vendor) return;
-    const seen = new Set();
-    const emails = [];
-    for (let i = 1; i <= 4; i++) {
-      const email = trimVal(vendor[`Contact ${i} Email`]);
-      if (!email) continue;
-      const key = email.toLowerCase();
-      if (!seen.has(key)) { seen.add(key); emails.push(email); }
-    }
-    if (!emails.length) return showToast('No email addresses registered for this vendor.', true);
-    const formatted = emails.join('; ');
-    copyTextToClipboard(formatted).then(() => showToast(`Copied ${emails.length} email(s): ${formatted}`));
-  }
-
-  function openAddVendorModal() {
-    if (guardDemoWrite()) return;
-    editingVendorId = null;
-    openVendorFormModal('🏭 Add Vendor', null);
-  }
-
-  function openEditVendorModal(vId) {
-    if (guardDemoWrite()) return;
-    const v = state.vendors.find(item => item['Vendor ID'] === vId);
-    if (!v) return;
-    editingVendorId = vId;
-    openVendorFormModal('📝 Edit Vendor', v);
-  }
-
-  function openVendorFormModal(title, v) {
-    const isEdit = Boolean(editingVendorId);
-    let modal = document.getElementById('modalMineralsVendorForm');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'modalMineralsVendorForm';
-      modal.className = 'modal-overlay';
-      modal.innerHTML = `
-        <div class="modal-card modal-card-flex" style="max-width:540px; width:95%; padding:18px 22px;">
-          <div class="modal-header-row"><h3 class="modal-title-text" id="lblVendorFormTitle">Vendor Form</h3><button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsVendorForm').style.display='none'">&times;</button></div>
-          <div class="modal-scroll-body">
-            <div class="flex-start gap-2">
-              <div class="modal-field" style="flex:7;"><div class="flex-between"><label class="text-sm font-medium text-muted">Vendor Name (Master)</label><span id="badgeVendorNameLock" class="text-xs text-muted" style="display:none;">🔒 Locked</span></div><input type="text" id="inpVendorFormName"></div>
-              <div class="modal-field" style="flex:5;"><label class="text-sm font-medium text-muted">Vendor Code (Internal)</label><input type="text" id="inpVendorFormCode"></div>
-            </div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Status</label><select id="selVendorFormStatus" class="page-select"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
-            <div class="bg-slate flex-col gap-2 p-2" style="border:1px solid var(--border-gray); border-radius:6px;">
-              <span class="text-sm font-semibold text-main">Contacts Directory (Up to 4 Persons)</span>
-              ${[1, 2, 3, 4].map(i => `<div class="flex-start gap-1"><span class="text-xs text-muted" style="width:28px;">#${i}</span><input type="text" id="inpVendorFormC${i}Name" class="tbl-input-text" placeholder="Name" style="flex:4;"><input type="email" id="inpVendorFormC${i}Email" class="tbl-input-text" placeholder="email@domain.com" style="flex:6;"></div>`).join('')}
-            </div>
-            <div class="modal-field"><label class="text-sm font-medium text-muted">Remarks</label><input type="text" id="inpVendorFormRemarks"></div>
-          </div>
-          <div class="modal-footer-row"><button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsVendorForm').style.display='none'">Cancel</button><button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.submitVendorFormModal()">Save Vendor</button></div>
-        </div>`;
-      document.body.appendChild(modal);
-    }
-
-    document.getElementById('lblVendorFormTitle').textContent = title;
-    const inpName = document.getElementById('inpVendorFormName');
-    inpName.value = v ? (v['Vendor Name (Master)'] || v['Master Vendor Name'] || '') : '';
-    inpName.readOnly = isEdit;
-    Object.assign(inpName.style, isEdit ? { background: '#f1f5f9', color: '#475569', cursor: 'not-allowed' } : { background: '#fff', color: '', cursor: '' });
-    document.getElementById('badgeVendorNameLock').style.display = isEdit ? 'inline' : 'none';
-    document.getElementById('inpVendorFormCode').value = v ? (v['Vendor Code (Internal)'] || v['Internal Code'] || '') : '';
-    document.getElementById('selVendorFormStatus').value = v?.['Status'] || 'Active';
-    [1, 2, 3, 4].forEach(i => {
-      document.getElementById(`inpVendorFormC${i}Name`).value = v?.[`Contact ${i} Name`] || '';
-      document.getElementById(`inpVendorFormC${i}Email`).value = v?.[`Contact ${i} Email`] || '';
-    });
-    document.getElementById('inpVendorFormRemarks').value = v?.['Remarks'] || '';
-    modal.style.display = 'flex';
-  }
-
-  async function submitVendorFormModal() {
-    const vName = trimVal(document.getElementById('inpVendorFormName')?.value);
-    const vCode = trimVal(document.getElementById('inpVendorFormCode')?.value);
-    const vStatus = document.getElementById('selVendorFormStatus')?.value || 'Active';
-    const vRemarks = trimVal(document.getElementById('inpVendorFormRemarks')?.value);
-    if (!vName) return showToast('Please enter vendor name.', true);
-
-    const targetCompanyId = getUserContext().companyId;
-    if (vCode) {
-      const dup = state.vendors.find(v => (!v['Company ID'] || v['Company ID'] === targetCompanyId) && (!editingVendorId || v['Vendor ID'] !== editingVendorId) && trimVal(v['Vendor Code (Internal)'] || v['Internal Code']).toLowerCase() === vCode.toLowerCase());
-      if (dup) { showToast(`Vendor Code [${vCode}] is already in use by [${dup['Vendor Name (Master)'] || 'Existing Vendor'}].`, true); return; }
-    }
-    if (!editingVendorId && state.vendors.some(v => (!v['Company ID'] || v['Company ID'] === targetCompanyId) && trimVal(v['Vendor Name (Master)'] || v['Master Vendor Name']).toLowerCase() === vName.toLowerCase())) {
-      return showToast(`Vendor [${vName}] already exists in master pool.`, true);
-    }
-
-    const contacts = [1, 2, 3, 4].map(i => ({
-      name: trimVal(document.getElementById(`inpVendorFormC${i}Name`)?.value),
-      email: trimVal(document.getElementById(`inpVendorFormC${i}Email`)?.value)
-    })).filter(c => c.name || c.email);
-
-    try {
-      const vendorId = editingVendorId || (await allocateEntityIds('VND', 1))[0];
-      const { data: savedRow, error } = await getSb().from('ws_minerals_vendors')
-        .upsert({ id: vendorId, company_id: targetCompanyId, vendor_name: vName, vendor_code: vCode, status: vStatus === 'Inactive' ? 'Inactive' : 'Active', contacts, remarks: vRemarks }, { onConflict: 'id' })
-        .select('*').single();
-      if (error) throw error;
-
-      const mapped = mapVendorRow(savedRow);
-      const idx = state.vendors.findIndex(v => v['Vendor ID'] === vendorId);
-      if (idx !== -1) state.vendors[idx] = mapped;
-      else state.vendors.push(mapped);
-      renderVendorMasterTable();
-      document.getElementById('modalMineralsVendorForm').style.display = 'none';
-      showToast(editingVendorId ? 'Vendor updated successfully.' : `Vendor registered: ${vName}`);
-    } catch (err) { showToast(`[Save Vendor Error] ${err.message}`, true); }
-    finally { editingVendorId = null; }
-  }
-
-  function goToVendorsPage(page) {
-    const totalPages = Math.max(1, Math.ceil(state.filteredVendorsCount / state.vendorsPageSize));
-    if (page < 1 || page > totalPages) return;
-    state.vendorsCurrentPage = page;
-    renderVendorMasterTable();
-  }
-
-  function changeVendorsPageSize(newSize) {
-    state.vendorsPageSize = parseInt(newSize, 10) || 50;
-    state.vendorsCurrentPage = 1;
-    renderVendorMasterTable();
-  }
+  const {
+    onVendorFilterChange,
+    resetVendorFilters,
+    exportVendorMaster,
+    triggerVendorBulkUpload,
+    handleVendorFileInputChange,
+    renderVendorMasterTable,
+    copyEmail,
+    copyVendorEmails,
+    openAddVendorModal,
+    openEditVendorModal,
+    submitVendorFormModal,
+    goToVendorsPage,
+    changeVendorsPageSize
+  } = vendorCtrl;
 
   // ==========================================
   // 11. UNIFIED MULTI-SELECT DROPDOWN ENGINE (proj | vnd | all | unique)
