@@ -327,6 +327,197 @@
         
         .summary-text { font-size: 1.05rem; color: #4b5563; margin: 0.6rem 0 0 0; line-height: 1.7; text-align: left; word-break: keep-all; }
 
+        /* ========================================================
+           [투트랙 도입 비교 가이드 섹션]
+           ======================================================== */
+        .twotrack-guide-section {
+            background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 3.5rem 2rem;
+            margin-bottom: 4.5rem;
+            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
+            text-align: center;
+        }
+
+        .twotrack-badge {
+            display: inline-block;
+            background-color: #f1f5f9;
+            color: #1e293b;
+            font-size: 1.05rem;
+            font-weight: 700;
+            padding: 6px 18px;
+            border-radius: 20px;
+            margin-bottom: 1rem;
+            letter-spacing: 0.02em;
+            border: 1px solid #cbd5e1;
+        }
+
+        .twotrack-heading {
+            font-size: 1.85rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 0.7rem 0;
+            letter-spacing: -0.02em;
+        }
+
+        .twotrack-sub {
+            font-size: 1.08rem;
+            color: #475569;
+            margin: 0 auto 2.5rem auto;
+            max-width: 780px;
+            line-height: 1.65;
+        }
+
+        .twotrack-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.75rem;
+            text-align: left;
+        }
+
+        .track-card {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .track-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 20px -6px rgba(15, 23, 42, 0.08);
+        }
+
+        .track-card.track-workspace {
+            border-top: 4px solid #16a34a;
+        }
+
+        .track-card.track-apa {
+            border-top: 4px solid #1e293b;
+        }
+
+        .track-eyebrow {
+            display: inline-block;
+            align-self: flex-start;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 1rem;
+        }
+
+        .track-workspace .track-eyebrow {
+            background-color: #dcfce7;
+            color: #15803d;
+        }
+
+        .track-apa .track-eyebrow {
+            background-color: #e2e8f0;
+            color: #1e293b;
+        }
+
+        .track-title {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 0.45rem 0;
+        }
+
+        .track-tagline {
+            font-size: 1.02rem;
+            color: #475569;
+            margin: 0 0 1.5rem 0;
+            padding-bottom: 1.2rem;
+            border-bottom: 1px solid #e2e8f0;
+            line-height: 1.55;
+        }
+
+        .track-points {
+            list-style: none;
+            padding: 0;
+            margin: 0 0 1.8rem 0;
+            flex-grow: 1;
+        }
+
+        .track-points li {
+            position: relative;
+            padding-left: 1.5rem;
+            margin-bottom: 0.85rem;
+            font-size: 0.98rem;
+            color: #334155;
+            line-height: 1.6;
+            word-break: keep-all;
+        }
+
+        .track-points li:last-child {
+            margin-bottom: 0;
+        }
+
+        .track-points li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            top: 0;
+            font-weight: 700;
+        }
+
+        .track-workspace .track-points li::before {
+            color: #16a34a;
+        }
+
+        .track-apa .track-points li::before {
+            color: #1e293b;
+        }
+
+        .track-points li strong {
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        .track-cta {
+            margin-top: auto;
+            padding-top: 0.5rem;
+        }
+
+        .track-btn {
+            display: block;
+            width: 100%;
+            text-align: center;
+            text-decoration: none;
+            padding: 0.85rem 1.25rem;
+            font-size: 1rem;
+            font-weight: 700;
+            border-radius: 6px;
+            transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+            cursor: pointer;
+        }
+
+        .track-btn-green {
+            background-color: #16a34a;
+            color: #ffffff;
+            border: 1px solid #16a34a;
+        }
+
+        .track-btn-green:hover {
+            background-color: #15803d;
+            border-color: #15803d;
+        }
+
+        .track-btn-slate {
+            background-color: #1e293b;
+            color: #ffffff;
+            border: 1px solid #1e293b;
+        }
+
+        .track-btn-slate:hover {
+            background-color: #0f172a;
+            border-color: #0f172a;
+        }
+
         footer { background-color: #ffffff; border-top: 1px solid #e5e7eb; margin-top: 4rem; }
 
         @media (max-width: 920px) {
@@ -361,6 +552,13 @@
             .solution-grid { grid-template-columns: 1fr; gap: 1rem; width: 100%; }
             .solution-card { padding: 1.5rem; }
             .sol-card-img-box { height: 160px; } 
+
+            .twotrack-guide-section { padding: 2.2rem 1rem; margin-bottom: 3rem; }
+            .twotrack-heading { font-size: 1.45rem; }
+            .twotrack-sub { font-size: 0.98rem; margin-bottom: 1.8rem; }
+            .twotrack-grid { grid-template-columns: 1fr; gap: 1.25rem; }
+            .track-card { padding: 1.5rem; }
+            .track-title { font-size: 1.3rem; }
 
             .value-section { flex-direction: column; gap: 1.5rem; }
             .grid-img-box { flex: 0 0 auto; width: 100%; max-width: 100%; height: 280px; }
@@ -548,6 +746,53 @@
                <div class="btn-wrapper">
                     <a href="/contact" class="action-btn" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('apa_suites_cta'); }">APA Suites 상담 신청</a>
                     <a href="https://apaengineering.com/chemical-regulatory-compliance/service" target="_blank" rel="noopener noreferrer" class="action-btn secondary-btn">APA Engineering - Software Suites (<span style="color: #16a34a;">자세히 보기 →</span>)</a>
+                </div>
+            </section>
+
+            <!-- [섹션 3: 투트랙 비교 가이드] a2MDS Workspace (Minerals) vs APA AutoGen -->
+            <section class="twotrack-guide-section" aria-label="솔루션 투트랙 선택 가이드">
+                <span class="twotrack-badge">Two-Track Selection Guide</span>
+                <h3 class="twotrack-heading">우리 기업에 맞는 책임광물 솔루션 선택 가이드</h3>
+                <p class="twotrack-sub">
+                    기업 규모, 운영 인력, 시스템 연동 요건에 따라 가장 효율적인 도입 트랙을 선택할 수 있습니다.
+                </p>
+
+                <div class="twotrack-grid">
+                    <!-- Track 1: a2MDS Workspace (Minerals) -->
+                    <div class="track-card track-workspace">
+                        <span class="track-eyebrow">Track 01 · 중견기업 / 실무 밀착형</span>
+                        <h4 class="track-title">a2MDS Workspace (Minerals)</h4>
+                        <p class="track-tagline">
+                            가볍게 바로 시작하고, 전문가 밀착 코칭으로 실무 완성도를 높이는 실전형 트랙
+                        </p>
+                        <ul class="track-points">
+                            <li><strong>추천 기업:</strong> 중견·중소기업 및 책임광물 실무자 1~3인 운영 조직</li>
+                            <li><strong>도입 방식:</strong> 계정 발급만으로 즉시 시작하는 경량 클라우드 실무 포털</li>
+                            <li><strong>핵심 기능:</strong> CMRT·EMRT·AMRT 통합 보관, 일일 업데이트 RMI 제련소·CAHRA DB 자동 검증</li>
+                            <li><strong>전문가 지원:</strong> a2MDS 전문가의 실무 밀착 코칭 및 최신 규제 변경 사항 대응 지원</li>
+                        </ul>
+                        <div class="track-cta">
+                            <a href="/contact" class="track-btn track-btn-green" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('workspace_cta'); }">a2MDS Workspace 무료 계정 신청 →</a>
+                        </div>
+                    </div>
+
+                    <!-- Track 2: APA AutoGen -->
+                    <div class="track-card track-apa">
+                        <span class="track-eyebrow">Track 02 · 대기업 / 글로벌 엔터프라이즈</span>
+                        <h4 class="track-title">APA AutoGen</h4>
+                        <p class="track-tagline">
+                            SaaS 기반 즉시 도입부터 ERP 연계·업무대행까지 확장하는 엔터프라이즈 자동화 트랙
+                        </p>
+                        <ul class="track-points">
+                            <li><strong>추천 기업:</strong> 대기업, 글로벌 다사업장 및 초대형 공급망 보유 조직</li>
+                            <li><strong>도입 · 연동:</strong> 클라우드 SaaS 기반 즉시 도입 가능, 사내 ERP·PLM 등 기간계 시스템 연동까지 확장</li>
+                            <li><strong>핵심 기능:</strong> 150+ 기준 자동 검증, 대규모 협력사 데이터 취합·독촉·보고서 작성 자동화 및 감사 추적성 확보</li>
+                            <li><strong>업무대행 연계:</strong> 글로벌 다거점 표준 프로세스 운영은 물론, 전문가 기반 책임광물 업무대행 서비스까지 연계 가능</li>
+                        </ul>
+                        <div class="track-cta">
+                            <a href="/contact" class="track-btn track-btn-slate" onclick="if (window.openInquiryModal) { event.preventDefault(); window.openInquiryModal('apa_suites_cta'); }">APA AutoGen 도입 상담 신청 →</a>
+                        </div>
+                    </div>
                 </div>
             </section>
 
