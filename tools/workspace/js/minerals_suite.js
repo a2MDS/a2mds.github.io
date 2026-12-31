@@ -1405,6 +1405,21 @@ window.MineralsSuite = (function () {
     getActiveSheetRows
   });
 
+  const openProjectSummaryReport = () => window.MineralsReport.openProjectSummaryReport({
+    state,
+    showToast,
+    ensureProjectBackupsLoaded,
+    compareSlotsForDisplay,
+    getSlotDeclarationMeta,
+    getSlotSmelterModalText,
+    getSlotSmelterVariant,
+    getSlotQualityLabel,
+    getSlotQualityEval,
+    formatSlotVersionNumber,
+    getActiveSmelterRows,
+    getActiveSheetRows
+  });
+
   const copyUniqueCidsOnly = () => window.MineralsExport.copyCidsFromContainer('#mineralsUniqueSmeltersTable tbody tr', showToast);
 
   const copyUniqueSmeltersAll = () => window.MineralsExport.copyTableRows(
@@ -2908,7 +2923,7 @@ window.MineralsSuite = (function () {
     init, initDemo, switchSubTab, switchProjectSubTab, switchSmeltersInnerTab, goToProjectsDirectory, openProjectWorkspace,
     onProjectFilterChange, resetProjectFilters, goToProjectsPage, changeProjectsPageSize,
     getProjectsCurrentPage: () => state.projectsCurrentPage,
-    onSlotFilterChange, resetSlotFilters, downloadSubmissionFile, addSlotContactsToVendor, exportProjectWorkbookExcel,
+    onSlotFilterChange, resetSlotFilters, downloadSubmissionFile, addSlotContactsToVendor, exportProjectWorkbookExcel, openProjectSummaryReport,
     onAllSmeltersFilterChange, resetAllSmeltersFilters, filterAllSmeltersExceptConf,
     onUniqueSmeltersFilterChange, resetUniqueSmeltersFilters, filterUniqueSmeltersExceptConf, toggleUniqueChangedOnlyFilter, copyUniqueCidsOnly, copyUniqueSmeltersAll,
     onProductsFilterChange, resetProductsFilters,
