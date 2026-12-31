@@ -1380,14 +1380,30 @@ function renderGnbAccountDropdown(user) {
   wrap.style.display = 'inline-block';
 }
 
+function isMineralsDemoMode(userObj = null) {
+  const user = userObj || getStoredUserProfile();
+  if (!user) return false;
+  return !canAccessTab('minerals', user);
+}
+
 function applyUserTabPermissions(user, skipInitialSync = false) {
   let firstVisibleTab = '';
 
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => {
     const tabKey = (btn.getAttribute('data-tab') || '').toLowerCase();
     const canView = canAccessTab(tabKey, user);
-    btn.style.display = canView ? 'inline-flex' : 'none';
-    if (canView && !firstVisibleTab) firstVisibleTab = tabKey;
+    if (tabKey === 'minerals' && user && !canView) {
+      btn.style.display = 'inline-flex';
+      btn.textContent = 'Minerals 🔒';
+      btn.setAttribute('data-tooltip', 'Minerals (PRO) — Sample Demo Preview');
+    } else {
+      btn.style.display = canView ? 'inline-flex' : 'none';
+      if (tabKey === 'minerals') {
+        btn.textContent = 'Minerals';
+        btn.removeAttribute('data-tooltip');
+      }
+      if (canView && !firstVisibleTab) firstVisibleTab = tabKey;
+    }
   });
 
   renderGnbAccountDropdown(user);
@@ -1433,7 +1449,8 @@ function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
 
 function switchView(tabKey, skipSync = false) {
   const normalizedKey = trimVal(tabKey).toLowerCase();
-  if (!canAccessTab(normalizedKey)) return;
+  const isDemoMinerals = normalizedKey === 'minerals' && isMineralsDemoMode();
+  if (!canAccessTab(normalizedKey) && !isDemoMinerals) return;
 
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => btn.classList.remove('active'));
   document.querySelectorAll('.tab-view-panel').forEach(p => p.classList.remove('active'));
@@ -1467,13 +1484,20 @@ function switchView(tabKey, skipSync = false) {
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();
       }
     } else if (normalizedKey === 'minerals') {
-      if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
-      if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
-      if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
-      if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
-      if (!window.mineralsInitialized && typeof window.initMineralsModule === 'function') {
-        window.mineralsInitialized = true;
-        window.initMineralsModule();
+      if (isDemoMinerals) {
+        if (!window.mineralsInitialized && typeof window.initMineralsDemoModule === 'function') {
+          window.mineralsInitialized = true;
+          window.initMineralsDemoModule();
+        }
+      } else {
+        if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
+        if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
+        if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
+        if (typeof updateMergedSocsSet === 'function') updateMergedSocsSet();
+        if (!window.mineralsInitialized && typeof window.initMineralsModule === 'function') {
+          window.mineralsInitialized = true;
+          window.initMineralsModule();
+        }
       }
     } else if (normalizedKey === 'admin') {
       if (isWorkspaceAdmin() && typeof initAdminModule === 'function') initAdminModule();
@@ -1669,6 +1693,7 @@ Object.assign(window, {
   syncPaginationUI,
   isWorkspaceAdmin,
   canAccessTab,
+  isMineralsDemoMode,
   executeAuth,
   executeOtpVerify,
   resendAuthOtp,
