@@ -613,6 +613,15 @@ const getStoredUserProfile = () => AuthStore.getJSON(USER_PROFILE_KEY);
 const setStoredUserProfile = p => AuthStore.set(USER_PROFILE_KEY, JSON.stringify(p));
 const clearStoredAuthKey = () => AuthStore.clear();
 
+function validateStrongPassword(pw) {
+  const s = String(pw || '');
+  if (s.length < 8) return 'Password must be at least 8 characters long.';
+  if (!/[A-Za-z]/.test(s) || !/\d/.test(s) || !/[^A-Za-z0-9\s]/.test(s)) {
+    return 'Password must include letters, numbers, and special characters.';
+  }
+  return '';
+}
+
 function buildWorkspaceProfileFromSupabaseUser(sbUser) {
   if (!sbUser) return { valid: false, message: 'Invalid user session.' };
 
@@ -633,10 +642,6 @@ function buildWorkspaceProfileFromSupabaseUser(sbUser) {
   }
 
   const expiresAt = trimVal(appMeta.ws_expires_at);
-  if (expiresAt && expiresAt < getKstDateOnly()) {
-    return { valid: false, message: `Your subscription period expired on ${expiresAt}. Please renew your access.` };
-  }
-
   const fullName = [trimVal(userMeta.first_name), trimVal(userMeta.last_name)].filter(Boolean).join(' ')
     || (sbUser.email || '').split('@')[0]
     || 'User';
@@ -651,7 +656,9 @@ function buildWorkspaceProfileFromSupabaseUser(sbUser) {
       company: trimVal(appMeta.company_name || 'a2MDS Consulting'),
       companyId: trimVal(appMeta.company_id),
       role: wsRole === 'admin' ? 'Admin' : 'User',
-      allowedTabs: Array.isArray(appMeta.allowed_tabs) ? appMeta.allowed_tabs : []
+      allowedTabs: Array.isArray(appMeta.allowed_tabs) ? appMeta.allowed_tabs : [],
+      expiresAt,
+      mustChangePw: Boolean(appMeta.must_change_pw)
     }
   };
 }
@@ -681,6 +688,11 @@ function canAccessTab(tabKey, userObj = null) {
 
   if (isWorkspaceAdmin(user)) return true;
   if (ADMIN_ONLY_TABS.includes(key)) return false;
+
+  const expiresAt = trimVal(user.expiresAt);
+  if (key === 'minerals' && expiresAt && expiresAt < getKstDateOnly()) {
+    return false;
+  }
 
   const allowed = getNormalizedAllowedTabs(user);
   return allowed.includes('all') || allowed.includes(key);
@@ -954,8 +966,9 @@ async function executePasswordResetVerify() {
     otpInput?.focus();
     return;
   }
-  if (newPassword.length < 6) {
-    setAuthNotice(errBox, 'New password must be at least 6 characters long.');
+  const pwErr = validateStrongPassword(newPassword);
+  if (pwErr) {
+    setAuthNotice(errBox, pwErr);
     newPwInput?.focus();
     return;
   }
@@ -990,8 +1003,9 @@ async function executePasswordResetVerify() {
 
     try {
       await supabaseClient.rpc('reset_ws_login_failure', { p_update_last_login: false });
+      await supabaseClient.rpc('clear_ws_must_change_password');
     } catch (resetErr) {
-      console.warn('Failure counter reset warning:', resetErr);
+      console.warn('Failure counter / flag reset warning:', resetErr);
     }
 
     const resetEmail = pendingResetEmail;
@@ -1024,6 +1038,9 @@ async function completeWorkspaceUnlock(sbUser) {
   await initializeAuthorizedModules(profile);
   applyUserTabPermissions(profile, true);
   synchronizeAuthorizedData(profile, true);
+  if (profile.mustChangePw) {
+    openPasswordModal(true);
+  }
   return { ok: true };
 }
 
@@ -1049,29 +1066,44 @@ async function executeAuth() {
   clearAuthNotice(errBox);
 
   try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    const resp = await fetch(`${SUPABASE_URL}/functions/v1/ws-login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_ANON_KEY,
+        'x-device-id': WORKSPACE_DEVICE_ID
+      },
+      body: JSON.stringify({ email, password })
+    });
 
-    if (error || !data?.user) {
+    const loginRes = await resp.json().catch(() => ({}));
+
+    if (!resp.ok || !loginRes?.success || !loginRes?.session || !loginRes?.user) {
       const resetHint = ' If you forgot your password, please use <strong>Forgot Password?</strong> above.';
-      let errHtml = `${escapeHtml(error?.message || 'Incorrect Email or Password.')}${resetHint}`;
-      try {
-        const { data: failRes } = await supabaseClient.rpc('handle_ws_login_failure', { p_email: email });
-        if (failRes?.tracked) {
-          if (failRes.status === 'Locked') {
-            errHtml = 'Account locked due to 5 failed login attempts. Please <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; font-weight:700;">contact administrator</a>.';
-          } else if (typeof failRes.remaining === 'number' && failRes.remaining > 0) {
-            errHtml = `Incorrect Email or Password. (${failRes.remaining} attempt(s) remaining before lock)${resetHint}`;
-          }
+      let errHtml = `${escapeHtml(loginRes?.error || 'Incorrect Email or Password.')}${resetHint}`;
+      const failRes = loginRes?.failure;
+      if (failRes?.tracked) {
+        if (failRes.status === 'Locked') {
+          errHtml = 'Account locked due to 5 failed login attempts. Please <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:underline; font-weight:700;">contact administrator</a>.';
+        } else if (typeof failRes.remaining === 'number' && failRes.remaining > 0) {
+          errHtml = `Incorrect Email or Password. (${failRes.remaining} attempt(s) remaining before lock)${resetHint}`;
         }
-      } catch (rpcErr) {
-        console.warn('Login failure tracker warning:', rpcErr);
       }
       setAuthNotice(errBox, errHtml);
       if (pwInput) pwInput.value = '';
       return;
     }
 
-    const check = buildWorkspaceProfileFromSupabaseUser(data.user);
+    const { error: sessErr } = await supabaseClient.auth.setSession({
+      access_token: loginRes.session.access_token,
+      refresh_token: loginRes.session.refresh_token
+    });
+    if (sessErr) {
+      setAuthNotice(errBox, escapeHtml(sessErr.message || 'Failed to establish session.'));
+      return;
+    }
+
+    const check = buildWorkspaceProfileFromSupabaseUser(loginRes.user);
     if (!check.valid) {
       await supabaseClient.auth.signOut({ scope: 'local' });
       if (errBox) { errBox.textContent = check.message; errBox.style.display = 'block'; }
@@ -1083,7 +1115,7 @@ async function executeAuth() {
     btn.textContent = 'Checking Device...';
     const isDeviceValid = await checkDevice2faStatus();
     if (isDeviceValid) {
-      await completeWorkspaceUnlock(data.user);
+      await completeWorkspaceUnlock(loginRes.user);
       return;
     }
 
@@ -1100,7 +1132,7 @@ async function executeAuth() {
       return;
     }
 
-    pending2faContext = { user: data.user, email };
+    pending2faContext = { user: loginRes.user, email };
     showAuthStepOtp(email);
   } catch (e) {
     console.error('Auth error:', e);
@@ -1187,17 +1219,26 @@ async function resendAuthOtp() {
 // =========================================================================
 // 5. USER PASSWORD CHANGE HANDLERS
 // =========================================================================
-function openPasswordModal() {
+let isForcedPasswordChange = false;
+
+function openPasswordModal(forced = false) {
+  isForcedPasswordChange = Boolean(forced);
   const modal = document.getElementById('passwordModal');
   const errBox = document.getElementById('passwordModalErrorMsg');
   const curPw = document.getElementById('inputCurrentPassword');
   const newPw = document.getElementById('inputNewPassword');
   const confPw = document.getElementById('inputConfirmPassword');
+  const closeX = document.getElementById('btnClosePasswordModalX');
+  const cancelBtn = document.getElementById('btnCancelPasswordModal');
+  const forceNotice = document.getElementById('passwordModalForceNotice');
 
   if (curPw) curPw.value = '';
   if (newPw) newPw.value = '';
   if (confPw) confPw.value = '';
   if (errBox) { errBox.style.display = 'none'; errBox.textContent = ''; }
+  if (closeX) closeX.style.display = isForcedPasswordChange ? 'none' : '';
+  if (cancelBtn) cancelBtn.style.display = isForcedPasswordChange ? 'none' : '';
+  if (forceNotice) forceNotice.style.display = isForcedPasswordChange ? 'block' : 'none';
 
   if (modal) {
     modal.style.display = 'flex';
@@ -1205,7 +1246,8 @@ function openPasswordModal() {
   }
 }
 
-function closePasswordModal() {
+function closePasswordModal(forceClose = false) {
+  if (isForcedPasswordChange && !forceClose) return;
   const modal = document.getElementById('passwordModal');
   if (modal) modal.style.display = 'none';
 }
@@ -1225,7 +1267,8 @@ async function executePasswordChange() {
 
   if (!user?.email || !supabaseClient) return showError('Session invalid. Please refresh the page.');
   if (!currentPassword || !newPassword || !confirmPassword) return showError('Please fill in all password fields.');
-  if (newPassword.length < 6) return showError('New password must be at least 6 characters long.');
+  const pwErr = validateStrongPassword(newPassword);
+  if (pwErr) return showError(pwErr);
   if (newPassword !== confirmPassword) return showError('New password and confirmation do not match.');
   if (currentPassword === newPassword) return showError('New password must be different from current password.');
 
@@ -1246,7 +1289,14 @@ async function executePasswordChange() {
     const { error: updErr } = await supabaseClient.auth.updateUser({ password: newPassword });
     if (updErr) return showError(updErr.message || 'Failed to update password.');
 
-    closePasswordModal();
+    try {
+      await supabaseClient.rpc('clear_ws_must_change_password');
+    } catch (flagErr) {
+      console.warn('Clear must_change_pw warning:', flagErr);
+    }
+
+    isForcedPasswordChange = false;
+    closePasswordModal(true);
 
     let doneModal = document.getElementById('passwordUpdatedModal');
     if (!doneModal) {
@@ -1579,6 +1629,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         await initializeAuthorizedModules(profile);
         applyUserTabPermissions(profile, true);
         synchronizeAuthorizedData(profile, false);
+        if (profile.mustChangePw) {
+          openPasswordModal(true);
+        }
         return;
       } else {
         await supabaseClient.auth.signOut({ scope: 'local' });
@@ -1595,6 +1648,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 // 8. GLOBAL WINDOW EXPORTS
 // =========================================================================
 Object.assign(window, {
+  validateStrongPassword,
   escapeHtml,
   escapeHtmlAttr,
   trimVal,

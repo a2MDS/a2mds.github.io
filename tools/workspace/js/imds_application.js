@@ -159,11 +159,7 @@ async function fetchApplicationData(_authOverride = '', forceReload = false) {
       return;
     }
 
-    const { data: rowsData, error: rowsErr } = await sb
-      .from('ws_imds_applications_light')
-      .select('id, app_id, substance_group, application, status, reg_reference, limit_val, after_date, before_date, k_elv_before')
-      .order('sort_order', { ascending: true })
-      .order('id', { ascending: true });
+    const { data: rowsData, error: rowsErr } = await sb.rpc('get_imds_applications_light');
     if (rowsErr) throw rowsErr;
 
     const mappedRows = [], mappedIds = [];

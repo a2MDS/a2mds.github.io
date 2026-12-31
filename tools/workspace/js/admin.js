@@ -772,7 +772,7 @@ function openWsUserFormModal(userId = null) {
             </div>
             <div class="modal-field" id="wrapWsuPassword" style="flex:4;">
               <label class="text-sm font-medium text-muted">Initial Password *</label>
-              <input type="text" id="inpWsuPassword" placeholder="Min 6 chars">
+              <input type="text" id="inpWsuPassword" placeholder="Min 8 chars (A-z, 0-9, !@#)">
             </div>
             <div class="modal-field" id="wrapWsuLastLogin" style="flex:4; display:none;">
               <label class="text-sm font-medium text-muted">Last Logged In</label>
@@ -910,8 +910,9 @@ async function submitWsUserFormModal() {
   if (!ws_role) {
     return showErr('WS Role (Admin or User) is required.');
   }
-  if (!editingWsUserId && password.length < 6) {
-    return showErr('Initial password must be at least 6 characters.');
+  if (!editingWsUserId) {
+    const pwErr = typeof validateStrongPassword === 'function' ? validateStrongPassword(password) : (password.length < 8 ? 'Initial password must be at least 8 characters.' : '');
+    if (pwErr) return showErr(pwErr);
   }
 
   btn.disabled = true; btn.textContent = 'Saving...';
@@ -949,7 +950,7 @@ function openWsUserResetPwModal(userId) {
           <button type="button" class="drawer-close" onclick="document.getElementById('modalAdminWsUserResetPw').style.display='none'">&times;</button>
         </div>
         <div class="modal-field">
-          <label class="text-sm font-medium text-muted">New Password (Min 6 chars)</label>
+          <label class="text-sm font-medium text-muted">New Password (Min 8 chars: letters, numbers &amp; symbols)</label>
           <input type="text" id="inpWsuNewPw" placeholder="Enter new password">
         </div>
         <p id="lblWsuResetPwErr" class="modal-err-msg"></p>
@@ -973,8 +974,9 @@ async function submitWsUserResetPw() {
   const errEl = document.getElementById('lblWsuResetPwErr');
   const btn = document.getElementById('btnSubmitWsuResetPw');
 
-  if (newPw.length < 6) {
-    if (errEl) { errEl.textContent = 'Password must be at least 6 characters.'; errEl.style.display = 'block'; }
+  const pwErr = typeof validateStrongPassword === 'function' ? validateStrongPassword(newPw) : (newPw.length < 8 ? 'Password must be at least 8 characters.' : '');
+  if (pwErr) {
+    if (errEl) { errEl.textContent = pwErr; errEl.style.display = 'block'; }
     return;
   }
 

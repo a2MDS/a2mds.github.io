@@ -136,7 +136,7 @@
         </div>
 
         <div class="text-left mb-3">
-          <label for="authResetNewPassword" class="text-sm font-semibold text-muted mb-1" style="display:block;">New Password (Min. 6 chars)</label>
+          <label for="authResetNewPassword" class="text-sm font-semibold text-muted mb-1" style="display:block;">New Password (Min. 8 chars: letters, numbers &amp; symbols)</label>
           <input type="password" id="authResetNewPassword" class="auth-input-field" placeholder="Enter new password" autocomplete="new-password">
         </div>
 
@@ -196,10 +196,14 @@
 
 <!-- ==================== User: Password Change Modal ==================== -->
 <div id="passwordModal" class="modal-overlay">
-  <div class="modal-card" style="max-width:400px;">
+  <div class="modal-card" style="max-width:420px;">
     <div class="modal-header-row">
       <h3 class="modal-title-text">🔑 Change Password</h3>
-      <button type="button" class="drawer-close" onclick="closePasswordModal()">&times;</button>
+      <button type="button" class="drawer-close" id="btnClosePasswordModalX" onclick="closePasswordModal()">&times;</button>
+    </div>
+
+    <div id="passwordModalForceNotice" class="modal-warn-box" style="display:none; margin-bottom:12px;">
+      <strong>Password Update Required:</strong> For your security, please change your temporary/initial password before continuing.
     </div>
 
     <div class="flex-col gap-3">
@@ -208,7 +212,7 @@
         <input type="password" id="inputCurrentPassword" class="auth-input-field" placeholder="Enter current password" autocomplete="current-password">
       </div>
       <div class="modal-field">
-        <label class="text-sm font-semibold text-muted">New Password (Min. 6 chars)</label>
+        <label class="text-sm font-semibold text-muted">New Password (Min. 8 chars: letters, numbers &amp; symbols)</label>
         <input type="password" id="inputNewPassword" class="auth-input-field" placeholder="Enter new password" autocomplete="new-password">
       </div>
       <div class="modal-field">
@@ -219,7 +223,7 @@
     </div>
 
     <div class="modal-footer-row">
-      <button type="button" class="btn-action-soft" onclick="closePasswordModal()">Cancel</button>
+      <button type="button" class="btn-action-soft" id="btnCancelPasswordModal" onclick="closePasswordModal()">Cancel</button>
       <button type="button" class="btn-act btn-save-all" id="btnSubmitPasswordChange" onclick="executePasswordChange()">Update Password</button>
     </div>
   </div>
@@ -2531,16 +2535,16 @@
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=4.8"></script>
-<script src="js/chemhub.js?v=4.0"></script>
-<script src="js/imds_application.js?v=4.2"></script>
+<script src="js/core.js?v=4.9"></script>
+<script src="js/chemhub.js?v=4.1"></script>
+<script src="js/imds_application.js?v=4.3"></script>
 <script src="js/imds_app_guide.js?v=2.1"></script>
 <script src="js/imds_classification.js?v=2.1"></script>
 <script src="js/imds_ew.js?v=2.1"></script>
 <script src="js/smelter.js?v=4.2"></script>
 <script src="js/minerals_parser.js?v=3.2"></script>
 <script src="js/minerals_suite.js?v=4.2"></script>
-<script src="js/admin.js?v=1.6"></script>
+<script src="js/admin.js?v=1.7"></script>
 
 </body>
 </html>

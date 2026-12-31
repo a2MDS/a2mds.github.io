@@ -255,31 +255,34 @@ async function initSubstanceModule() {
 }
 
 async function fetchSupabaseSubstanceLatestTimestamp() {
-  const url = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=updated_at&order=updated_at.desc&limit=1`;
-  const resp = await fetch(url, {
-    headers: { apikey: SUBST_SUPABASE_KEY, Authorization: `Bearer ${SUBST_SUPABASE_KEY}` }
-  });
-  if (!resp.ok) return '';
-  const rows = await resp.json();
-  return Array.isArray(rows) && rows[0]?.updated_at ? formatKstDateTime(rows[0].updated_at) : '';
+  const sb = getChemhubSupabase();
+  if (!sb) return '';
+  const { data, error } = await sb
+    .from('ws_substance_master_light')
+    .select('updated_at')
+    .order('updated_at', { ascending: false })
+    .limit(1);
+  if (error || !Array.isArray(data) || !data[0]?.updated_at) return '';
+  return formatKstDateTime(data[0].updated_at);
 }
 
 async function fetchSupabaseSubstanceLightAll() {
+  const sb = getChemhubSupabase();
+  if (!sb) throw new Error('Supabase client is not initialized.');
   const pageSize = 5000, pageCount = 6;
-  const baseUrl = `${SUBST_SUPABASE_URL}/rest/v1/ws_substance_master_light?select=row_no,cas,name,name_alt,gadsl,global_reg_index,svhc_reason,svhc_added,xiv_entry,xiv_added,xiv_sunset_date,xvii_entry,pop_entry,pop_added,kreach_pops,substance_group,emerging,tags,updated_at&order=row_no.asc`;
+  const selectCols = 'row_no,cas,name,name_alt,gadsl,global_reg_index,svhc_reason,svhc_added,xiv_entry,xiv_added,xiv_sunset_date,xvii_entry,pop_entry,pop_added,kreach_pops,substance_group,emerging,tags,updated_at';
 
   const chunks = await Promise.all(Array.from({ length: pageCount }, (_, i) => {
     const start = i * pageSize;
-    return fetch(baseUrl, {
-      headers: {
-        apikey: SUBST_SUPABASE_KEY,
-        Authorization: `Bearer ${SUBST_SUPABASE_KEY}`,
-        Range: `${start}-${start + pageSize - 1}`
-      }
-    }).then(r => {
-      if (!r.ok && r.status !== 416) throw new Error(`Supabase fetch error: ${r.status}`);
-      return r.status === 416 ? [] : r.json();
-    });
+    return sb
+      .from('ws_substance_master_light')
+      .select(selectCols)
+      .order('row_no', { ascending: true })
+      .range(start, start + pageSize - 1)
+      .then(({ data, error }) => {
+        if (error) throw new Error(`Supabase fetch error: ${error.message}`);
+        return Array.isArray(data) ? data : [];
+      });
   }));
 
   let latestIso = '';
@@ -836,13 +839,14 @@ function resetSubstanceFilters() {
 // 4. ON-DEMAND SUBSTANCE DETAILS DRAWER (J~R Meta Data + I/Q/R Details)
 // =========================================================================
 async function fetchSupabaseSubstanceDetailRpc(casVal, nameVal) {
-  const resp = await fetch(`${SUBST_SUPABASE_URL}/rest/v1/rpc/get_substance_detail`, {
-    method: 'POST',
-    headers: { apikey: SUBST_SUPABASE_KEY, Authorization: `Bearer ${SUBST_SUPABASE_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_cas: casVal || '', p_name: nameVal || '' })
+  const sb = getChemhubSupabase();
+  if (!sb) throw new Error('Supabase client is not initialized.');
+  const { data, error } = await sb.rpc('get_substance_detail', {
+    p_cas: casVal || '',
+    p_name: nameVal || ''
   });
-  if (!resp.ok) throw new Error(`RPC error: ${resp.status}`);
-  return await resp.json();
+  if (error) throw new Error(`RPC error: ${error.message}`);
+  return data;
 }
 
 async function openSubstDetailsDrawerByCasName(rawCas, rawName, fallbackEmerging = '', fallbackExtra = {}) {
