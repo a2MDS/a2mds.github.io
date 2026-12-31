@@ -1997,6 +1997,7 @@ function clearSmelterAnalysisInput() {
   const inp = document.getElementById('smelterAnalysisInput'); if (inp) inp.value = '';
   const lbl = document.getElementById('analysisInputCountLabel'); if (lbl) lbl.textContent = '0 IDs detected';
   document.getElementById('smelterAnalysisResultCard')?.style.setProperty('display', 'none');
+  document.getElementById('smelterMineralsUpsellBanner')?.style.setProperty('display', 'none');
   document.getElementById('analysisSubTabBadge')?.style.setProperty('display', 'none');
   smelterAnalysisRawRows = []; smelterAnalysisFilteredRows = [];
   smelterAnalysisFilters = {}; smelterAnalysisMultiFilters = {};
@@ -2039,6 +2040,8 @@ function runSmelterAnalysis() {
   const badge = document.getElementById('analysisSubTabBadge');
   if (badge) { badge.textContent = smelterAnalysisRawRows.length; badge.style.display = 'inline-flex'; }
   document.getElementById('smelterAnalysisResultCard')?.style.setProperty('display', 'block');
+  const upsellEl = document.getElementById('smelterMineralsUpsellBanner');
+  if (upsellEl) upsellEl.style.display = hasMineralsAccess() ? 'none' : 'block';
 
   smelterAnalysisFilters = {};
   smelterAnalysisMultiFilters = { opStatus: new Set(), level: new Set(), rmapStatus: new Set() };
