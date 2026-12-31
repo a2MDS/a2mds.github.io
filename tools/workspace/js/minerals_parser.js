@@ -505,7 +505,20 @@ window.MineralsParser = (function () {
     const cidSet = new Set();
     const cidRegex = /CID\d{6}/i;
 
-    for (let r = 4; r < rows.length; r++) {
+    // Dynamically detect Smelter List header row (fallback to standard row index 3)
+    let headerRowIdx = 3;
+    for (let r = 0; r < Math.min(rows.length, 10); r++) {
+      const row = rows[r];
+      if (!Array.isArray(row)) continue;
+      const joined = row.slice(0, 8).map(v => trimVal(v).toLowerCase()).join(' | ');
+      if ((joined.includes('metal') || joined.includes('광물') || joined.includes('金属') || joined.includes('メタル')) &&
+          (joined.includes('smelter') || joined.includes('제련소') || joined.includes('look-up') || joined.includes('精錬所'))) {
+        headerRowIdx = r;
+        break;
+      }
+    }
+
+    for (let r = headerRowIdx + 1; r < rows.length; r++) {
       const row = rows[r];
       if (!Array.isArray(row)) continue;
       let foundCid = false;
@@ -1753,18 +1766,22 @@ window.MineralsParser = (function () {
       if (!s) return '';
       const low = s.toLowerCase();
       const map = {
+        'artificial graphite': 'Artificial Graphite', '인조흑연': 'Artificial Graphite', '인조 흑연': 'Artificial Graphite', '人造石墨': 'Artificial Graphite', '人造黒鉛': 'Artificial Graphite',
+        'natural graphite': 'Natural Graphite', graphite: 'Natural Graphite', '흑연': 'Natural Graphite', '천연흑연': 'Natural Graphite', '천연 흑연': 'Natural Graphite', '石墨': 'Natural Graphite', '天然石墨': 'Natural Graphite', '黒鉛': 'Natural Graphite',
+        'natural mica': 'Mica', mica: 'Mica', '마이카': 'Mica', '운모': 'Mica', '천연운모': 'Mica', '云母': 'Mica', 'マイカ': 'Mica',
         ta: 'Tantalum', tantalum: 'Tantalum', '탄탈륨': 'Tantalum', '탄탈럼': 'Tantalum', '钽': 'Tantalum', 'タンタル': 'Tantalum',
         sn: 'Tin', tin: 'Tin', '주석': 'Tin', '锡': 'Tin', 'すず': 'Tin', 'スズ': 'Tin',
         au: 'Gold', gold: 'Gold', '금': 'Gold', '金': 'Gold',
         w: 'Tungsten', tungsten: 'Tungsten', '텅스텐': 'Tungsten', '钨': 'Tungsten', 'タングステン': 'Tungsten',
         co: 'Cobalt', cobalt: 'Cobalt', '코발트': 'Cobalt', '钴': 'Cobalt', 'コバルト': 'Cobalt',
-        mica: 'Mica', '마이카': 'Mica', '운모': 'Mica', '云母': 'Mica', 'マイカ': 'Mica',
         cu: 'Copper', copper: 'Copper', '구리': 'Copper', '동': 'Copper', '铜': 'Copper', '銅': 'Copper',
-        'natural graphite': 'Natural Graphite', graphite: 'Natural Graphite', '흑연': 'Natural Graphite', '천연흑연': 'Natural Graphite', '石墨': 'Natural Graphite', '黒鉛': 'Natural Graphite',
         li: 'Lithium', lithium: 'Lithium', '리튬': 'Lithium', '锂': 'Lithium', 'リチウム': 'Lithium',
         ni: 'Nickel', nickel: 'Nickel', '니켈': 'Nickel', '镍': 'Nickel', 'ニッケル': 'Nickel',
         al: 'Aluminum', aluminum: 'Aluminum', aluminium: 'Aluminum', '알루미늄': 'Aluminum', '铝': 'Aluminum', 'アルミニウム': 'Aluminum',
         ag: 'Silver', silver: 'Silver', '은': 'Silver', '银': 'Silver', '銀': 'Silver',
+        pt: 'Platinum', platinum: 'Platinum', '백금': 'Platinum',
+        pd: 'Palladium', palladium: 'Palladium', '팔라듐': 'Palladium',
+        rh: 'Rhodium', rhodium: 'Rhodium', '로듐': 'Rhodium',
         mn: 'Manganese', manganese: 'Manganese', '망간': 'Manganese',
         zn: 'Zinc', zinc: 'Zinc', '아연': 'Zinc',
         pb: 'Lead', lead: 'Lead', '납': 'Lead',
@@ -1772,7 +1789,13 @@ window.MineralsParser = (function () {
       };
       if (map[low]) return map[low];
       for (const [k, v] of Object.entries(map)) {
-        if (k.length >= 3 && low.includes(k)) return v;
+        if (k.length < 3) continue;
+        if (/^[a-z\s]+$/.test(k)) {
+          const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          if (new RegExp(`\\b${escaped}\\b`, 'i').test(low)) return v;
+        } else if (low.includes(k)) {
+          return v;
+        }
       }
       return s;
     };

@@ -1455,7 +1455,8 @@ async function initSmelterModule() {
     renderSmelterViewerTable();
     filterSmelterTableRows();
     renderSmelterHistoryTable();
-    fetchSmelterData('', false);
+    if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+    fetchSmelterData();
   } else {
     if (canMinerals) {
       updateCahraModalUI();
@@ -1565,7 +1566,7 @@ async function fetchSmelterData() {
       await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, canMinerals ? cahraCommonRecords : [], smelterHistoryRows);
       renderSmelterViewerTable();
       filterSmelterTableRows();
-      if (canMinerals && window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+      if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
     }
     return { status: 'success', lastUpdated: smelterCurrentLastUpdated };
   } catch (e) {

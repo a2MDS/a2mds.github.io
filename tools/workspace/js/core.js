@@ -1420,9 +1420,20 @@ function toggleGnbAccountDropdown(e) {
   menu.classList.toggle('show');
 }
 
-async function initializeAuthorizedModules(profile) {
-  const modules = ['initSubstanceModule', 'initApplicationModule', 'initSmelterModule'];
-  await Promise.allSettled(modules.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
+const _lazyInitializedModules = new Set();
+
+function ensureModuleInitializedOnce(fnName) {
+  if (_lazyInitializedModules.has(fnName) || typeof window[fnName] !== 'function') return Promise.resolve();
+  _lazyInitializedModules.add(fnName);
+  return Promise.resolve(window[fnName]()).catch(e => {
+    _lazyInitializedModules.delete(fnName);
+    console.warn(`Module init error (${fnName}):`, e);
+  });
+}
+
+async function initializeAuthorizedModules(_profile) {
+  // UX-03: Reset lazy module registry; actual module init runs on-demand in switchView() for the active tab only
+  _lazyInitializedModules.clear();
 }
 
 function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
@@ -1479,9 +1490,15 @@ function switchView(tabKey, skipSync = false) {
         if (typeof switchSubstSubTab === 'function') switchSubstSubTab('master', firstBtn);
         else firstBtn?.click();
       }
-      if (!skipSync && typeof syncSubstanceData === 'function') syncSubstanceData('', !window.substanceDataset?.length);
+      ensureModuleInitializedOnce('initSubstanceModule').then(() => {
+        if (!skipSync && typeof syncSubstanceData === 'function') syncSubstanceData('', !window.substanceDataset?.length);
+      });
     } else if (normalizedKey === 'imds') {
-      if (!skipSync && !window.applicationDataset?.length && typeof fetchApplicationData === 'function') fetchApplicationData();
+      if (!_lazyInitializedModules.has('initApplicationModule')) {
+        ensureModuleInitializedOnce('initApplicationModule');
+      } else if (!skipSync && !window.applicationDataset?.length && typeof fetchApplicationData === 'function') {
+        fetchApplicationData();
+      }
     } else if (normalizedKey === 'smelter') {
       if (!document.querySelector('#viewSmelter .smelter-sub-pane.active')) {
         const firstBtn = document.getElementById('btnSmelterTabMaster');
@@ -1489,15 +1506,19 @@ function switchView(tabKey, skipSync = false) {
         else firstBtn?.click();
       }
 
-      if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
-        fetchSmelterData('', true);
+      if (!_lazyInitializedModules.has('initSmelterModule')) {
+        ensureModuleInitializedOnce('initSmelterModule');
+      } else if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
+        fetchSmelterData();
       } else {
         if (typeof updateSmelterDashboardCounts === 'function') updateSmelterDashboardCounts();
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();
       }
     } else if (normalizedKey === 'minerals') {
-      if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
-        fetchSmelterData('', true);
+      if (!_lazyInitializedModules.has('initSmelterModule')) {
+        ensureModuleInitializedOnce('initSmelterModule');
+      } else if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
+        fetchSmelterData();
       }
       if (isDemoMinerals) {
         if (!window.mineralsInitialized && typeof window.initMineralsDemoModule === 'function') {
@@ -1572,7 +1593,6 @@ function getActiveWorkspaceTabLabel() {
 
 function openSupportInquiryModal() {
   const profile = getStoredUserProfile() || {};
-  const activeTab = getActiveWorkspaceTabLabel();
 
   let modal = document.getElementById('modalWsSupportInquiry');
   if (!modal) {
@@ -1733,6 +1753,16 @@ function initGlobalTableHeaderSorting() {
     const tbody = table?.querySelector('tbody');
     if (!tr || !tbody) return;
 
+    // Auto-clear sort indicator whenever table rows are externally re-rendered (filter/page/tab change)
+    if (!tbody.dataset.wsSortObserved) {
+      tbody.dataset.wsSortObserved = '1';
+      const obs = new MutationObserver(() => {
+        if (tbody.dataset.wsSorting === '1') return;
+        Array.from(tr.children).forEach(h => h.classList.remove('ws-sort-asc', 'ws-sort-desc'));
+      });
+      obs.observe(tbody, { childList: true });
+    }
+
     const thList = Array.from(tr.children);
     const colIdx = thList.indexOf(th);
     if (colIdx < 0) return;
@@ -1785,7 +1815,9 @@ function initGlobalTableHeaderSorting() {
       }
       frag.appendChild(item.row);
     });
+    tbody.dataset.wsSorting = '1';
     tbody.appendChild(frag);
+    Promise.resolve().then(() => { delete tbody.dataset.wsSorting; });
   });
 }
 

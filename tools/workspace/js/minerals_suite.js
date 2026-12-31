@@ -1439,13 +1439,9 @@ window.MineralsSuite = (function () {
     ensureProjectBackupsLoaded,
     compareSlotsForDisplay,
     getSlotDeclarationMeta,
-    getSlotSmelterModalText,
-    getSlotSmelterVariant,
-    getSlotQualityLabel,
     getSlotQualityEval,
     formatSlotVersionNumber,
-    getActiveSmelterRows,
-    getActiveSheetRows
+    getActiveSmelterRows
   });
 
   const copyUniqueCidsOnly = () => window.MineralsExport.copyCidsFromContainer('#mineralsUniqueSmeltersTable tbody tr', showToast);
@@ -3015,6 +3011,7 @@ window.MineralsSuite = (function () {
     invalidateSmelterCache: () => {
       invalidateSmelterAggregationCache();
       if (state.activeProjectId) {
+        if (state.activeProjectSubTab === 'slots') renderSlotsTable();
         renderAllSmeltersTable();
         renderUniqueSmeltersTable();
       }
