@@ -409,6 +409,9 @@ const closeClsPtGuideModal = () => document.getElementById('clsPtGuideModal')?.s
 // =========================================================================
 async function downloadClassificationExcel() {
   if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return;
+  if (typeof ensureExcelJsLoaded === 'function') {
+    try { await ensureExcelJsLoaded(); } catch (e) { /* handled below */ }
+  }
   if (typeof window.ExcelJS === 'undefined' || typeof window.saveAs === 'undefined') {
     return alert('Excel export library is not loaded.');
   }

@@ -1171,6 +1171,9 @@ function renderAdminContactsTable() {
 }
 
 async function exportRawTableToXlsx({ sheetName, filename, rawRows }) {
+  if (typeof ensureExcelJsLoaded === 'function') {
+    try { await ensureExcelJsLoaded(); } catch (e) { /* handled below */ }
+  }
   if (typeof ExcelJS === 'undefined' || typeof saveAs === 'undefined') {
     showAdminNoticeModal({ title: 'Export Error', message: 'Excel export library is not loaded.', isError: true });
     return;
@@ -1227,6 +1230,9 @@ async function exportRawTableToXlsx({ sheetName, filename, rawRows }) {
 }
 
 async function exportAdminSheetToXlsx({ sheetName, filename, columns, rows }) {
+  if (typeof ensureExcelJsLoaded === 'function') {
+    try { await ensureExcelJsLoaded(); } catch (e) { /* handled below */ }
+  }
   if (typeof ExcelJS === 'undefined' || typeof saveAs === 'undefined') {
     showAdminNoticeModal({ title: 'Export Error', message: 'Excel export library is not loaded.', isError: true });
     return;

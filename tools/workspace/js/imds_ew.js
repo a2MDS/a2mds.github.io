@@ -635,6 +635,7 @@ function resolveRowRevStatus(cellInfos) {
 }
 
 async function parseImdsEwWorkbook(file) {
+  if (typeof ensureExcelJsLoaded === 'function') await ensureExcelJsLoaded();
   if (typeof window.ExcelJS === 'undefined') throw new Error('ExcelJS library is not loaded.');
 
   const workbook = new window.ExcelJS.Workbook();

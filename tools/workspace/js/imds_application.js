@@ -888,6 +888,9 @@ function renderAppReleaseLogModalBody(keyword = '') {
 // =========================================================================
 async function downloadApplicationExcel() {
   if (!(typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin())) return alert('Admin permission required.');
+  if (typeof ensureExcelJsLoaded === 'function') {
+    try { await ensureExcelJsLoaded(); } catch (e) { /* handled below */ }
+  }
   if (typeof window.ExcelJS === 'undefined') return alert('Excel export library is not loaded.');
 
   const btn = document.getElementById('btnAppAdminDownload');

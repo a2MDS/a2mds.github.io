@@ -1408,3 +1408,26 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #adminInquiryTable td.col-multiline {
   vertical-align: top !important;
 }
+
+/* --- [UX-05] Zero-width-impact Table Header Click Sorting --- */
+table.data-table thead tr:first-child th.data-table-th:not(.ws-nosort) {
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+table.data-table thead tr:first-child th.data-table-th:not(.ws-nosort):hover {
+  background-color: #e9eef5;
+}
+table.data-table thead tr:first-child th.data-table-th.ws-sort-asc::after,
+table.data-table thead tr:first-child th.data-table-th.ws-sort-desc::after {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 8px;
+  line-height: 1;
+  color: var(--primary-green);
+  pointer-events: none;
+}
+table.data-table thead tr:first-child th.data-table-th.ws-sort-asc::after { content: '▲'; }
+table.data-table thead tr:first-child th.data-table-th.ws-sort-desc::after { content: '▼'; }

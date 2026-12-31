@@ -15,11 +15,9 @@
 
   <!-- External Libraries (deferred to avoid blocking initial paint) -->
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=6.5">
+  <link rel="stylesheet" href="style.css?v=6.6">
 </head>
 <body>
 
@@ -899,7 +897,7 @@
         <div class="gnb-db-dropdown-menu" id="gnbAccountDropdownMenu"></div>
       </div>
       <a href="https://a2mds.com/library" target="_blank" rel="noopener noreferrer" class="btn-action-soft btn-gnb-support" data-tooltip="Open a2MDS Library">📚 Library</a>
-      <a href="https://m.site.naver.com/2caXL" target="_blank" rel="noopener noreferrer" class="btn-action-soft btn-gnb-support" data-tooltip="Open Customer Support &amp; Inquiry">💬 Support</a>
+      <button type="button" class="btn-action-soft btn-gnb-support" onclick="openSupportInquiryModal()" data-tooltip="Contact a2MDS Support &amp; Consulting">💬 Support</button>
       <button type="button" class="btn-action-soft btn-gnb-logout" onclick="executeLogout()" data-tooltip="Lock session and clear local secure cache">🔒 Logout</button>
     </div>
   </div>
@@ -1709,6 +1707,9 @@
               <span class="viewer-badge" id="mineralsProjectsCountBadge">0 projects</span>
             </div>
             <div class="viewer-actions">
+              <select id="selMineralsProjectYear" class="page-select" style="min-width:98px; height:32px;" onchange="MineralsSuite.onProjectYearChange(this.value)" data-tooltip="Filter projects by year">
+                <option value="">All Years</option>
+              </select>
               <button type="button" class="btn-act btn-save-all" onclick="MineralsSuite.openCreateProjectModal()">+ New Project</button>
               <button type="button" class="btn-action-soft" onclick="MineralsSuite.resetProjectFilters()" data-tooltip="Clear all filters">🧹 Clear</button>
             </div>
@@ -2559,20 +2560,20 @@
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=5.0"></script>
+<script src="js/core.js?v=5.2"></script>
 <script src="js/chemhub.js?v=4.1"></script>
-<script src="js/imds_application.js?v=4.3"></script>
-<script src="js/imds_app_guide.js?v=2.1"></script>
-<script src="js/imds_classification.js?v=2.1"></script>
-<script src="js/imds_ew.js?v=2.1"></script>
+<script src="js/imds_application.js?v=4.4"></script>
+<script src="js/imds_app_guide.js?v=2.2"></script>
+<script src="js/imds_classification.js?v=2.2"></script>
+<script src="js/imds_ew.js?v=2.2"></script>
 <script src="js/smelter.js?v=4.3"></script>
 <script src="js/minerals_parser.js?v=3.5"></script>
 <script src="js/minerals_demo.js?v=1.0"></script>
-<script src="js/minerals_export.js?v=1.0"></script>
+<script src="js/minerals_export.js?v=1.1"></script>
 <script src="js/minerals_report.js?v=1.3"></script>
 <script src="js/minerals_vendors.js?v=1.0"></script>
-<script src="js/minerals_suite.js?v=4.8"></script>
-<script src="js/admin.js?v=1.9"></script>
+<script src="js/minerals_suite.js?v=4.9"></script>
+<script src="js/admin.js?v=2.0"></script>
 
 </body>
 </html>

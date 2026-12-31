@@ -1428,6 +1428,17 @@ async function initializeAuthorizedModules(profile) {
 function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
   const user = typeof userOrTabs === 'object' && !Array.isArray(userOrTabs) ? userOrTabs : { allowedTabs: userOrTabs };
 
+  // UX-03: Only sync the currently active tab on initial unlock/visibility; other tabs load lazily on switchView()
+  const activePanel = document.querySelector('.tab-view-panel.active');
+  const activeKey = activePanel ? activePanel.id.replace(/^view/i, '').toLowerCase() : '';
+
+  const neededKeys = new Set();
+  if (activeKey === 'chemhub') neededKeys.add('chemhub');
+  else if (activeKey === 'imds') neededKeys.add('imds');
+  else if (activeKey === 'smelter') neededKeys.add('smelter');
+  else if (activeKey === 'minerals') neededKeys.add('smelter'); // Minerals needs Smelter master DB
+  else if (!activeKey) neededKeys.add('chemhub');
+
   const syncMap = [
     { key: 'chemhub', fn: 'syncSubstanceData', checkLoaded: () => Boolean(window.substanceDataset?.length) },
     { key: 'imds', fn: 'fetchApplicationData', checkLoaded: () => Boolean(window.applicationDataset?.length) },
@@ -1435,6 +1446,7 @@ function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
   ];
 
   syncMap.forEach(m => {
+    if (!neededKeys.has(m.key)) return;
     if (canAccessTab(m.key, user) && typeof window[m.fn] === 'function') {
       try {
         if (forceAll || !m.checkLoaded || !m.checkLoaded()) {
@@ -1484,6 +1496,9 @@ function switchView(tabKey, skipSync = false) {
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();
       }
     } else if (normalizedKey === 'minerals') {
+      if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
+        fetchSmelterData('', true);
+      }
       if (isDemoMinerals) {
         if (!window.mineralsInitialized && typeof window.initMineralsDemoModule === 'function') {
           window.mineralsInitialized = true;
@@ -1508,9 +1523,277 @@ function switchView(tabKey, skipSync = false) {
 }
 
 // =========================================================================
+// 6B. DYNAMIC LIBRARY LOADER (UX-06) & IN-APP SUPPORT MODAL
+// =========================================================================
+let _excelJsLoadPromise = null;
+function loadExternalScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing) {
+      if (existing.dataset.loaded === '1') return resolve();
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error(`Failed to load ${src}`)), { once: true });
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+    s.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(s);
+  });
+}
+
+async function ensureExcelJsLoaded() {
+  if (typeof window.ExcelJS !== 'undefined' && typeof window.saveAs !== 'undefined') return true;
+  if (!_excelJsLoadPromise) {
+    _excelJsLoadPromise = Promise.all([
+      typeof window.ExcelJS === 'undefined'
+        ? loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js')
+        : Promise.resolve(),
+      typeof window.saveAs === 'undefined'
+        ? loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js')
+        : Promise.resolve()
+    ]).catch(err => {
+      _excelJsLoadPromise = null;
+      throw err;
+    });
+  }
+  await _excelJsLoadPromise;
+  return true;
+}
+
+function getActiveWorkspaceTabLabel() {
+  const activeBtn = document.querySelector('.gnb-tab-btn.active');
+  if (activeBtn) return activeBtn.textContent.replace(/🔒/g, '').trim();
+  const activePanel = document.querySelector('.tab-view-panel.active');
+  return activePanel ? activePanel.id.replace(/^view/i, '') : 'Workspace';
+}
+
+function openSupportInquiryModal() {
+  const profile = getStoredUserProfile() || {};
+  const activeTab = getActiveWorkspaceTabLabel();
+
+  let modal = document.getElementById('modalWsSupportInquiry');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalWsSupportInquiry';
+    modal.className = 'modal-overlay';
+    modal.onclick = e => { if (e.target.id === 'modalWsSupportInquiry') modal.style.display = 'none'; };
+    modal.innerHTML = `
+      <div class="modal-card modal-card-flex" style="max-width:520px; width:94%;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text">💬 Contact Support &amp; Consulting</h3>
+          <button type="button" class="drawer-close" onclick="document.getElementById('modalWsSupportInquiry').style.display='none'">&times;</button>
+        </div>
+        <div class="modal-scroll-body">
+          <div class="modal-grid-2">
+            <div class="modal-field">
+              <label class="text-sm font-medium text-muted">Name</label>
+              <input type="text" id="inpSupportName" placeholder="Your name">
+            </div>
+            <div class="modal-field">
+              <label class="text-sm font-medium text-muted">Company</label>
+              <input type="text" id="inpSupportCompany" placeholder="Company name">
+            </div>
+          </div>
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted">Email *</label>
+            <input type="email" id="inpSupportEmail" readonly style="background:#f1f5f9; color:var(--text-muted);">
+          </div>
+          <div class="modal-field">
+            <label class="text-sm font-medium text-muted">Message *</label>
+            <textarea id="txtSupportMessage" rows="5" placeholder="Describe your question, technical issue, or consulting request..." style="width:100%; padding:8px 10px; border:1px solid var(--border-gray); border-radius:6px; font-family:inherit; font-size:0.875rem; resize:vertical;"></textarea>
+          </div>
+          <p id="lblSupportStatusMsg" class="modal-err-msg"></p>
+        </div>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalWsSupportInquiry').style.display='none'">Close</button>
+          <button type="button" class="btn-act btn-save-all" id="btnSubmitSupportInquiry" onclick="submitSupportInquiryModal()">Send Inquiry</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.name || '';
+  document.getElementById('inpSupportName').value = fullName;
+  document.getElementById('inpSupportCompany').value = profile.company || profile.companyName || profile.company_name || '';
+  document.getElementById('inpSupportEmail').value = profile.email || '';
+  document.getElementById('txtSupportMessage').value = '';
+
+  const msgEl = document.getElementById('lblSupportStatusMsg');
+  if (msgEl) { msgEl.style.display = 'none'; msgEl.textContent = ''; msgEl.style.color = ''; }
+
+  const btn = document.getElementById('btnSubmitSupportInquiry');
+  if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
+
+  modal.style.display = 'flex';
+  setTimeout(() => document.getElementById('txtSupportMessage')?.focus(), 50);
+}
+
+async function submitSupportInquiryModal() {
+  const name = trimVal(document.getElementById('inpSupportName')?.value);
+  const company = trimVal(document.getElementById('inpSupportCompany')?.value) || 'Workspace User';
+  const email = trimVal(document.getElementById('inpSupportEmail')?.value).toLowerCase();
+  const sourcePage = `Workspace - ${getActiveWorkspaceTabLabel()}`;
+  const message = trimVal(document.getElementById('txtSupportMessage')?.value);
+  const msgEl = document.getElementById('lblSupportStatusMsg');
+  const btn = document.getElementById('btnSubmitSupportInquiry');
+
+  const showMsg = (text, isOk = false) => {
+    if (!msgEl) return;
+    msgEl.textContent = text;
+    msgEl.style.color = isOk ? 'var(--primary-green)' : '#dc2626';
+    msgEl.style.display = 'block';
+  };
+
+  if (!email) return showMsg('Active user email not found. Please sign in again.');
+  if (!message) return showMsg('Please enter your inquiry message.');
+  if (!window.supabaseClient) return showMsg('Connection is not ready. Please refresh.');
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+  if (msgEl) msgEl.style.display = 'none';
+
+  try {
+    const { error } = await window.supabaseClient
+      .from('ws_admin_inquiry')
+      .insert([{
+        company,
+        name: name || null,
+        email,
+        source_page: sourcePage,
+        message,
+        status: 'New',
+        contact_id: null,
+        synced_at: null,
+        admin_memo: null
+      }]);
+    if (error) throw error;
+
+    showMsg('Your inquiry has been submitted. Our team will respond shortly.', true);
+    document.getElementById('txtSupportMessage').value = '';
+    setTimeout(() => {
+      const m = document.getElementById('modalWsSupportInquiry');
+      if (m) m.style.display = 'none';
+    }, 1200);
+  } catch (err) {
+    showMsg(err?.message || 'Failed to submit inquiry. Please try again.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
+  }
+}
+
+function initGlobalTableHeaderSorting() {
+  const NON_SORT_LABELS = new Set(['', 'no.', 'no', 'actions', 'action', 'check', 'select']);
+
+  const extractCellSortValue = td => {
+    if (!td) return '';
+    const sel = td.querySelector('select');
+    if (sel) return trimVal(sel.value || sel.options[sel.selectedIndex]?.text || '');
+    const cidEl = td.querySelector('.clickable-cid');
+    if (cidEl) return trimVal(cidEl.getAttribute('data-cid') || cidEl.textContent);
+    const txt = trimVal(td.textContent).replace(/\s+/g, ' ');
+    if (txt) return txt;
+    return trimVal(td.getAttribute('title') || td.querySelector('[data-tooltip]')?.getAttribute('data-tooltip') || '');
+  };
+
+  const compareSortValues = (rawA, rawB, dir) => {
+    const aEmpty = !rawA || rawA === '-';
+    const bEmpty = !rawB || rawB === '-';
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+
+    const pctA = rawA.match(/(\d+(?:\.\d+)?)\s*%/);
+    const pctB = rawB.match(/(\d+(?:\.\d+)?)\s*%/);
+    if (pctA && pctB) {
+      const diff = Number(pctA[1]) - Number(pctB[1]);
+      if (diff !== 0) return dir === 'asc' ? diff : -diff;
+    }
+
+    const numA = Number(rawA.replace(/,/g, ''));
+    const numB = Number(rawB.replace(/,/g, ''));
+    if (!Number.isNaN(numA) && !Number.isNaN(numB) && /^[\d,.\-]+$/.test(rawA) && /^[\d,.\-]+$/.test(rawB)) {
+      return dir === 'asc' ? (numA - numB) : (numB - numA);
+    }
+
+    const cmp = rawA.localeCompare(rawB, 'ko-KR', { numeric: true, sensitivity: 'base' });
+    return dir === 'asc' ? cmp : -cmp;
+  };
+
+  document.addEventListener('click', e => {
+    const th = e.target?.closest?.('table.data-table thead tr:first-child th.data-table-th');
+    if (!th || e.target.closest('button, input, select, a, .ms-inline-icon')) return;
+
+    const label = trimVal(th.textContent).replace(/\s+/g, ' ').toLowerCase();
+    if (NON_SORT_LABELS.has(label)) return;
+
+    const tr = th.parentElement;
+    const table = th.closest('table.data-table');
+    const tbody = table?.querySelector('tbody');
+    if (!tr || !tbody) return;
+
+    const thList = Array.from(tr.children);
+    const colIdx = thList.indexOf(th);
+    if (colIdx < 0) return;
+
+    const dataRows = Array.from(tbody.querySelectorAll(':scope > tr')).filter(row => {
+      if (row.children.length <= colIdx) return false;
+      if (row.querySelector('td.empty-state-row, td[colspan]')) return false;
+      return true;
+    });
+    if (dataRows.length < 2) return;
+
+    // Preserve original DOM order once per rendered batch so 3rd click restores default order
+    const hasOrigStamp = dataRows.every(r => r.dataset.wsOrigIdx !== undefined);
+    if (!hasOrigStamp) {
+      dataRows.forEach((r, idx) => { r.dataset.wsOrigIdx = String(idx); });
+    }
+
+    const nextDir = th.classList.contains('ws-sort-asc')
+      ? 'desc'
+      : (th.classList.contains('ws-sort-desc') ? 'none' : 'asc');
+
+    thList.forEach(h => h.classList.remove('ws-sort-asc', 'ws-sort-desc'));
+    if (nextDir === 'asc') th.classList.add('ws-sort-asc');
+    else if (nextDir === 'desc') th.classList.add('ws-sort-desc');
+
+    const firstHeaderLabel = trimVal(thList[0]?.textContent).toLowerCase();
+    const hasSeqNoCol = firstHeaderLabel === 'no.' || firstHeaderLabel === 'no';
+    const baseNo = hasSeqNoCol ? (parseInt(trimVal(dataRows[0]?.children[0]?.textContent), 10) || 1) : 1;
+
+    const keyed = dataRows.map((row, idx) => ({
+      row,
+      idx,
+      origIdx: parseInt(row.dataset.wsOrigIdx, 10) || 0,
+      val: extractCellSortValue(row.children[colIdx])
+    }));
+
+    if (nextDir === 'none') {
+      keyed.sort((a, b) => a.origIdx - b.origIdx);
+    } else {
+      keyed.sort((a, b) => {
+        const c = compareSortValues(a.val, b.val, nextDir);
+        return c !== 0 ? c : (a.origIdx - b.origIdx);
+      });
+    }
+
+    const frag = document.createDocumentFragment();
+    keyed.forEach((item, i) => {
+      if (hasSeqNoCol && item.row.children[0]) {
+        item.row.children[0].textContent = String(baseNo + i);
+      }
+      frag.appendChild(item.row);
+    });
+    tbody.appendChild(frag);
+  });
+}
+
+// =========================================================================
 // 7. GLOBAL INITIALIZATION & EVENT LISTENERS
 // =========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+  initGlobalTableHeaderSorting();
   const tip = document.getElementById('globalLogTooltip');
   let activeTipTarget = null;
 
@@ -1708,6 +1991,9 @@ Object.assign(window, {
   executePasswordChange,
   applyUserTabPermissions,
   synchronizeAuthorizedData,
+  ensureExcelJsLoaded,
+  openSupportInquiryModal,
+  submitSupportInquiryModal,
   switchView,
   toggleGnbAccountDropdown
 });

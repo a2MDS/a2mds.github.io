@@ -21,6 +21,9 @@ window.MineralsExport = (function () {
       getActiveSheetRows
     } = ctx;
 
+    if (typeof ensureExcelJsLoaded === 'function') {
+      try { await ensureExcelJsLoaded(); } catch (e) { /* handled below */ }
+    }
     if (typeof window.ExcelJS === 'undefined') return showToast('ExcelJS library is not loaded.', true);
     if (!state.activeProjectId) return showToast('No active project selected.', true);
 

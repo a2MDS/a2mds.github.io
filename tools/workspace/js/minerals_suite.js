@@ -58,7 +58,7 @@ window.MineralsSuite = (function () {
     filteredVendorsCount: 0,
 
     filters: {
-      projects: { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
+      projects: { year: '', name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' },
       slots: { tmplName: '', masterName: '', version: '', scope: new Set(), minerals: new Set(), effDate: '', status: new Set(['Pending', 'Submitted']), verify: new Set(), quality: new Set(), remarks: '' },
       allSmelters: { supplier: new Set(), metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '' },
       uniqueSmelters: { metal: '', cid: '', status: new Set(), cahra: new Set(), socs: new Set(), level: new Set(), facility: '', country: '', supplier: new Set() },
@@ -632,9 +632,35 @@ window.MineralsSuite = (function () {
     filterDebounceTimers.projects = setTimeout(renderProjectsDirectory, 120);
   }
 
-  function resetProjectFilters() {
-    state.filters.projects = { name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' };
+  function onProjectYearChange(yearVal) {
+    state.filters.projects.year = trimVal(yearVal);
     state.projectsCurrentPage = 1;
+    renderProjectsDirectory();
+  }
+
+  function syncProjectYearDropdown() {
+    const sel = document.getElementById('selMineralsProjectYear');
+    if (!sel) return;
+    const years = Array.from(new Set(
+      state.projects
+        .filter(p => trimVal(p['Status']) !== 'Deleted')
+        .map(p => (p['Created At'] || '').slice(0, 4))
+        .filter(y => /^\d{4}$/.test(y))
+    )).sort((a, b) => b.localeCompare(a));
+
+    const cur = state.filters.projects.year || '';
+    const optionsHtml = ['<option value="">All Years</option>']
+      .concat(years.map(y => `<option value="${y}"${cur === y ? ' selected' : ''}>${y}</option>`))
+      .join('');
+    if (sel.innerHTML !== optionsHtml) sel.innerHTML = optionsHtml;
+    sel.value = years.includes(cur) ? cur : '';
+  }
+
+  function resetProjectFilters() {
+    state.filters.projects = { year: '', name: '', template: new Set(), declScope: new Set(), creator: '', date: '', status: new Set(), statusChanged: '', remarks: '' };
+    state.projectsCurrentPage = 1;
+    const yearSel = document.getElementById('selMineralsProjectYear');
+    if (yearSel) yearSel.value = '';
     document.querySelectorAll('#mineralsProjectsFilterRow input').forEach(inp => { inp.value = ''; });
     ['template', 'declScope', 'status'].forEach(k => WsDropdown.syncLabel(`projMsText_${k}`, state.filters.projects[k], `projChkAll_${k}`));
     renderProjectsDirectory();
@@ -657,6 +683,7 @@ window.MineralsSuite = (function () {
     const tbody = document.getElementById('mineralsProjectsTableBody');
     if (!tbody) return;
     bindProjectDirectoryInlineEvents(tbody);
+    syncProjectYearDropdown();
 
     const f = state.filters.projects;
     const matched = state.projects.filter(proj => {
@@ -667,6 +694,7 @@ window.MineralsSuite = (function () {
       const pStatusChanged = (proj['Status Changed'] || '').slice(0, 10) || '-';
       const pRemarks = proj['Remarks'] || '';
 
+      if (f.year && !pDate.startsWith(f.year)) return false;
       if (f.name && !pName.toLowerCase().includes(f.name.toLowerCase())) return false;
       if (!checkMultiMatch(proj['Scope'], f.template)) return false;
       if (!checkMultiMatch(proj['Declaration Scope'], f.declScope)) return false;
@@ -1604,12 +1632,54 @@ window.MineralsSuite = (function () {
     modal.style.display = 'flex';
   }
 
+  function showUploadProgressBar(current, total, fileName) {
+    let bar = document.getElementById('mineralsUploadProgressToast');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'mineralsUploadProgressToast';
+      bar.style.cssText = 'position:fixed; bottom:66px; right:20px; z-index:999999; width:320px; background:#ffffff; border:1px solid #cbd5e1; border-left:4px solid #16a34a; border-radius:8px; padding:10px 14px; box-shadow:0 8px 24px rgba(15,23,42,0.16); font-size:0.8rem; color:#1e293b;';
+      bar.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+          <span id="lblMinUploadProgTitle" style="font-weight:600;">Uploading...</span>
+          <span id="lblMinUploadProgPct" class="text-muted font-mono">0%</span>
+        </div>
+        <div id="lblMinUploadProgFile" class="text-xs text-muted cell-ellipsis" style="margin-bottom:6px;"></div>
+        <div style="height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+          <div id="barMinUploadProgFill" style="height:100%; width:0%; background:#16a34a; transition:width 0.2s;"></div>
+        </div>`;
+      document.body.appendChild(bar);
+    }
+    const pct = total > 0 ? Math.round((current / total) * 100) : 0;
+    bar.style.display = 'block';
+    const titleEl = bar.querySelector('#lblMinUploadProgTitle');
+    const pctEl = bar.querySelector('#lblMinUploadProgPct');
+    const fileEl = bar.querySelector('#lblMinUploadProgFile');
+    const fillEl = bar.querySelector('#barMinUploadProgFill');
+    if (titleEl) titleEl.textContent = `Parsing & Uploading (${current}/${total})`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (fileEl) fileEl.textContent = fileName || '';
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  }
+
+  function hideUploadProgressBar() {
+    const bar = document.getElementById('mineralsUploadProgressToast');
+    if (bar) bar.style.display = 'none';
+  }
+
   async function handleIncomingMrtFiles(fileList, forcedSlotId = null) {
     const files = Array.from(fileList || []);
+    if (!files.length) return;
     const targetSlot = files.length === 1 ? forcedSlotId : null;
-    for (let i = 0; i < files.length; i++) {
-      if (files.length > 1) updateSyncBadge(`Uploading (${i + 1}/${files.length})...`);
-      await handleIncomingMrtFile(files[i], targetSlot);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        showUploadProgressBar(i + 1, files.length, files[i].name);
+        if (files.length > 1) updateSyncBadge(`Uploading (${i + 1}/${files.length})...`);
+        // Yield to browser paint loop so progress UI renders smoothly before heavy XLSX parse
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+        await handleIncomingMrtFile(files[i], targetSlot);
+      }
+    } finally {
+      hideUploadProgressBar();
     }
   }
 
@@ -2923,7 +2993,7 @@ window.MineralsSuite = (function () {
 
   return {
     init, initDemo, switchSubTab, switchProjectSubTab, switchSmeltersInnerTab, goToProjectsDirectory, openProjectWorkspace,
-    onProjectFilterChange, resetProjectFilters, goToProjectsPage, changeProjectsPageSize,
+    onProjectFilterChange, onProjectYearChange, resetProjectFilters, goToProjectsPage, changeProjectsPageSize,
     getProjectsCurrentPage: () => state.projectsCurrentPage,
     onSlotFilterChange, resetSlotFilters, downloadSubmissionFile, addSlotContactsToVendor, exportProjectWorkbookExcel, openProjectSummaryReport,
     onAllSmeltersFilterChange, resetAllSmeltersFilters, filterAllSmeltersExceptConf,
