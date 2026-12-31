@@ -36,7 +36,30 @@ window.MineralsParser = (function () {
     return map;
   }
 
+  function parseManualNoCidToken(raw) {
+    const m = trimVal(raw).match(/^No CID\s*\|\s*([^|]*)\|\s*(.*)$/i);
+    if (!m) return null;
+    return { metal: trimVal(m[1]), name: trimVal(m[2]) || 'Unnamed Smelter' };
+  }
+
   function enrichMasterSmelter(cid, masterMap, cols) {
+    const manual = parseManualNoCidToken(cid);
+    if (manual) {
+      return {
+        metal: manual.metal || 'Other',
+        cid,
+        ddStatus: 'Unmatched',
+        cahra: '',
+        socs: '',
+        level: '',
+        facName: `[Manual] ${manual.name}`,
+        country: '',
+        cidHtml: formatCidBadge(cid),
+        statusHtml: getStatusBadge('Unmatched'),
+        cahraHtml: getCahraBadge('')
+      };
+    }
+
     const match = masterMap.get(trimVal(cid).toUpperCase());
     const ddStatus = match ? (match._rmap || 'Identified') : 'Unmatched';
     const metal = match ? (match[cols.metal] || '') : '';
@@ -54,7 +77,7 @@ window.MineralsParser = (function () {
     };
   }
 
-  const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+  const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
   // Declarative Sheet Registry: add new RMI tabs here; only sheets present in the workbook are saved.
   // canonicalHeaders + fallbackHeaderRowIdx enable language-independent parsing (Korean/Chinese/Japanese/EU/etc.).
@@ -159,7 +182,7 @@ window.MineralsParser = (function () {
   // ==========================================
   async function parseMrtFile(file, expectedScope, smelterMasterDb) {
     if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
-    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 50MB limit.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 20MB limit. Please reduce the file size and try again.');
 
     const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
     const templateInfo = detectTemplateAndVersion(workbook);
@@ -470,13 +493,19 @@ window.MineralsParser = (function () {
   // ==========================================
   // 3. SMELTER EXTRACTION & CONFORMANCE EVALUATION
   // ==========================================
+  function isPlaceholderSmelterCell(val) {
+    const s = trimVal(val).toLowerCase();
+    if (!s || s === '-' || s === '0' || s === 'n/a' || s === 'none' || s === 'false') return true;
+    return /^(select\b|smelter\s*look-?up|smelter\s*name|metal\s*\(|country|©|http)/i.test(s);
+  }
+
   function extractUniqueCidsFromSheet(sheet) {
     if (!sheet) return [];
     const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
     const cidSet = new Set();
     const cidRegex = /CID\d{6}/i;
 
-    for (let r = 3; r < rows.length; r++) {
+    for (let r = 4; r < rows.length; r++) {
       const row = rows[r];
       if (!Array.isArray(row)) continue;
       let foundCid = false;
@@ -487,9 +516,27 @@ window.MineralsParser = (function () {
       });
 
       if (!foundCid) {
+        const valB = trimVal(row[1]);
         const valC = trimVal(row[2]);
-        if (/smelter\s*not\s*yet\s*identified/i.test(valC)) cidSet.add('Smelter not yet identified');
-        else if (/smelter\s*not\s*listed/i.test(valC)) cidSet.add('Smelter not listed');
+        const valD = trimVal(row[3]);
+        const valE = trimVal(row[4]);
+
+        if (/smelter\s*not\s*yet\s*identified/i.test(valC) || /smelter\s*not\s*yet\s*identified/i.test(valD)) {
+          cidSet.add('Smelter not yet identified');
+        } else if (/smelter\s*not\s*listed/i.test(valC) || /smelter\s*not\s*listed/i.test(valD)) {
+          cidSet.add('Smelter not listed');
+        } else {
+          // FIX-03: Detect manually entered smelter rows lacking a valid CID
+          const metalClean = isPlaceholderSmelterCell(valB) ? '' : valB;
+          const nameClean = !isPlaceholderSmelterCell(valD)
+            ? valD
+            : (!isPlaceholderSmelterCell(valC) ? valC : '');
+          const countryClean = isPlaceholderSmelterCell(valE) ? '' : valE;
+          if (nameClean || (metalClean && countryClean)) {
+            const labelName = nameClean || countryClean;
+            cidSet.add(`No CID | ${metalClean || 'Other'} | ${labelName}`);
+          }
+        }
       }
     }
     return Array.from(cidSet);
@@ -511,6 +558,11 @@ window.MineralsParser = (function () {
       }
       if (/^smelter\s*not\s*listed$/i.test(cleanItem)) {
         issues.push('Smelter not listed in RMI (Smelter not listed)');
+        hasIssue = true; return;
+      }
+      const manual = parseManualNoCidToken(cleanItem);
+      if (manual) {
+        issues.push(`Manual smelter entry without CID (${manual.metal ? manual.metal + ': ' : ''}${manual.name})`);
         hasIssue = true; return;
       }
 
@@ -764,6 +816,10 @@ window.MineralsParser = (function () {
     if (/^smelter\s*not\s*yet\s*identified$/i.test(clean)) {
       return '<span class="clickable-cid" data-cid="Smelter not yet identified" onclick="copyTextToClipboard(\'Smelter not yet identified\', this, event)" data-tooltip="Smelter not yet identified (Click to copy)">[NYI]</span>';
     }
+    const manual = parseManualNoCidToken(clean);
+    if (manual) {
+      return `<span class="clickable-cid" data-cid="${escapeHtmlAttr(manual.name)}" onclick="copyTextToClipboard(this.getAttribute('data-cid'), this, event)" data-tooltip="Manual smelter entry without CID (Click to copy)">[No CID]</span>`;
+    }
     const safe = escapeHtml(clean);
     return `<span class="clickable-cid" data-cid="${escapeHtmlAttr(clean)}" onclick="copyTextToClipboard(this.getAttribute('data-cid'), this, event)" data-tooltip="Click to copy">${safe}</span>`;
   }
@@ -772,6 +828,8 @@ window.MineralsParser = (function () {
     const clean = trimVal(cid);
     if (/^smelter\s*not\s*listed$/i.test(clean)) return 'Smelter not listed';
     if (/^smelter\s*not\s*yet\s*identified$/i.test(clean)) return 'Smelter not yet identified';
+    const manual = parseManualNoCidToken(clean);
+    if (manual) return `[Manual] ${manual.name}`;
     return rawFacName || 'Unregistered Facility';
   }
 
@@ -1343,7 +1401,7 @@ window.MineralsParser = (function () {
 
   async function parseVendorMasterFile(file, existingVendors) {
     if (!window.XLSX) throw new Error('SheetJS (XLSX) library is not loaded.');
-    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 50MB limit.');
+    if (file && file.size > MAX_UPLOAD_BYTES) throw new Error('File size exceeds the 20MB limit. Please reduce the file size and try again.');
 
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
@@ -1688,6 +1746,121 @@ window.MineralsParser = (function () {
     }
 
     const checks = [completeness, effectiveDate, responseRate, policy];
+
+    // 5. FIX-02 & FIX-03: Smelter List cross-checks (Mineral Consistency + Manual/No-CID detection)
+    const canonicalMineral = raw => {
+      const s = trimVal(raw).replace(/\s*\(\*\)\s*$/g, '').trim();
+      if (!s) return '';
+      const low = s.toLowerCase();
+      const map = {
+        ta: 'Tantalum', tantalum: 'Tantalum', '탄탈륨': 'Tantalum', '탄탈럼': 'Tantalum', '钽': 'Tantalum', 'タンタル': 'Tantalum',
+        sn: 'Tin', tin: 'Tin', '주석': 'Tin', '锡': 'Tin', 'すず': 'Tin', 'スズ': 'Tin',
+        au: 'Gold', gold: 'Gold', '금': 'Gold', '金': 'Gold',
+        w: 'Tungsten', tungsten: 'Tungsten', '텅스텐': 'Tungsten', '钨': 'Tungsten', 'タングステン': 'Tungsten',
+        co: 'Cobalt', cobalt: 'Cobalt', '코발트': 'Cobalt', '钴': 'Cobalt', 'コバルト': 'Cobalt',
+        mica: 'Mica', '마이카': 'Mica', '운모': 'Mica', '云母': 'Mica', 'マイカ': 'Mica',
+        cu: 'Copper', copper: 'Copper', '구리': 'Copper', '동': 'Copper', '铜': 'Copper', '銅': 'Copper',
+        'natural graphite': 'Natural Graphite', graphite: 'Natural Graphite', '흑연': 'Natural Graphite', '천연흑연': 'Natural Graphite', '石墨': 'Natural Graphite', '黒鉛': 'Natural Graphite',
+        li: 'Lithium', lithium: 'Lithium', '리튬': 'Lithium', '锂': 'Lithium', 'リチウム': 'Lithium',
+        ni: 'Nickel', nickel: 'Nickel', '니켈': 'Nickel', '镍': 'Nickel', 'ニッケル': 'Nickel',
+        al: 'Aluminum', aluminum: 'Aluminum', aluminium: 'Aluminum', '알루미늄': 'Aluminum', '铝': 'Aluminum', 'アルミニウム': 'Aluminum',
+        ag: 'Silver', silver: 'Silver', '은': 'Silver', '银': 'Silver', '銀': 'Silver',
+        mn: 'Manganese', manganese: 'Manganese', '망간': 'Manganese',
+        zn: 'Zinc', zinc: 'Zinc', '아연': 'Zinc',
+        pb: 'Lead', lead: 'Lead', '납': 'Lead',
+        fe: 'Iron', iron: 'Iron', '철': 'Iron'
+      };
+      if (map[low]) return map[low];
+      for (const [k, v] of Object.entries(map)) {
+        if (k.length >= 3 && low.includes(k)) return v;
+      }
+      return s;
+    };
+
+    const smRows = Array.isArray(backup?.smelterList)
+      ? backup.smelterList
+      : (Array.isArray(backup?.sheets?.smelterList?.rows) ? backup.sheets.smelterList.rows : null);
+    if (smRows) {
+      const headerSet = new Set();
+      smRows.forEach(r => { if (r && typeof r === 'object') Object.keys(r).forEach(k => headerSet.add(k)); });
+      const headers = Array.from(headerSet);
+      const findH = (re, fallbackIdx) => headers.find(h => re.test(h)) || headers[fallbackIdx] || '';
+      const hCidInput = findH(/input\s*column|smelter\s*id.*input/i, 0);
+      const hMetal = findH(/^metal|광물|金属|メタル/i, 1);
+      const hLookup = findH(/look-?up|조회/i, 2);
+      const hName = findH(/smelter\s*name|제련소명|精錬所/i, 3);
+      const hCountry = findH(/country|국가|国家|国/i, 4);
+      const hCidStd = findH(/smelter\s*identification(?!.*input)|smelter\s*id(?!.*input)/i, 5);
+      const cidRe = /CID\d{6}/i;
+
+      const reportedMineralSet = new Set();
+      const manualNoCidList = [];
+
+      smRows.forEach(rowObj => {
+        if (!rowObj || typeof rowObj !== 'object') return;
+        const vals = Object.values(rowObj).map(trimVal);
+        const hasCid = [rowObj[hCidInput], rowObj[hCidStd], ...vals].some(v => cidRe.test(trimVal(v)));
+        const lookupVal = trimVal(rowObj[hLookup]);
+        const nameVal = trimVal(rowObj[hName]);
+        const countryVal = trimVal(rowObj[hCountry]);
+        const rawMetal = trimVal(rowObj[hMetal]);
+        const metalCanon = isPlaceholderSmelterCell(rawMetal) ? '' : canonicalMineral(rawMetal);
+        const isReserved = /smelter\s*not\s*yet\s*identified|smelter\s*not\s*listed/i.test(lookupVal)
+          || /smelter\s*not\s*yet\s*identified|smelter\s*not\s*listed/i.test(nameVal);
+
+        const cleanName = !isPlaceholderSmelterCell(nameVal)
+          ? nameVal
+          : (!isPlaceholderSmelterCell(lookupVal) ? lookupVal : '');
+        const cleanCountry = isPlaceholderSmelterCell(countryVal) ? '' : countryVal;
+        const isActiveRow = hasCid || isReserved || Boolean(cleanName) || Boolean(metalCanon && cleanCountry);
+
+        if (!isActiveRow) return;
+        if (metalCanon) reportedMineralSet.add(metalCanon);
+
+        if (!hasCid && !isReserved) {
+          const entryLabel = metalCanon ? `${metalCanon}: ${cleanName || cleanCountry}` : (cleanName || cleanCountry);
+          if (entryLabel && !manualNoCidList.includes(entryLabel)) {
+            manualNoCidList.push(entryLabel);
+          }
+        }
+      });
+
+      // FIX-02: Mineral Consistency
+      const declaredSet = new Set((summary.declaredMinerals || []).map(canonicalMineral).filter(Boolean));
+      let mineralConsistency;
+      if (!declaredSet.size && !reportedMineralSet.size) {
+        mineralConsistency = { key: 'mineralConsistency', label: 'Mineral Consistency', status: 'N/A', detail: 'No declared or reported minerals' };
+      } else {
+        const missingInSmelter = Array.from(declaredSet).filter(m => !reportedMineralSet.has(m));
+        const undeclaredInSmelter = Array.from(reportedMineralSet).filter(m => !declaredSet.has(m));
+        const mismatchLines = [];
+        if (missingInSmelter.length) mismatchLines.push(`Declared Yes, 0 smelters: ${missingInSmelter.join(', ')}`);
+        if (undeclaredInSmelter.length) mismatchLines.push(`In Smelter List, not declared: ${undeclaredInSmelter.join(', ')}`);
+        mineralConsistency = mismatchLines.length
+          ? { key: 'mineralConsistency', label: 'Mineral Consistency', status: 'NOK', detail: mismatchLines.join('\n') }
+          : { key: 'mineralConsistency', label: 'Mineral Consistency', status: 'OK', detail: `Matches Smelter List (${Array.from(declaredSet).join(', ')})` };
+      }
+      checks.push(mineralConsistency);
+
+      // FIX-03: Retroactive Quality Check for Manual / No-CID rows
+      if (manualNoCidList.length > 0) {
+        const preview = manualNoCidList.slice(0, 3).join(', ') + (manualNoCidList.length > 3 ? ` +${manualNoCidList.length - 3}` : '');
+        checks.push({
+          key: 'manualNoCid',
+          label: 'Smelter CIDs',
+          status: 'NOK',
+          detail: `${manualNoCidList.length} manual row(s) without CID (${preview})`
+        });
+      } else {
+        checks.push({
+          key: 'manualNoCid',
+          label: 'Smelter CIDs',
+          status: 'OK',
+          detail: 'All smelter rows have valid CID or standard status'
+        });
+      }
+    }
+
     const hasNok = checks.some(c => c.status === 'NOK');
     return {
       overall: hasNok ? 'Attention Required' : 'Acceptable',

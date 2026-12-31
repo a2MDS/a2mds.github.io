@@ -2539,7 +2539,9 @@ window.MineralsSuite = (function () {
       completeness: 'Green (OK): Checker D2 = 0\nYellow (NOK): Checker D2 > 0 or invalid\nGray (N/A): Checker D2 not recorded',
       effectiveDate: 'Green (OK): Within 10 months\nYellow (NOK): Blank, future, or >10 mos',
       responseRate: 'Green (OK): All minerals are 100%\nYellow (NOK): Any mineral below 100%\nGray (N/A): All rates are blank',
-      policy: 'Green (OK): Question A is "Yes"\nYellow (NOK): Question A is not "Yes"\nGray (N/A): Question A is blank'
+      policy: 'Green (OK): Question A is "Yes"\nYellow (NOK): Question A is not "Yes"\nGray (N/A): Question A is blank',
+      mineralConsistency: 'Green (OK): Declared minerals match Smelter List\nYellow (NOK): Mismatch between Declaration and Smelter List\nGray (N/A): No declared or reported minerals',
+      manualNoCid: 'Green (OK): All smelter rows have valid CID or standard status\nYellow (NOK): Manual smelter row(s) entered without CID'
     };
     const renderHelpIcon = tip => {
       if (!tip) return '';
@@ -2553,7 +2555,7 @@ window.MineralsSuite = (function () {
       tbody.innerHTML = evalRes.checks.map(chk => {
         const rawDetail = cleanVal(chk.detail);
         const displayDetail = BLANK_PLACEHOLDERS.has(rawDetail) ? '' : rawDetail;
-        let detailHtml = escapeHtml(displayDetail);
+        let detailHtml = escapeHtml(displayDetail).replace(/\n/g, '<br>');
         if (chk.key === 'completeness' && chk.subtext) {
           detailHtml = displayDetail
             ? `<div>${escapeHtml(displayDetail)}</div><div class="text-xs text-muted">${escapeHtml(chk.subtext)}</div>`
