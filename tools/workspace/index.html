@@ -17,7 +17,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=7.1">
+  <link rel="stylesheet" href="style.css?v=7.2">
 </head>
 <body>
 
@@ -1142,6 +1142,14 @@
             <span class="viewer-badge" id="substMilestonesBadgeCount">0 items</span>
           </div>
           <div class="viewer-actions flex-start gap-2">
+            <div class="multiselect-container" style="min-width:170px;">
+              <button type="button" class="multiselect-btn" id="substMilestonesDomainBtn" onclick="toggleSubstMilestonesDomainDropdown()" style="height:32px;">
+                <span class="multiselect-btn-text" id="substMilestonesDomainText">All Domains</span>
+                <span class="text-xs text-muted">▼</span>
+              </button>
+              <div class="multiselect-dropdown" id="substMilestonesDomainDropdown"></div>
+            </div>
+            <button type="button" class="btn-action-soft" onclick="resetSubstMilestonesFilter()" data-tooltip="Clear domain filter">🧹 Clear</button>
             <button type="button" class="btn-act btn-save-all" id="btnMilestonesAddDomain" style="display:none;" onclick="openMilestoneModal(null, 'new_domain')" data-tooltip="Admin Only: Add a new domain row">+ Add New Domain</button>
             <button type="button" class="btn-logout" id="btnMilestonesDeleteDomain" style="display:none;" onclick="openDeleteDomainModal()" data-tooltip="Admin Only: Delete an entire domain row">🗑️ Delete Domain</button>
           </div>
@@ -2577,7 +2585,7 @@
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/core.js?v=5.9"></script>
-<script src="js/chemhub.js?v=4.1"></script>
+<script src="js/chemhub.js?v=4.2"></script>
 <script src="js/imds_application.js?v=4.4"></script>
 <script src="js/imds_app_guide.js?v=2.2"></script>
 <script src="js/imds_classification.js?v=2.2"></script>

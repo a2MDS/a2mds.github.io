@@ -54,6 +54,7 @@ let substRegNewsCurrentPage = 1, substRegNewsPageSize = 50;
 // Compliance Milestones States (Supabase: ws_compliance_milestones)
 let substMilestonesRawData = [];
 let substMilestonesInitialScrolled = false;
+const substMilestonesDomainFilter = new Set();
 
 // =========================================================================
 // 1. HELPERS & NAVIGATION
@@ -1845,6 +1846,56 @@ async function loadAndRenderMilestones(forceRefresh = false) {
   }
 }
 
+function getSortedMilestoneDomains() {
+  const domainMetaMap = new Map();
+  (substMilestonesRawData || []).forEach(item => {
+    const dom = trimVal(item.domain);
+    if (!dom) return;
+    const ord = Number(item.domain_order) || 9999;
+    if (!domainMetaMap.has(dom) || ord < domainMetaMap.get(dom).order) {
+      domainMetaMap.set(dom, { domain: dom, order: ord });
+    }
+  });
+  return Array.from(domainMetaMap.values())
+    .sort((a, b) => a.order - b.order || a.domain.localeCompare(b.domain))
+    .map(d => d.domain);
+}
+
+function syncSubstMilestonesDomainLabel() {
+  const txtEl = document.getElementById('substMilestonesDomainText');
+  if (!txtEl) return;
+  if (substMilestonesDomainFilter.size === 0) {
+    txtEl.textContent = 'All Domains';
+  } else {
+    WsDropdown.syncLabel('substMilestonesDomainText', substMilestonesDomainFilter, 'substMilestonesDomainChkAll');
+  }
+}
+
+function toggleSubstMilestonesDomainDropdown() {
+  WsDropdown.toggle('substMilestonesDomainDropdown', 'substMilestonesDomainBtn', dd => {
+    const presetDomains = getSortedMilestoneDomains();
+    WsDropdown.populate(dd, {
+      presetValues: presetDomains,
+      selectedSet: substMilestonesDomainFilter,
+      textId: 'substMilestonesDomainText',
+      chkAllId: 'substMilestonesDomainChkAll',
+      cleanFn: trimVal,
+      includeBlank: false,
+      onSync: () => syncSubstMilestonesDomainLabel(),
+      onChange: () => {
+        syncSubstMilestonesDomainLabel();
+        renderSubstMilestonesTable();
+      }
+    });
+  });
+}
+
+function resetSubstMilestonesFilter() {
+  substMilestonesDomainFilter.clear();
+  syncSubstMilestonesDomainLabel();
+  renderSubstMilestonesTable();
+}
+
 function renderSubstMilestonesTable() {
   const wrapper = document.getElementById('substTimelineWrapper');
   const countBadge = document.getElementById('substMilestonesBadgeCount');
@@ -1852,15 +1903,38 @@ function renderSubstMilestonesTable() {
 
   const isAdmin = typeof isWorkspaceAdmin === 'function' && isWorkspaceAdmin();
   updateChemhubAdminUI();
-  if (countBadge) countBadge.textContent = `${substMilestonesRawData.length} items`;
 
   if (!substMilestonesRawData?.length) {
+    if (countBadge) countBadge.textContent = '0 items';
     wrapper.innerHTML = '<div class="empty-state-row text-sm">No Regulatory Milestones available.</div>';
     return;
   }
 
+  // Prune any deleted domains from active filter
+  const validDomains = new Set(getSortedMilestoneDomains());
+  let filterPruned = false;
+  Array.from(substMilestonesDomainFilter).forEach(d => {
+    if (!validDomains.has(d)) { substMilestonesDomainFilter.delete(d); filterPruned = true; }
+  });
+  if (filterPruned) syncSubstMilestonesDomainLabel();
+
+  const filteredItems = substMilestonesDomainFilter.size > 0
+    ? substMilestonesRawData.filter(item => substMilestonesDomainFilter.has(trimVal(item.domain)))
+    : substMilestonesRawData;
+
+  if (countBadge) {
+    countBadge.textContent = substMilestonesDomainFilter.size > 0
+      ? `${filteredItems.length} / ${substMilestonesRawData.length} items`
+      : `${substMilestonesRawData.length} items`;
+  }
+
+  if (!filteredItems.length) {
+    wrapper.innerHTML = '<div class="empty-state-row text-sm">No matching milestones for the selected domain(s).</div>';
+    return;
+  }
+
   const ymSet = new Set(), domainMetaMap = new Map(), cellEventsMap = new Map();
-  substMilestonesRawData.forEach(item => {
+  filteredItems.forEach(item => {
     const dom = trimVal(item.domain), ym = trimVal(item.target_ym);
     if (!dom || !/^\d{4}-\d{2}$/.test(ym)) return;
     ymSet.add(ym);
