@@ -731,11 +731,16 @@ async function recordSupabaseLastLogin(userId) {
   }
 }
 
-async function executeLogout() {
+async function executeLogout(reason = '') {
+  stopIdleSessionMonitor();
   window.__wsAuthenticated = false;
   if (authOverlayGuardObserver) {
     authOverlayGuardObserver.disconnect();
     authOverlayGuardObserver = null;
+  }
+
+  if (reason) {
+    try { sessionStorage.setItem('ws_logout_reason', reason); } catch (_) {}
   }
 
   const lockEl = document.getElementById('authLockOverlay');
@@ -750,6 +755,139 @@ async function executeLogout() {
   const dbs = ['clearSubstIndexedDB', 'clearAppIndexedDB', 'clearSmelterIndexedDB'];
   await Promise.allSettled(dbs.filter(fn => typeof window[fn] === 'function').map(fn => window[fn]()));
   window.location.reload();
+}
+
+// =========================================================================
+// 4B. 30-MINUTE IDLE SESSION TIMEOUT MONITOR (SEC-07)
+// =========================================================================
+const WS_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const WS_IDLE_WARNING_MS = 28 * 60 * 1000;
+const WS_IDLE_STORAGE_KEY = 'ws_last_activity_at';
+let _wsIdleCheckTimer = null;
+let _wsIdleCountdownTimer = null;
+let _wsIdleLastWriteAt = 0;
+let _wsIdleListenersBound = false;
+
+function readLastActivityTs() {
+  try {
+    const raw = Number(localStorage.getItem(WS_IDLE_STORAGE_KEY));
+    if (Number.isFinite(raw) && raw > 0) return raw;
+  } catch (_) {}
+  return Date.now();
+}
+
+function recordIdleActivity(force = false) {
+  if (!window.__wsAuthenticated) return;
+  const now = Date.now();
+  if (!force && (now - _wsIdleLastWriteAt < 15000)) return;
+  _wsIdleLastWriteAt = now;
+  try { localStorage.setItem(WS_IDLE_STORAGE_KEY, String(now)); } catch (_) {}
+}
+
+function hideIdleWarningModal() {
+  if (_wsIdleCountdownTimer) {
+    clearInterval(_wsIdleCountdownTimer);
+    _wsIdleCountdownTimer = null;
+  }
+  const modal = document.getElementById('modalWsIdleWarning');
+  if (modal) modal.style.display = 'none';
+}
+
+function showIdleWarningModal() {
+  let modal = document.getElementById('modalWsIdleWarning');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalWsIdleWarning';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1000002';
+    modal.innerHTML = `
+      <div class="modal-card" style="max-width:420px; width:92%;">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text">⏱️ Session Expiring Soon</h3>
+        </div>
+        <p id="lblWsIdleWarningMsg" class="text-body text-sm" style="margin:0 0 14px; line-height:1.55;"></p>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" onclick="executeLogout('idle_timeout')">Logout Now</button>
+          <button type="button" class="btn-act btn-save-all" id="btnWsIdleStaySignedIn" onclick="staySignedInFromIdleWarning()">Stay Signed In</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  const updateCountdownText = () => {
+    const leftSec = Math.max(0, Math.ceil((WS_IDLE_TIMEOUT_MS - (Date.now() - readLastActivityTs())) / 1000));
+    const mm = Math.floor(leftSec / 60);
+    const ss = String(leftSec % 60).padStart(2, '0');
+    const lbl = document.getElementById('lblWsIdleWarningMsg');
+    if (lbl) {
+      lbl.textContent = `Your session will expire in ${mm}:${ss} due to inactivity. Click "Stay Signed In" to continue working.`;
+    }
+    if (leftSec <= 0) {
+      hideIdleWarningModal();
+      executeLogout('idle_timeout');
+    }
+  };
+
+  if (modal.style.display !== 'flex') {
+    modal.style.display = 'flex';
+    updateCountdownText();
+    if (_wsIdleCountdownTimer) clearInterval(_wsIdleCountdownTimer);
+    _wsIdleCountdownTimer = setInterval(updateCountdownText, 1000);
+  }
+}
+
+function staySignedInFromIdleWarning() {
+  recordIdleActivity(true);
+  hideIdleWarningModal();
+}
+
+function checkIdleSessionTimeout() {
+  if (!window.__wsAuthenticated) return;
+  const elapsed = Date.now() - readLastActivityTs();
+  if (elapsed >= WS_IDLE_TIMEOUT_MS) {
+    hideIdleWarningModal();
+    executeLogout('idle_timeout');
+  } else if (elapsed >= WS_IDLE_WARNING_MS) {
+    showIdleWarningModal();
+  } else {
+    hideIdleWarningModal();
+  }
+}
+
+function handleIdleUserEvent() {
+  const modal = document.getElementById('modalWsIdleWarning');
+  if (modal && modal.style.display === 'flex') return; // require explicit Stay Signed In click while warning is open
+  recordIdleActivity(false);
+}
+
+function startIdleSessionMonitor() {
+  recordIdleActivity(true);
+  if (!_wsIdleListenersBound) {
+    _wsIdleListenersBound = true;
+    ['click', 'keydown', 'mousedown', 'mousemove', 'scroll', 'touchstart'].forEach(ev => {
+      window.addEventListener(ev, handleIdleUserEvent, { passive: true });
+    });
+    window.addEventListener('storage', e => {
+      if (e.key === WS_IDLE_STORAGE_KEY && window.__wsAuthenticated) {
+        checkIdleSessionTimeout();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && window.__wsAuthenticated) {
+        checkIdleSessionTimeout();
+      }
+    });
+  }
+  if (_wsIdleCheckTimer) clearInterval(_wsIdleCheckTimer);
+  _wsIdleCheckTimer = setInterval(checkIdleSessionTimeout, 10000);
+}
+
+function stopIdleSessionMonitor() {
+  if (_wsIdleCheckTimer) {
+    clearInterval(_wsIdleCheckTimer);
+    _wsIdleCheckTimer = null;
+  }
+  hideIdleWarningModal();
 }
 
 let pending2faContext = null;
@@ -1004,6 +1142,7 @@ async function executePasswordResetVerify() {
     try {
       await supabaseClient.rpc('reset_ws_login_failure', { p_update_last_login: false });
       await supabaseClient.rpc('clear_ws_must_change_password');
+      await supabaseClient.rpc('revoke_ws_2fa_devices', { p_keep_device_id: null });
     } catch (resetErr) {
       console.warn('Failure counter / flag reset warning:', resetErr);
     }
@@ -1033,6 +1172,7 @@ async function completeWorkspaceUnlock(sbUser) {
   await enrichProfileFromWsProfiles(profile);
   setStoredUserProfile(profile);
   enableAuthOverlayGuard();
+  startIdleSessionMonitor();
   recordSupabaseLastLogin(sbUser.id);
 
   await initializeAuthorizedModules(profile);
@@ -1291,8 +1431,9 @@ async function executePasswordChange() {
 
     try {
       await supabaseClient.rpc('clear_ws_must_change_password');
+      await supabaseClient.rpc('revoke_ws_2fa_devices', { p_keep_device_id: null });
     } catch (flagErr) {
-      console.warn('Clear must_change_pw warning:', flagErr);
+      console.warn('Clear must_change_pw / revoke 2FA warning:', flagErr);
     }
 
     isForcedPasswordChange = false;
@@ -1965,6 +2106,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         await enrichProfileFromWsProfiles(profile);
         setStoredUserProfile(profile);
         enableAuthOverlayGuard();
+        startIdleSessionMonitor();
         await initializeAuthorizedModules(profile);
         applyUserTabPermissions(profile, true);
         synchronizeAuthorizedData(profile, false);
@@ -1980,6 +2122,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (lockEl) lockEl.style.display = 'flex';
+  try {
+    const logoutReason = sessionStorage.getItem('ws_logout_reason');
+    if (logoutReason === 'idle_timeout') {
+      sessionStorage.removeItem('ws_logout_reason');
+      setAuthNotice(document.getElementById('authErrorMsg'), 'Signed out automatically after 30 minutes of inactivity.');
+    }
+  } catch (_) {}
   setTimeout(() => document.getElementById('authUserIdInput')?.focus(), 50);
 });
 
@@ -2018,6 +2167,7 @@ Object.assign(window, {
   resendPasswordResetOtp,
   executePasswordResetVerify,
   executeLogout,
+  staySignedInFromIdleWarning,
   openPasswordModal,
   closePasswordModal,
   executePasswordChange,

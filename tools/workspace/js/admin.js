@@ -3,8 +3,6 @@
  * 4 Domains: Users (ws_profiles: WS + APA) | Contacts (ws_admin_contact) | Inquiry (ws_admin_inquiry) | Channels (ws_monitoring_channels)
  */
 
-const PROTECTED_SUPER_ADMIN_EMAIL = 'jpahn@a2mds.com';
-
 const ADMIN_ACTION_ICONS = window.WS_ACTION_ICONS;
 
 const ADMIN_TAB_META = {
@@ -62,7 +60,10 @@ function ensureAdminAccess() {
 }
 
 function isProtectedSuperAdmin(email) {
-  return trimVal(email).toLowerCase() === PROTECTED_SUPER_ADMIN_EMAIL;
+  const target = trimVal(email).toLowerCase();
+  if (!target) return false;
+  const selfEmail = trimVal(typeof getStoredUserProfile === 'function' ? getStoredUserProfile()?.email : '').toLowerCase();
+  return Boolean(selfEmail && target === selfEmail);
 }
 
 function showAdminNoticeModal({ title = 'Notice', message = '', isError = false }) {
@@ -641,8 +642,8 @@ async function sendTestWeeklyDigest() {
   try {
     const { data: sessionData } = await window.supabaseClient.auth.getSession();
     const token = sessionData?.session?.access_token;
-    const adminEmail = sessionData?.session?.user?.email || PROTECTED_SUPER_ADMIN_EMAIL;
-    if (!token) throw new Error('Active session token not found.');
+    const adminEmail = sessionData?.session?.user?.email || '';
+    if (!token || !adminEmail) throw new Error('Active admin session not found.');
 
     const resp = await fetch(`${SUPABASE_URL}/functions/v1/send-weekly-digest`, {
       method: 'POST',
