@@ -107,7 +107,7 @@ body {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   padding: 8px 12px; font-size: 0.80rem; font-weight: 600; text-decoration: none;
   border-radius: 6px; border: 1px solid var(--border-gray); background: var(--bg-slate);
-  color: var(--text-body); transition: all 0.2s ease;
+  color: var(--text-body); transition: all 0.2s ease; cursor: pointer;
 }
 .auth-support-btn:hover { background: #f1f5f9; border-color: var(--border-darker); color: var(--text-main); }
 .auth-input-field {

@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>a2MDS Workspace — Legal, Privacy &amp; Data Security</title>
+  <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root {
+      --primary-green: #16a34a;
+      --primary-green-hover: #15803d;
+      --border-gray: #e2e8f0;
+      --text-main: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --bg-page: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-body);
+      line-height: 1.7;
+      word-break: keep-all;
+    }
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border-gray);
+      padding: 12px 24px;
+    }
+    .top-bar-inner {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-logo-box {
+      display: inline-flex;
+      align-items: center;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #111827;
+      padding-bottom: 3px;
+      border-bottom: 2.5px solid var(--primary-green);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .brand-logo-badge {
+      background: var(--primary-green);
+      color: #ffffff;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-size: 1rem;
+      margin-right: 4px;
+    }
+    .brand-logo-text-green {
+      color: var(--primary-green);
+      margin-left: 5px;
+    }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nav-link {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-body);
+      text-decoration: none;
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+    .nav-link:hover {
+      background: #f1f5f9;
+      color: var(--primary-green);
+    }
+    .lang-toggle {
+      display: inline-flex;
+      background: #f1f5f9;
+      border: 1px solid var(--border-gray);
+      border-radius: 6px;
+      padding: 2px;
+    }
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .lang-btn.active {
+      background: var(--primary-green);
+      color: #ffffff;
+    }
+    .container {
+      max-width: 900px;
+      margin: 28px auto 56px;
+      padding: 0 20px;
+    }
+    .page-header {
+      margin-bottom: 24px;
+    }
+    .page-header h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+      color: var(--text-main);
+    }
+    .page-header p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid var(--border-gray);
+      border-radius: 10px;
+      padding: 26px 28px;
+      margin-bottom: 22px;
+      scroll-margin-top: 76px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.2rem;
+      color: var(--text-main);
+      padding-left: 10px;
+      border-left: 4px solid var(--primary-green);
+    }
+    .card h3 {
+      margin: 18px 0 6px;
+      font-size: 0.98rem;
+      color: var(--text-main);
+    }
+    .card p {
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+    }
+    .card ul {
+      margin: 4px 0 12px;
+      padding-left: 20px;
+      font-size: 0.92rem;
+    }
+    .card li {
+      margin-bottom: 5px;
+    }
+    .highlight-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 13px 16px;
+      margin: 12px 0;
+      font-size: 0.9rem;
+      color: #14532d;
+    }
+    .footer {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      padding-top: 12px;
+      border-top: 1px solid var(--border-gray);
+    }
+    .footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .footer a:hover {
+      color: var(--primary-green);
+      text-decoration: underline;
+    }
+    .lang-section { display: none; }
+    .lang-section.active { display: block; }
+    @media print {
+      .top-bar { display: none; }
+      body { background: #ffffff; }
+      .card { border: none; padding: 12px 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box">
+        <span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span>
+      </a>
+      <div class="nav-actions">
+        <a href="#terms" class="nav-link" id="navTerms">Terms</a>
+        <a href="#privacy" class="nav-link" id="navPrivacy">Privacy</a>
+        <a href="#security" class="nav-link" id="navSecurity">Data Security</a>
+        <div class="lang-toggle">
+          <button type="button" class="lang-btn active" id="btnEn" onclick="setLang('en')">English</button>
+          <button type="button" class="lang-btn" id="btnKo" onclick="setLang('ko')">한국어</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== ENGLISH ==================== -->
+    <div id="contentEn" class="lang-section active">
+      <div class="page-header">
+        <h1>a2MDS Workspace Legal &amp; Security Policies</h1>
+        <p>Effective Date: January 1, 2027 · Operated by a2MDS Consulting</p>
+      </div>
+
+      <section id="terms" class="card">
+        <h2>1. Terms of Service</h2>
+        <h3>1.1 Service Scope</h3>
+        <p>a2MDS Workspace provides web-based chemical compliance, IMDS reference, and responsible minerals management tools operated by a2MDS Consulting. Available modules and access scope are determined by each user's assigned plan or service agreement.</p>
+        <h3>1.2 Account Use &amp; Responsibilities</h3>
+        <ul>
+          <li>Accounts are issued to authorized corporate users and must not be shared with unauthorized third parties.</li>
+          <li>Users are responsible for maintaining the confidentiality of their credentials and completing required two-factor authentication (2FA).</li>
+        </ul>
+        <h3>1.3 Reference Data Disclaimer</h3>
+        <p>Regulatory lists (REACH, GADSL, POPs, K-REACH, IMDS rules, RMI smelter lists, CAHRA/SoCs) are compiled for practical engineering reference. Users must always verify official original publications from the respective regulatory authorities (ECHA, IMDS, RMI, etc.) before making binding legal or customer submissions.</p>
+        <h3>1.4 Subscription Expiration</h3>
+        <p>When a paid subscription expires without renewal, access to paid modules is suspended while access to eligible free modules may remain available according to account status.</p>
+      </section>
+
+      <section id="privacy" class="card">
+        <h2>2. Privacy Policy</h2>
+        <h3>2.1 Information We Collect</h3>
+        <ul>
+          <li><strong>Account Information:</strong> First Name, Last Name, Company Name, Corporate Email Address.</li>
+          <li><strong>Security &amp; Audit Records:</strong> 2FA device identifier, browser User-Agent, sign-in/sign-out timestamps, password change timestamps, and project activity logs.</li>
+          <li><strong>Uploaded Supplier Files (Paid Module):</strong> Contact names and business emails contained within supplier CMRT/EMRT/AMRT declarations uploaded by the customer.</li>
+        </ul>
+        <h3>2.2 Purpose of Processing</h3>
+        <p>Collected data is used strictly for account authentication, tenant-isolated workspace operation, security auditing, customer support, and service notifications (such as subscription expiry reminders and optional weekly briefings).</p>
+        <h3>2.3 No Third-Party Sale &amp; Infrastructure Processors</h3>
+        <p>a2MDS Consulting does not sell or disclose user personal information to third parties for marketing. Service infrastructure is operated via trusted cloud hosting and transactional email providers under industry-standard security controls; a sub-processor list is available upon customer request.</p>
+        <h3>2.4 Data Retention &amp; Contact</h3>
+        <p>Account and operational data are retained during the active service period and deleted upon termination request in accordance with applicable laws. For privacy inquiries or deletion requests, please contact us via <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer">a2mds.com/contact</a>.</p>
+      </section>
+
+      <section id="security" class="card">
+        <h2>3. Data Security &amp; Supply Chain Confidentiality</h2>
+        <div class="highlight-box">
+          <strong>Strict Confidentiality Commitment:</strong> All supplier lists, CMRT/EMRT/AMRT templates, smelter declarations, and contact records uploaded to a2MDS Workspace remain the exclusive property of the customer. They are strictly isolated per company tenant and are <strong>never shared with other customers</strong> and <strong>never used to train external AI models</strong>.
+        </div>
+        <h3>3.1 Multi-Tenant Isolation</h3>
+        <ul>
+          <li>Customer project data, vendor lists, risk configurations, and uploaded Excel files are isolated at the database and storage layer using company-level Row Level Security (RLS) policies.</li>
+          <li>Access to paid module data is enforced server-side based on active subscription status and valid device authentication.</li>
+        </ul>
+        <h3>3.2 Technical Security Safeguards</h3>
+        <ul>
+          <li><strong>Encryption in Transit &amp; at Rest:</strong> All communications use HTTPS/TLS encryption; stored data and files are encrypted at rest within managed cloud infrastructure.</li>
+          <li><strong>Two-Factor Authentication (2FA):</strong> 6-digit email OTP verification bound to device identifier and browser User-Agent, with automatic revocation upon password change.</li>
+          <li><strong>Session Protection:</strong> Strong password complexity (8+ characters with letters, numbers, and symbols), login brute-force lockout protection, and automatic 30-minute idle session timeout.</li>
+          <li><strong>Immutable Activity Logs:</strong> Key authentication and project actions are recorded in append-only activity logs (no user modification or deletion permitted).</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- ==================== KOREAN ==================== -->
+    <div id="contentKo" class="lang-section">
+      <div class="page-header">
+        <h1>a2MDS Workspace 이용약관 · 개인정보처리방침 · 데이터 보안 정책</h1>
+        <p>시행일: 2027년 1월 1일 · 운영사: a2MDS Consulting</p>
+      </div>
+
+      <section id="termsKo" class="card">
+        <h2>1. 서비스 이용약관 (Terms of Service)</h2>
+        <h3>1.1 서비스 범위</h3>
+        <p>a2MDS Workspace는 a2MDS Consulting이 운영하는 화학물질 규제 대응, IMDS 참조 및 책임광물 관리 웹 서비스입니다. 이용 가능한 기능 및 모듈 범위는 계정에 부여된 플랜 또는 개별 서비스 계약에 따라 결정됩니다.</p>
+        <h3>1.2 계정 관리 및 이용자 의무</h3>
+        <ul>
+          <li>계정은 승인된 기업 실무자에게 발급되며, 허가되지 않은 제3자와 계정을 공유할 수 없습니다.</li>
+          <li>이용자는 비밀번호 보안 유지 및 2단계 인증(2FA) 절차를 준수할 책임이 있습니다.</li>
+        </ul>
+        <h3>1.3 규제 참조 데이터 면책</h3>
+        <p>워크스페이스에 제공되는 규제 목록(REACH, GADSL, POPs, K-REACH, IMDS 기준, RMI 제련소 목록, CAHRA/SoCs 등)은 실무 편의를 위한 참고 자료입니다. 법적 의무 이행 및 고객사 공식 제출 전 반드시 관계 기관(ECHA, IMDS, RMI 등)의 공식 원문을 확인하시기 바랍니다.</p>
+        <h3>1.4 유료 구독 만료</h3>
+        <p>유료 구독 계약이 연장되지 않고 만료되는 경우, 유료 모듈 접근이 제한되며 무료 제공 모듈은 계정 상태에 따라 계속 이용할 수 있습니다.</p>
+      </section>
+
+      <section id="privacyKo" class="card">
+        <h2>2. 개인정보처리방침 (Privacy Policy)</h2>
+        <h3>2.1 수집하는 정보 항목</h3>
+        <ul>
+          <li><strong>계정 정보:</strong> 성명(First/Last Name), 회사명, 업무용 이메일 주소</li>
+          <li><strong>보안 및 감사 로그:</strong> 2FA 기기 식별자, 브라우저 User-Agent, 로그인·로그아웃 시각, 비밀번호 변경 시각, 프로젝트 주요 활동 기록</li>
+          <li><strong>고객사 업로드 파일(유료 모듈):</strong> 고객사가 업로드한 협력사 CMRT/EMRT/AMRT 파일 내 담당자 성명 및 업무용 이메일</li>
+        </ul>
+        <h3>2.2 이용 목적</h3>
+        <p>수집된 정보는 본인 인증, 회사별 격리 워크스페이스 운영, 보안 감사, 기술 지원 및 서비스 안내(계약 만료 알림, 주간 규제 브리핑 등) 목적에 한하여 사용됩니다.</p>
+        <h3>2.3 제3자 제공 금지 및 인프라 위탁</h3>
+        <p>a2MDS Consulting은 이용자의 개인정보를 마케팅 등 목적으로 제3자에게 판매하거나 제공하지 않습니다. 안정적인 서비스 제공을 위해 글로벌 보안 기준을 충족하는 클라우드 인프라 및 이메일 발송 서비스를 활용하며, 세부 위탁 현황은 고객사 요청 시 제공합니다.</p>
+        <h3>2.4 보유 기간 및 문의처</h3>
+        <p>계정 및 업무 데이터는 서비스 이용 기간 동안 보관되며, 계약 해지 및 파기 요청 시 관련 법령에 따라 지체 없이 파기합니다. 개인정보 관련 문의 및 파기 요청은 <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer">a2mds.com/contact</a>로 접수해 주시기 바랍니다.</p>
+      </section>
+
+      <section id="securityKo" class="card">
+        <h2>3. 데이터 보안 및 공급망 영업비밀 보호 정책</h2>
+        <div class="highlight-box">
+          <strong>공급망 영업비밀 보호 서약:</strong> 고객사가 a2MDS Workspace에 업로드하는 모든 협력사 목록, CMRT/EMRT/AMRT 원본 파일, 제련소 정보 및 담당자 연락처의 소유권은 전적으로 고객사에 귀속됩니다. 해당 데이터는 회사별 테넌트 단위로 엄격히 격리되며, <strong>타 고객사 공유 및 외부 AI 모델 학습에 절대 사용되지 않습니다.</strong>
+        </div>
+        <h3>3.1 테넌트 데이터 격리</h3>
+        <ul>
+          <li>고객사의 프로젝트, 협력사 마스터, 리스크 설정 및 업로드된 엑셀 원본 파일은 회사 식별자(<code>company_id</code>) 기반의 DB Row Level Security(RLS) 및 전용 Storage 경로로 철저히 격리됩니다.</li>
+          <li>유료 모듈 데이터 접근은 서버 측에서 구독 유효기간 및 2FA 인증 상태를 실시간 검증합니다.</li>
+        </ul>
+        <h3>3.2 기술적 보안 통제</h3>
+        <ul>
+          <li><strong>전송 및 저장 암호화:</strong> 모든 통신은 HTTPS/TLS로 암호화되며, 저장되는 데이터와 파일은 클라우드 인프라 수준에서 암호화 보관됩니다.</li>
+          <li><strong>2단계 인증(2FA):</strong> 기기 식별자 및 브라우저 User-Agent가 결합된 6자리 이메일 OTP 인증을 적용하며, 비밀번호 변경 시 기존 등록 기기의 2FA 인증을 일괄 만료합니다.</li>
+          <li><strong>세션 및 계정 보호:</strong> 8자 이상 영문·숫자·특수문자 조합 비밀번호 정책, 로그인 연속 실패 잠금, 30분 무조작 시 자동 로그아웃(Idle Timeout)을 적용합니다.</li>
+          <li><strong>위변조 불가 활동 로그:</strong> 로그인·비밀번호 변경 및 주요 프로젝트 활동은 수정·삭제가 차단된(Append-Only) 활동 로그에 기록됩니다.</li>
+        </ul>
+      </section>
+    </div>
+
+    <footer class="footer">
+      © a2MDS Consulting · <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer">a2mds.com</a> · <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer">Contact</a>
+    </footer>
+  </main>
+
+  <script>
+    function setLang(lang) {
+      const isKo = lang === 'ko';
+      document.getElementById('contentEn').classList.toggle('active', !isKo);
+      document.getElementById('contentKo').classList.toggle('active', isKo);
+      document.getElementById('btnEn').classList.toggle('active', !isKo);
+      document.getElementById('btnKo').classList.toggle('active', isKo);
+      document.getElementById('navTerms').textContent = isKo ? '이용약관' : 'Terms';
+      document.getElementById('navPrivacy').textContent = isKo ? '개인정보처리방침' : 'Privacy';
+      document.getElementById('navSecurity').textContent = isKo ? '데이터 보안' : 'Data Security';
+      document.getElementById('navTerms').href = isKo ? '#termsKo' : '#terms';
+      document.getElementById('navPrivacy').href = isKo ? '#privacyKo' : '#privacy';
+      document.getElementById('navSecurity').href = isKo ? '#securityKo' : '#security';
+    }
+  </script>
+</body>
+</html>

@@ -17,7 +17,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Main Stylesheet -->
-  <link rel="stylesheet" href="style.css?v=6.6">
+  <link rel="stylesheet" href="style.css?v=6.7">
 </head>
 <body>
 
@@ -176,7 +176,7 @@
       <p id="authErrorMsg" class="auth-error">Incorrect credentials or inactive account.</p>
 
       <div class="auth-support-row" style="flex-direction:row; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; font-size:0.82rem; color:var(--text-muted);">
-        <a href="https://a2mds.com/contact" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:5px; color:var(--text-muted); text-decoration:none; font-weight:500; white-space:nowrap;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">
+        <a href="javascript:void(0)" onclick="openSupportInquiryModal('access')" style="display:inline-flex; align-items:center; gap:5px; color:var(--text-muted); text-decoration:none; font-weight:500; white-space:nowrap;" onmouseover="this.style.color='var(--primary-green)'; this.style.textDecoration='underline';" onmouseout="this.style.color='var(--text-muted)'; this.style.textDecoration='none';">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
           <span>Access Request</span>
         </a>
@@ -185,6 +185,13 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           <span>More about a2MDS Workspace</span>
         </a>
+      </div>
+      <div style="margin-top:10px; text-align:center; font-size:0.74rem; color:var(--text-muted);">
+        <a href="legal.html#terms" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Terms</a>
+        <span style="margin:0 5px; color:var(--border-gray);">·</span>
+        <a href="legal.html#privacy" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Privacy</a>
+        <span style="margin:0 5px; color:var(--border-gray);">·</span>
+        <a href="legal.html#security" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Data Security</a>
       </div>
     </div>
   </div>
@@ -2553,11 +2560,22 @@
     <div id="admin-module"></div>
   </section>
 
+  <footer style="margin-top:24px; padding:12px 4px 0; border-top:1px solid var(--border-gray); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.75rem; color:var(--text-muted);">
+    <span>© a2MDS Consulting · a2MDS Workspace</span>
+    <span>
+      <a href="legal.html#terms" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Terms</a>
+      <span style="margin:0 6px; color:var(--border-gray);">·</span>
+      <a href="legal.html#privacy" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Privacy</a>
+      <span style="margin:0 6px; color:var(--border-gray);">·</span>
+      <a href="legal.html#security" target="_blank" rel="noopener noreferrer" style="color:inherit; text-decoration:none;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">Data Security</a>
+    </span>
+  </footer>
+
 </div>
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=5.6"></script>
+<script src="js/core.js?v=5.8"></script>
 <script src="js/chemhub.js?v=4.1"></script>
 <script src="js/imds_application.js?v=4.4"></script>
 <script src="js/imds_app_guide.js?v=2.2"></script>

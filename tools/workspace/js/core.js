@@ -1861,38 +1861,49 @@ function getActiveWorkspaceTabLabel() {
   return activePanel ? activePanel.id.replace(/^view/i, '') : 'Workspace';
 }
 
-function openSupportInquiryModal() {
-  const profile = getStoredUserProfile() || {};
+let _supportModalMode = 'support';
+
+function openSupportInquiryModal(mode = 'support') {
+  _supportModalMode = mode === 'access' ? 'access' : 'support';
+  const isAccess = _supportModalMode === 'access';
+  const profile = isAccess ? {} : (getStoredUserProfile() || {});
 
   let modal = document.getElementById('modalWsSupportInquiry');
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'modalWsSupportInquiry';
     modal.className = 'modal-overlay';
+    modal.style.zIndex = '1000005';
     modal.onclick = e => { if (e.target.id === 'modalWsSupportInquiry') modal.style.display = 'none'; };
     modal.innerHTML = `
       <div class="modal-card modal-card-flex" style="max-width:520px; width:94%;" onclick="event.stopPropagation()">
         <div class="modal-header-row">
-          <h3 class="modal-title-text">💬 Contact Support &amp; Consulting</h3>
+          <h3 class="modal-title-text" id="lblSupportModalTitle">💬 Contact Support &amp; Consulting</h3>
           <button type="button" class="drawer-close" onclick="document.getElementById('modalWsSupportInquiry').style.display='none'">&times;</button>
         </div>
         <div class="modal-scroll-body">
           <div class="modal-grid-2">
             <div class="modal-field">
-              <label class="text-sm font-medium text-muted">Name</label>
-              <input type="text" id="inpSupportName" placeholder="Your name">
+              <label class="text-sm font-medium text-muted">First Name *</label>
+              <input type="text" id="inpSupportFirstName" placeholder="First name">
             </div>
             <div class="modal-field">
-              <label class="text-sm font-medium text-muted">Company</label>
+              <label class="text-sm font-medium text-muted">Last Name *</label>
+              <input type="text" id="inpSupportLastName" placeholder="Last name">
+            </div>
+          </div>
+          <div class="modal-grid-2">
+            <div class="modal-field">
+              <label class="text-sm font-medium text-muted">Company *</label>
               <input type="text" id="inpSupportCompany" placeholder="Company name">
+            </div>
+            <div class="modal-field">
+              <label class="text-sm font-medium text-muted">Email *</label>
+              <input type="email" id="inpSupportEmail" placeholder="name@company.com">
             </div>
           </div>
           <div class="modal-field">
-            <label class="text-sm font-medium text-muted">Email *</label>
-            <input type="email" id="inpSupportEmail" readonly style="background:#f1f5f9; color:var(--text-muted);">
-          </div>
-          <div class="modal-field">
-            <label class="text-sm font-medium text-muted">Message *</label>
+            <label class="text-sm font-medium text-muted" id="lblSupportMessageTitle">Message *</label>
             <textarea id="txtSupportMessage" rows="5" placeholder="Describe your question, technical issue, or consulting request..." style="width:100%; padding:8px 10px; border:1px solid var(--border-gray); border-radius:6px; font-family:inherit; font-size:0.875rem; resize:vertical;"></textarea>
           </div>
           <p id="lblSupportStatusMsg" class="modal-err-msg"></p>
@@ -1905,28 +1916,69 @@ function openSupportInquiryModal() {
     document.body.appendChild(modal);
   }
 
-  const fullName = [profile.firstName, profile.lastName].filter(Boolean).join(' ') || profile.name || '';
-  document.getElementById('inpSupportName').value = fullName;
-  document.getElementById('inpSupportCompany').value = profile.company || profile.companyName || profile.company_name || '';
-  document.getElementById('inpSupportEmail').value = profile.email || '';
-  document.getElementById('txtSupportMessage').value = '';
+  let firstName = trimVal(profile.firstName);
+  let lastName = trimVal(profile.lastName);
+  if (!firstName && !lastName && profile.name) {
+    const parts = trimVal(profile.name).split(/\s+/);
+    firstName = parts[0] || '';
+    lastName = parts.slice(1).join(' ');
+  }
+
+  document.getElementById('lblSupportModalTitle').textContent = isAccess
+    ? '🔑 Access Request'
+    : '💬 Contact Support & Consulting';
+  document.getElementById('lblSupportMessageTitle').textContent = isAccess
+    ? 'Message (Optional)'
+    : 'Message *';
+
+  const txtMsg = document.getElementById('txtSupportMessage');
+  if (txtMsg) {
+    txtMsg.placeholder = isAccess
+      ? 'Note: Please use company email instead of personal email for access requests.'
+      : 'Describe your question, technical issue, or consulting request...';
+    txtMsg.value = '';
+  }
+
+  const inpFirst = document.getElementById('inpSupportFirstName');
+  const inpLast = document.getElementById('inpSupportLastName');
+  const inpComp = document.getElementById('inpSupportCompany');
+  const inpEmail = document.getElementById('inpSupportEmail');
+
+  inpFirst.value = firstName;
+  inpLast.value = lastName;
+  inpComp.value = profile.company || profile.companyName || profile.company_name || '';
+  inpEmail.value = profile.email || '';
+
+  [inpFirst, inpLast, inpComp, inpEmail].forEach(el => {
+    el.readOnly = !isAccess;
+    el.style.background = isAccess ? '#ffffff' : '#f1f5f9';
+    el.style.color = isAccess ? '' : 'var(--text-muted)';
+  });
 
   const msgEl = document.getElementById('lblSupportStatusMsg');
   if (msgEl) { msgEl.style.display = 'none'; msgEl.textContent = ''; msgEl.style.color = ''; }
 
   const btn = document.getElementById('btnSubmitSupportInquiry');
-  if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = isAccess ? 'Request Access' : 'Send Inquiry';
+  }
 
   modal.style.display = 'flex';
-  setTimeout(() => document.getElementById('txtSupportMessage')?.focus(), 50);
+  setTimeout(() => {
+    if (isAccess) document.getElementById('inpSupportFirstName')?.focus();
+    else document.getElementById('txtSupportMessage')?.focus();
+  }, 50);
 }
 
 async function submitSupportInquiryModal() {
-  const name = trimVal(document.getElementById('inpSupportName')?.value);
-  const company = trimVal(document.getElementById('inpSupportCompany')?.value) || 'Workspace User';
+  const isAccess = _supportModalMode === 'access';
+  const firstName = trimVal(document.getElementById('inpSupportFirstName')?.value);
+  const lastName = trimVal(document.getElementById('inpSupportLastName')?.value);
+  const company = trimVal(document.getElementById('inpSupportCompany')?.value);
   const email = trimVal(document.getElementById('inpSupportEmail')?.value).toLowerCase();
-  const sourcePage = `Workspace - ${getActiveWorkspaceTabLabel()}`;
-  const message = trimVal(document.getElementById('txtSupportMessage')?.value);
+  const rawMessage = trimVal(document.getElementById('txtSupportMessage')?.value);
+  const sourcePage = isAccess ? 'Workspace - Access Request' : `Workspace - ${getActiveWorkspaceTabLabel()}`;
   const msgEl = document.getElementById('lblSupportStatusMsg');
   const btn = document.getElementById('btnSubmitSupportInquiry');
 
@@ -1937,9 +1989,14 @@ async function submitSupportInquiryModal() {
     msgEl.style.display = 'block';
   };
 
-  if (!email) return showMsg('Active user email not found. Please sign in again.');
-  if (!message) return showMsg('Please enter your inquiry message.');
+  if (!firstName || !lastName) return showMsg('Please enter both First Name and Last Name.');
+  if (!company) return showMsg('Please enter your Company name.');
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showMsg('Please enter a valid Email address.');
+  if (!isAccess && !rawMessage) return showMsg('Please enter your inquiry message.');
   if (!window.supabaseClient) return showMsg('Connection is not ready. Please refresh.');
+
+  const fullName = [firstName, lastName].filter(Boolean).join(' ');
+  const message = rawMessage || 'Workspace access request';
 
   if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
   if (msgEl) msgEl.style.display = 'none';
@@ -1949,7 +2006,7 @@ async function submitSupportInquiryModal() {
       .from('ws_admin_inquiry')
       .insert([{
         company,
-        name: name || null,
+        name: fullName,
         email,
         source_page: sourcePage,
         message,
@@ -1960,16 +2017,21 @@ async function submitSupportInquiryModal() {
       }]);
     if (error) throw error;
 
-    showMsg('Your inquiry has been submitted. Our team will respond shortly.', true);
+    showMsg(
+      isAccess
+        ? 'Your access request has been submitted. Our team will contact you shortly.'
+        : 'Your inquiry has been submitted. Our team will respond shortly.',
+      true
+    );
     document.getElementById('txtSupportMessage').value = '';
     setTimeout(() => {
       const m = document.getElementById('modalWsSupportInquiry');
       if (m) m.style.display = 'none';
-    }, 1200);
+    }, 1400);
   } catch (err) {
-    showMsg(err?.message || 'Failed to submit inquiry. Please try again.');
+    showMsg(err?.message || 'Failed to submit request. Please try again.');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Send Inquiry'; }
+    if (btn) { btn.disabled = false; btn.textContent = isAccess ? 'Request Access' : 'Send Inquiry'; }
   }
 }
 
