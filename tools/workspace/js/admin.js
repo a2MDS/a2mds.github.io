@@ -869,6 +869,21 @@ function openWsUserFormModal(userId = null) {
               <input type="text" id="inpWsuRemarks">
             </div>
           </div>
+          <div class="modal-field" id="wrapWsuActivitiesLog" style="display:none; margin-top:4px;">
+            <label class="text-sm font-medium text-muted">Activities Log (Recent 20)</label>
+            <div class="table-wrapper" style="max-height:165px; border:1px solid var(--border-gray); border-radius:6px;">
+              <table class="data-table" id="tblWsuActivitiesLog">
+                <thead>
+                  <tr>
+                    <th class="data-table-th ws-nosort" style="width:34%;">Time (KST)</th>
+                    <th class="data-table-th ws-nosort" style="width:24%;">Event</th>
+                    <th class="data-table-th ws-nosort" style="width:42%;">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="tbodyWsuActivitiesLog"></tbody>
+              </table>
+            </div>
+          </div>
           <p id="lblWsuFormError" class="modal-err-msg"></p>
         </div>
         <div class="modal-footer-row">
@@ -936,6 +951,65 @@ function openWsUserFormModal(userId = null) {
     </label>`).join('');
 
   modal.style.display = 'flex';
+
+  const actWrap = document.getElementById('wrapWsuActivitiesLog');
+  if (actWrap) {
+    if (target?.userId) {
+      actWrap.style.display = 'flex';
+      loadAdminUserActivitiesLog(target.userId);
+    } else {
+      actWrap.style.display = 'none';
+    }
+  }
+}
+
+async function loadAdminUserActivitiesLog(targetUserId) {
+  const tbody = document.getElementById('tbodyWsuActivitiesLog');
+  if (!tbody || !window.supabaseClient) return;
+  tbody.innerHTML = '<tr><td colspan="3" class="empty-state-row text-xs text-muted">Loading...</td></tr>';
+  try {
+    const { data, error } = await window.supabaseClient
+      .from('ws_activities_log')
+      .select('created_at, action, target_label, details')
+      .eq('user_id', targetUserId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) throw error;
+    if (editingWsUserId !== targetUserId) return;
+
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="empty-state-row text-xs text-muted">No activity records yet.</td></tr>';
+      return;
+    }
+    const ACTION_LABELS = {
+      LOGIN: 'Sign In',
+      LOGOUT: 'Sign Out',
+      PASSWORD_CHANGED: 'Password Changed',
+      PROJECT_CREATE: 'Project Created',
+      PROJECT_STATUS_CHANGE: 'Status Changed',
+      PROJECT_SCOPE_CHANGE: 'Scope Changed',
+      PROJECT_DELETE: 'Project Deleted',
+      SLOT_ADD: 'Vendor Added',
+      FILE_UPLOAD: 'File Uploaded',
+      FILE_REPLACE: 'File Replaced',
+      SLOT_DELETE: 'Slot Deleted',
+      SLOT_VENDOR_MAP: 'Vendor Mapped'
+    };
+    tbody.innerHTML = rows.map(r => {
+      const ts = formatKstTimestampDetailed(r.created_at).replace(/\s*KST$/i, '');
+      const label = ACTION_LABELS[r.action] || r.action || '-';
+      const detail = [cleanVal(r.target_label), cleanVal(r.details)].filter(Boolean).join(' · ') || '-';
+      return `
+        <tr>
+          <td class="data-cell cell-center font-mono text-xs text-muted" style="white-space:nowrap;">${escapeHtml(ts)}</td>
+          <td class="data-cell cell-center text-xs">${escapeHtml(label)}</td>
+          <td class="data-cell cell-left cell-ellipsis text-xs text-muted" title="${escapeHtmlAttr(detail)}">${escapeHtml(detail)}</td>
+        </tr>`;
+    }).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-state-row text-xs text-danger">${escapeHtml(err?.message || 'Failed to load logs.')}</td></tr>`;
+  }
 }
 
 async function submitWsUserFormModal() {

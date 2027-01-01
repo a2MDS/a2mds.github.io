@@ -731,6 +731,119 @@ async function recordSupabaseLastLogin(userId) {
   }
 }
 
+async function logWorkspaceActivity({
+  category = 'auth',
+  action = '',
+  projectId = null,
+  targetLabel = '',
+  details = '',
+  companyId = null,
+  profileOverride = null
+} = {}) {
+  if (!window.supabaseClient || !action) return;
+  try {
+    const prof = profileOverride || getStoredUserProfile() || {};
+    const uid = prof.supabaseUid || (await window.supabaseClient.auth.getUser())?.data?.user?.id;
+    const email = trimVal(prof.email).toLowerCase();
+    if (!uid || !email) return;
+    await window.supabaseClient.from('ws_activities_log').insert([{
+      company_id: companyId || prof.companyId || null,
+      user_id: uid,
+      user_email: email,
+      user_name: trimVal(prof.name || [prof.firstName, prof.lastName].filter(Boolean).join(' ')) || null,
+      category: category === 'project' ? 'project' : 'auth',
+      action: trimVal(action),
+      project_id: projectId ? trimVal(projectId) : null,
+      target_label: trimVal(targetLabel) || null,
+      details: trimVal(details) || null
+    }]);
+  } catch (e) {
+    console.warn('Activity log warning:', e);
+  }
+}
+
+async function openMyActivityLogModal() {
+  let modal = document.getElementById('modalWsMyActivityLog');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalWsMyActivityLog';
+    modal.className = 'modal-overlay';
+    modal.onclick = e => { if (e.target.id === 'modalWsMyActivityLog') modal.style.display = 'none'; };
+    modal.innerHTML = `
+      <div class="modal-card modal-card-flex" style="max-width:560px; width:94%;" onclick="event.stopPropagation()">
+        <div class="modal-header-row">
+          <h3 class="modal-title-text">🕒 Activities Log</h3>
+          <button type="button" class="drawer-close" onclick="document.getElementById('modalWsMyActivityLog').style.display='none'">&times;</button>
+        </div>
+        <div class="modal-scroll-body">
+          <div class="text-xs text-muted" style="margin-bottom:8px;">Recent sign-in, sign-out, and password security events (last 20 records).</div>
+          <div class="table-wrapper" style="max-height:360px; border:1px solid var(--border-gray); border-radius:6px;">
+            <table class="data-table" id="tblWsMyActivityLog">
+              <thead>
+                <tr>
+                  <th class="data-table-th ws-nosort" style="width:34%;">Time (KST)</th>
+                  <th class="data-table-th ws-nosort" style="width:28%;">Event</th>
+                  <th class="data-table-th ws-nosort" style="width:38%;">Details</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyWsMyActivityLog"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer-row">
+          <button type="button" class="btn-action-soft" onclick="document.getElementById('modalWsMyActivityLog').style.display='none'">Close</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+  }
+
+  const tbody = document.getElementById('tbodyWsMyActivityLog');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="empty-state-row text-sm text-muted">Loading...</td></tr>';
+  modal.style.display = 'flex';
+
+  try {
+    const prof = getStoredUserProfile() || {};
+    if (!window.supabaseClient || !prof.supabaseUid) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="empty-state-row text-sm text-muted">No session found.</td></tr>';
+      return;
+    }
+    const { data, error } = await window.supabaseClient
+      .from('ws_activities_log')
+      .select('created_at, action, details')
+      .eq('category', 'auth')
+      .eq('user_id', prof.supabaseUid)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    if (error) throw error;
+
+    const rows = Array.isArray(data) ? data : [];
+    if (!rows.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="3" class="empty-state-row text-sm text-muted">No activity records yet.</td></tr>';
+      return;
+    }
+    const ACTION_LABELS = {
+      LOGIN: 'Sign In',
+      LOGOUT: 'Sign Out',
+      PASSWORD_CHANGED: 'Password Changed'
+    };
+    if (tbody) {
+      tbody.innerHTML = rows.map(r => {
+        const ts = formatKstTimestampDetailed(r.created_at).replace(/\s*KST$/i, '');
+        const label = ACTION_LABELS[r.action] || r.action || '-';
+        const detail = cleanVal(r.details) || '-';
+        return `
+          <tr>
+            <td class="data-cell cell-center font-mono text-xs text-muted">${escapeHtml(ts)}</td>
+            <td class="data-cell cell-center text-sm">${escapeHtml(label)}</td>
+            <td class="data-cell cell-left cell-ellipsis text-sm text-muted" title="${escapeHtmlAttr(detail)}">${escapeHtml(detail)}</td>
+          </tr>`;
+      }).join('');
+    }
+  } catch (err) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="3" class="empty-state-row text-sm text-danger">${escapeHtml(err?.message || 'Failed to load activity log.')}</td></tr>`;
+  }
+}
+
 async function executeLogout(reason = '') {
   stopIdleSessionMonitor();
   window.__wsAuthenticated = false;
@@ -742,6 +855,16 @@ async function executeLogout(reason = '') {
   if (reason) {
     try { sessionStorage.setItem('ws_logout_reason', reason); } catch (_) {}
   }
+
+  // Record LOGOUT before revoking JWT (capped at 600ms so logout never hangs)
+  await Promise.race([
+    logWorkspaceActivity({
+      category: 'auth',
+      action: 'LOGOUT',
+      details: reason === 'idle_timeout' ? 'Auto sign-out (30m inactivity)' : 'Manual sign-out'
+    }),
+    new Promise(r => setTimeout(r, 600))
+  ]);
 
   const lockEl = document.getElementById('authLockOverlay');
   if (lockEl) lockEl.style.display = 'flex';
@@ -1143,6 +1266,7 @@ async function executePasswordResetVerify() {
       await supabaseClient.rpc('reset_ws_login_failure', { p_update_last_login: false });
       await supabaseClient.rpc('clear_ws_must_change_password');
       await supabaseClient.rpc('revoke_ws_2fa_devices', { p_keep_device_id: null });
+      await logWorkspaceActivity({ category: 'auth', action: 'PASSWORD_CHANGED', details: 'Password reset via email OTP' });
     } catch (resetErr) {
       console.warn('Failure counter / flag reset warning:', resetErr);
     }
@@ -1174,6 +1298,7 @@ async function completeWorkspaceUnlock(sbUser) {
   enableAuthOverlayGuard();
   startIdleSessionMonitor();
   recordSupabaseLastLogin(sbUser.id);
+  logWorkspaceActivity({ category: 'auth', action: 'LOGIN', details: 'Workspace sign-in', profileOverride: profile });
 
   await initializeAuthorizedModules(profile);
   applyUserTabPermissions(profile, true);
@@ -1432,6 +1557,7 @@ async function executePasswordChange() {
     try {
       await supabaseClient.rpc('clear_ws_must_change_password');
       await supabaseClient.rpc('revoke_ws_2fa_devices', { p_keep_device_id: null });
+      await logWorkspaceActivity({ category: 'auth', action: 'PASSWORD_CHANGED', details: 'Password updated by user' });
     } catch (flagErr) {
       console.warn('Clear must_change_pw / revoke 2FA warning:', flagErr);
     }
@@ -1516,6 +1642,9 @@ function renderGnbAccountDropdown(user) {
     <div class="gnb-db-divider"></div>
     <button type="button" class="gnb-db-item gnb-account-action-btn" onclick="document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show'); openPasswordModal();">
       <span>🔑 Change PW</span>
+    </button>
+    <button type="button" class="gnb-db-item gnb-account-action-btn" onclick="document.getElementById('gnbAccountDropdownMenu')?.classList.remove('show'); openMyActivityLogModal();">
+      <span>🕒 Activities Log</span>
     </button>
   `;
   wrap.style.display = 'inline-block';
@@ -2168,6 +2297,8 @@ Object.assign(window, {
   executePasswordResetVerify,
   executeLogout,
   staySignedInFromIdleWarning,
+  logWorkspaceActivity,
+  openMyActivityLogModal,
   openPasswordModal,
   closePasswordModal,
   executePasswordChange,

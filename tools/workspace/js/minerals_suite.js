@@ -923,6 +923,59 @@ window.MineralsSuite = (function () {
     }
   }
 
+  async function copySlotContacts(slotId) {
+    const slot = state.submissions.find(s => s['Slot ID'] === slotId);
+    if (!slot) return;
+
+    const emailSet = new Set();
+    const addEmails = raw => {
+      const s = trimVal(raw);
+      if (!s) return;
+      s.split(/[;,\s]+/).forEach(part => {
+        const cleaned = part.trim();
+        if (cleaned && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+          emailSet.add(cleaned.toLowerCase());
+        }
+      });
+    };
+
+    const masterName = trimVal(slot['Company Name (Master)']);
+    if (masterName) {
+      const vendor = getProjectScopedVendors().find(v =>
+        v['Status'] !== 'Deleted' &&
+        trimVal(v['Vendor Name (Master)'] || v['Master Vendor Name']).toLowerCase() === masterName.toLowerCase()
+      );
+      if (vendor) {
+        for (let i = 1; i <= 4; i++) addEmails(vendor[`Contact ${i} Email`]);
+      }
+    }
+
+    if (slot['Status'] === 'Submitted' || slot['Status'] === 'Archived') {
+      if (!state.activeProjectData?.backupsBySlotId?.[slotId]) {
+        await ensureProjectBackupsLoaded();
+      }
+      const backup = state.activeProjectData?.backupsBySlotId?.[slotId];
+      if (backup) {
+        const extracted = MineralsParser.extractDeclarationSummary(backup, slot['Scope Class']).contacts || [];
+        extracted.forEach(c => addEmails(c.email));
+      }
+    }
+
+    const emails = Array.from(emailSet);
+    const label = masterName || cleanVal(slot['Company Name (Template)']) || 'Vendor';
+    if (!emails.length) {
+      return showToast(`No email addresses found for [${label}].`, true);
+    }
+
+    const formatted = emails.join('; ');
+    try {
+      await copyTextToClipboard(formatted);
+      showToast(`Copied ${emails.length} email(s) for [${label}]: ${formatted}`);
+    } catch (err) {
+      showToast(`[Copy Error] ${err.message}`, true);
+    }
+  }
+
   async function downloadSubmissionFile(slotId) {
     if (guardDemoWrite()) return;
     const slot = state.submissions.find(s => s['Slot ID'] === slotId);
@@ -1035,15 +1088,19 @@ window.MineralsSuite = (function () {
       const addContactBtn = isSubmitted
         ? `<button type="button" class="btn-row-action ms-act-btn ms-act-contact" data-sid="${sid}" onclick="MineralsSuite.addSlotContactsToVendor(this.getAttribute('data-sid'))" data-tooltip="Add Contacts to Master Vendor">${SLOT_ACTION_ICONS.contact}</button>`
         : '';
+      const copyContactBtn = !isArchived
+        ? `<button type="button" class="btn-row-action ms-act-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotContacts(this.getAttribute('data-sid'))" data-tooltip="Copy Contacts (Emails)" style="color:#475569;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></button>`
+        : '';
       const deleteBtn = `<button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" data-tooltip="${isArchived ? 'Delete Archived Slot' : 'Delete Slot'}">${SLOT_ACTION_ICONS.trash}</button>`;
       const lockSpan = `<span class="ms-inline-icon text-muted" style="width:26px; height:26px;" data-tooltip="Completed project locked">${SLOT_ACTION_ICONS.lock}</span>`;
       const actionBtns = isArchived
         ? `<div class="flex-center gap-1">${downloadBtn}${isCompleted ? lockSpan : deleteBtn}</div>`
         : (isCompleted
-          ? `<div class="flex-center gap-1">${downloadBtn}${addContactBtn}${lockSpan}</div>`
+          ? `<div class="flex-center gap-1">${downloadBtn}${addContactBtn}${copyContactBtn}${lockSpan}</div>`
           : `<div class="flex-center gap-1">
               ${downloadBtn}
               ${addContactBtn}
+              ${copyContactBtn}
               <button type="button" class="btn-row-action ms-act-btn ms-act-replace" data-sid="${sid}" onclick="MineralsSuite.triggerSlotFileUpload(this.getAttribute('data-sid'))" data-tooltip="Replace / Re-upload Revised Template">${SLOT_ACTION_ICONS.replace}</button>
               ${deleteBtn}
             </div>`);
@@ -1059,14 +1116,13 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center font-mono text-body" title="${escapeHtmlAttr(cleanVal(slot['Template Version']))}">${escapeHtml(versionNum)}</td>
           <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.scope)}">${escapeHtml(meta.scope)}</td>
           <td class="data-cell cell-center cell-ellipsis text-body" title="${escapeHtmlAttr(meta.declaredMineralsFull || '')}">${escapeHtml(meta.declaredMineralsShort || '')}</td>
-          <td class="data-cell cell-center font-mono text-muted" title="${escapeHtmlAttr(effDateDisplay)}">${escapeHtml(effDateDisplay)}</td>
           <td class="data-cell cell-center" style="color:${isSubmitted ? 'var(--primary-green)' : '#94a3b8'};">${escapeHtml(slot['Status'])}</td>
           <td class="data-cell cell-center">${verifyHtml}</td>
           <td class="data-cell cell-center">${qualityHtml}</td>
           ${remarksCellHtml}
           <td class="data-cell cell-center">${actionBtns}</td>
         </tr>`;
-    }).join('') || '<tr><td colspan="11" class="empty-state-row text-sm">No matching slots found.</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="empty-state-row text-sm">No matching slots found.</td></tr>';
 
     const badge = document.getElementById('mineralsSlotsCountBadge');
     if (badge) badge.textContent = `${matched.length} slots`;
@@ -1832,6 +1888,17 @@ window.MineralsSuite = (function () {
       invalidateSmelterAggregationCache();
       renderSlotsTable();
       if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
+      if (typeof logWorkspaceActivity === 'function') {
+        const vendorLbl = mapped['Company Name (Master)'] || mapped['Company Name (Template)'] || file.name;
+        logWorkspaceActivity({
+          category: 'project',
+          action: archiveTargetSlot ? 'FILE_REPLACE' : 'FILE_UPLOAD',
+          projectId: state.activeProjectId,
+          companyId: targetCompanyId,
+          targetLabel: vendorLbl,
+          details: `${file.name} (${mapped['Template Version'] || project['Scope'] || 'MRT'})`
+        });
+      }
       showToast(archiveTargetSlot
         ? `Uploaded ${parsed.summary.companyNameTemplate} (Previous submission archived)`
         : `Uploaded ${parsed.summary.companyNameTemplate} (${parsed.summary.verificationResult})`);
@@ -1945,6 +2012,17 @@ window.MineralsSuite = (function () {
       (inserted || []).forEach(r => state.submissions.push(mapSubmissionRow(r, project['Project Name'])));
       invalidateSmelterAggregationCache();
       renderSlotsTable();
+      if (typeof logWorkspaceActivity === 'function') {
+        const preview = selected.slice(0, 3).join(', ') + (selected.length > 3 ? ` +${selected.length - 3}` : '');
+        logWorkspaceActivity({
+          category: 'project',
+          action: 'SLOT_ADD',
+          projectId: state.activeProjectId,
+          companyId: project['Company ID'] || getUserContext().companyId,
+          targetLabel: `${selected.length} vendor(s)`,
+          details: preview
+        });
+      }
       showToast(`Added ${selected.length} vendor(s) to project slots.`);
       updateSyncBadge(`Saved: ${getKstTimestamp()}`);
     } catch (err) {
@@ -1990,12 +2068,24 @@ window.MineralsSuite = (function () {
 
     document.getElementById('btnSubmitMappingModal').onclick = async () => {
       try {
+        const prevMaster = cleanVal(slot['Company Name (Master)']) || '(Unmapped)';
         const { error } = await getSb().from('ws_minerals_submissions').update({ company_name_master: selectedMappingVendorName }).eq('id', slotId);
         if (error) throw error;
         slot['Company Name (Master)'] = selectedMappingVendorName;
         invalidateSmelterAggregationCache();
         renderSlotsTable();
         if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
+        if (typeof logWorkspaceActivity === 'function') {
+          const proj = state.projects.find(p => p['Project ID'] === state.activeProjectId);
+          logWorkspaceActivity({
+            category: 'project',
+            action: 'SLOT_VENDOR_MAP',
+            projectId: state.activeProjectId,
+            companyId: proj?.['Company ID'] || getUserContext().companyId,
+            targetLabel: cleanVal(slot['Company Name (Template)']) || slotId,
+            details: `${prevMaster} → ${selectedMappingVendorName || '(Unmapped)'}`
+          });
+        }
         modal.style.display = 'none';
         showToast(selectedMappingVendorName ? `Master vendor mapped to [${selectedMappingVendorName}]` : 'Master mapping cleared.');
       } catch (err) { showToast(`[Mapping Error] ${err.message}`, true); }
@@ -2175,6 +2265,17 @@ window.MineralsSuite = (function () {
         invalidateSmelterAggregationCache();
         renderSlotsTable();
         if (state.activeProjectSubTab !== 'slots') renderActiveProjectTab();
+        if (typeof logWorkspaceActivity === 'function') {
+          const proj = state.projects.find(p => p['Project ID'] === state.activeProjectId);
+          logWorkspaceActivity({
+            category: 'project',
+            action: 'SLOT_DELETE',
+            projectId: state.activeProjectId,
+            companyId: proj?.['Company ID'] || getUserContext().companyId,
+            targetLabel: label,
+            details: slot?.['File Name'] ? `File: ${slot['File Name']}` : 'Pending slot deleted'
+          });
+        }
         showToast('Slot deleted.');
       } catch (err) { showToast(`[Delete Error] ${err.message}`, true); }
     }, true);
@@ -2260,6 +2361,17 @@ window.MineralsSuite = (function () {
       project['Status'] = newStatus;
       renderProjectsDirectory();
 
+      if (typeof logWorkspaceActivity === 'function') {
+        logWorkspaceActivity({
+          category: 'project',
+          action: 'PROJECT_STATUS_CHANGE',
+          projectId: targetProjId,
+          companyId: project['Company ID'] || getUserContext().companyId,
+          targetLabel: project['Project Name'] || targetProjId,
+          details: `${oldStatus} → ${newStatus}`
+        });
+      }
+
       if (state.activeProjectId === targetProjId) {
         if (!state.activeProjectData) state.activeProjectData = { snapshot: null, backupsBySlotId: {} };
         state.activeProjectData.snapshot = newStatus === 'Completed' ? (generatedSnapshot || state.activeProjectData.snapshot) : null;
@@ -2312,6 +2424,16 @@ window.MineralsSuite = (function () {
 
       project['Declaration Scope'] = newDeclScope;
       renderProjectsDirectory();
+      if (typeof logWorkspaceActivity === 'function') {
+        logWorkspaceActivity({
+          category: 'project',
+          action: 'PROJECT_SCOPE_CHANGE',
+          projectId: targetProjId,
+          companyId: project['Company ID'] || getUserContext().companyId,
+          targetLabel: project['Project Name'] || targetProjId,
+          details: `${oldDeclScope} → ${newDeclScope}`
+        });
+      }
       showToast('Project scope updated.');
     } catch (err) {
       selectEl.value = oldDeclScope;
@@ -2412,6 +2534,16 @@ window.MineralsSuite = (function () {
         state.projects = state.projects.filter(p => p['Project ID'] !== pId);
         state.submissions = state.submissions.filter(s => s['Project ID'] !== pId);
         renderProjectsDirectory();
+        if (typeof logWorkspaceActivity === 'function') {
+          logWorkspaceActivity({
+            category: 'project',
+            action: 'PROJECT_DELETE',
+            projectId: pId,
+            companyId: project?.['Company ID'] || getUserContext().companyId,
+            targetLabel: project?.['Project Name'] || pId,
+            details: `${project?.['Scope'] || 'MRT'} project deleted`
+          });
+        }
         showToast('Project deleted.');
       } catch (err) { showToast(`[Delete Error] ${err.message}`, true); }
     }, true);
@@ -2467,6 +2599,16 @@ window.MineralsSuite = (function () {
       const mapped = mapProjectRow(inserted);
       state.projects.unshift(mapped);
       renderProjectsDirectory();
+      if (typeof logWorkspaceActivity === 'function') {
+        logWorkspaceActivity({
+          category: 'project',
+          action: 'PROJECT_CREATE',
+          projectId: newProjId,
+          companyId: ctx.companyId,
+          targetLabel: mapped['Project Name'],
+          details: `${scope} · ${declarationScope}`
+        });
+      }
       showToast(`Project Created: ${mapped['Project Name']}`);
       await openProjectWorkspace(newProjId);
     } catch (err) {
@@ -2475,7 +2617,7 @@ window.MineralsSuite = (function () {
     }
   }
 
-  function openProjectLogModal(pId) {
+  async function openProjectLogModal(pId) {
     const project = state.projects.find(p => p['Project ID'] === pId);
     if (!project) return;
 
@@ -2486,12 +2628,28 @@ window.MineralsSuite = (function () {
       modal.className = 'modal-overlay';
       modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
       modal.innerHTML = `
-        <div class="modal-card" style="max-width:560px; width:92%;" onclick="event.stopPropagation()">
+        <div class="modal-card modal-card-flex" style="max-width:720px; width:94%;" onclick="event.stopPropagation()">
           <div class="modal-header-row">
             <h3 class="modal-title-text">🕒 Project Log</h3>
             <button type="button" class="drawer-close" onclick="document.getElementById('modalMineralsProjectLog').style.display='none'">&times;</button>
           </div>
-          <div id="mineralsProjectLogBody" style="border:1px solid var(--border-light); border-radius:8px; overflow:hidden;"></div>
+          <div class="modal-scroll-body">
+            <div id="mineralsProjectLogBody" style="border:1px solid var(--border-light); border-radius:8px; overflow:hidden; margin-bottom:14px;"></div>
+            <div class="text-sm font-medium text-muted" style="margin-bottom:6px;">Activities Log</div>
+            <div class="table-wrapper" style="max-height:260px; border:1px solid var(--border-gray); border-radius:6px;">
+              <table class="data-table" id="mineralsProjectActivityTable">
+                <thead>
+                  <tr>
+                    <th class="data-table-th ws-nosort" style="width:26%;">Time (KST)</th>
+                    <th class="data-table-th ws-nosort" style="width:16%;">User</th>
+                    <th class="data-table-th ws-nosort" style="width:21%;">Event</th>
+                    <th class="data-table-th ws-nosort" style="width:37%;">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="mineralsProjectActivityBody"></tbody>
+              </table>
+            </div>
+          </div>
           <div class="modal-footer-row">
             <button type="button" class="btn-action-soft" onclick="document.getElementById('modalMineralsProjectLog').style.display='none'">Close</button>
           </div>
@@ -2530,7 +2688,58 @@ window.MineralsSuite = (function () {
         </table>`;
     }
 
+    const actBody = document.getElementById('mineralsProjectActivityBody');
     modal.style.display = 'flex';
+
+    if (!actBody) return;
+    if (state.isDemoMode) {
+      actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">Sample demo mode — activity timeline is recorded for live projects.</td></tr>';
+      return;
+    }
+
+    actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">Loading activity timeline...</td></tr>';
+    try {
+      const { data, error } = await getSb()
+        .from('ws_activities_log')
+        .select('created_at, user_name, user_email, action, target_label, details')
+        .eq('category', 'project')
+        .eq('project_id', pId)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (error) throw error;
+
+      const rows = Array.isArray(data) ? data : [];
+      if (!rows.length) {
+        actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">No recorded activities yet.</td></tr>';
+        return;
+      }
+      const ACTION_LABELS = {
+        PROJECT_CREATE: 'Project Created',
+        PROJECT_STATUS_CHANGE: 'Status Changed',
+        PROJECT_SCOPE_CHANGE: 'Scope Changed',
+        PROJECT_DELETE: 'Project Deleted',
+        SLOT_ADD: 'Vendor Added',
+        FILE_UPLOAD: 'File Uploaded',
+        FILE_REPLACE: 'File Replaced',
+        SLOT_DELETE: 'Slot Deleted',
+        SLOT_VENDOR_MAP: 'Vendor Mapped'
+      };
+      actBody.innerHTML = rows.map(r => {
+        const ts = (typeof formatKstTimestampDetailed === 'function' ? formatKstTimestampDetailed(r.created_at) : (formatDbDateTime(r.created_at) || '-')).replace(/\s*KST$/i, '');
+        const actor = cleanVal(r.user_name) || cleanVal(r.user_email) || '-';
+        const actLabel = ACTION_LABELS[r.action] || r.action || '-';
+        const detailText = [cleanVal(r.target_label), cleanVal(r.details)].filter(Boolean).join(' · ') || '-';
+        return `
+          <tr>
+            <td class="data-cell cell-center font-mono text-xs text-muted" style="white-space:nowrap;">${escapeHtml(ts)}</td>
+            <td class="data-cell cell-left cell-ellipsis text-sm" title="${escapeHtmlAttr(actor)}">${escapeHtml(actor)}</td>
+            <td class="data-cell cell-center text-sm">${escapeHtml(actLabel)}</td>
+            <td class="data-cell cell-left cell-ellipsis text-sm text-muted" title="${escapeHtmlAttr(detailText)}">${escapeHtml(detailText)}</td>
+          </tr>`;
+      }).join('');
+    } catch (err) {
+      actBody.innerHTML = `<tr><td colspan="4" class="empty-state-row text-sm text-danger">${escapeHtml(err?.message || 'Failed to load activity log.')}</td></tr>`;
+    }
   }
 
   // ==========================================
@@ -2553,7 +2762,7 @@ window.MineralsSuite = (function () {
       modalEl.className = 'modal-overlay';
       modalEl.onclick = e => { if (e.target.id === 'mineralsQualityModal') modalEl.style.display = 'none'; };
       modalEl.innerHTML = `
-        <div class="modal-card modal-card-flex" style="max-width:640px; width:94%; padding:18px 22px;" onclick="event.stopPropagation()">
+        <div class="modal-card modal-card-flex" style="max-width:680px; width:94%; padding:18px 22px;" onclick="event.stopPropagation()">
           <div class="modal-header-row">
             <div class="modal-title-wrap">
               <span>📋</span>
@@ -2565,9 +2774,9 @@ window.MineralsSuite = (function () {
           <div class="table-wrapper" style="border:1px solid var(--border-gray); border-radius:6px;">
             <table class="data-table" id="minQualityModalTable">
               <colgroup>
-                <col style="width:24%;">
-                <col style="width:14%;">
-                <col style="width:62%;">
+                <col style="width:28%;">
+                <col style="width:13%;">
+                <col style="width:59%;">
               </colgroup>
               <thead>
                 <tr>
@@ -2752,8 +2961,9 @@ window.MineralsSuite = (function () {
       modalEl = document.createElement('div');
       modalEl.id = 'mineralsVerificationModal';
       modalEl.className = 'modal-overlay';
+      modalEl.onclick = e => { if (e.target.id === 'mineralsVerificationModal') modalEl.style.display = 'none'; };
       modalEl.innerHTML = `
-        <div class="modal-card modal-card-flex" style="max-width:960px; width:95%; padding:18px 22px;">
+        <div class="modal-card modal-card-flex" style="max-width:960px; width:95%; padding:18px 22px;" onclick="event.stopPropagation()">
           <div class="modal-header-row"><div class="modal-title-wrap"><span>🏭</span><h3 class="modal-title-text" id="minVerifModalTitle">Reported Smelter Inspection</h3></div><button type="button" class="drawer-close" onclick="document.getElementById('mineralsVerificationModal').style.display='none'">&times;</button></div>
           <div id="minVerifModalDisclaimerBar" class="bg-slate text-body text-xs" style="display:none; border:1px solid #cbd5e1; border-radius:6px; padding:8px 12px; margin-bottom:10px; line-height:1.45;"></div>
           <div class="flex-between gap-2 mb-3" style="align-items:center;">
@@ -2991,7 +3201,7 @@ window.MineralsSuite = (function () {
     init, initDemo, switchSubTab, switchProjectSubTab, switchSmeltersInnerTab, goToProjectsDirectory, openProjectWorkspace,
     onProjectFilterChange, onProjectYearChange, resetProjectFilters, goToProjectsPage, changeProjectsPageSize,
     getProjectsCurrentPage: () => state.projectsCurrentPage,
-    onSlotFilterChange, resetSlotFilters, downloadSubmissionFile, addSlotContactsToVendor, exportProjectWorkbookExcel, openProjectSummaryReport,
+    onSlotFilterChange, resetSlotFilters, downloadSubmissionFile, addSlotContactsToVendor, copySlotContacts, exportProjectWorkbookExcel, openProjectSummaryReport,
     onAllSmeltersFilterChange, resetAllSmeltersFilters, filterAllSmeltersExceptConf,
     onUniqueSmeltersFilterChange, resetUniqueSmeltersFilters, filterUniqueSmeltersExceptConf, toggleUniqueChangedOnlyFilter, copyUniqueCidsOnly, copyUniqueSmeltersAll,
     onProductsFilterChange, resetProductsFilters,
