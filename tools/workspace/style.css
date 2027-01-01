@@ -1093,7 +1093,7 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsProjectsTable .col-mp-status        { width: 9%; }   /* Status */
 #mineralsProjectsTable .col-mp-status-change { width: 9%; }   /* Status Changed */
 #mineralsProjectsTable .col-mp-remarks       { width: auto; } /* Remarks */
-#mineralsProjectsTable .col-mp-actions       { width: 5%; } /* Actions */
+#mineralsProjectsTable .col-mp-actions       { width: 8%; } /* Actions */
 
 /* --- [MINERALS] 2. Survey Progress / Slots (#mineralsSlotsTable) --- */
 #mineralsSlotsTable .col-ms-tmpl    { width: 12%; }  /* Name (Template) */
@@ -1174,6 +1174,8 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 .ms-act-copy:hover { background: #eff6ff; color: #2563eb; }
 .ms-act-log { color: #64748b; }
 .ms-act-log:hover { background: #eff6ff; color: #2563eb; }
+.ms-act-report { color: #64748b; }
+.ms-act-report:hover { background: #eff6ff; color: #2563eb; }
 .ms-act-btn-sm { width: 22px; height: 22px; flex-shrink: 0; }
 .ms-act-btn-sm svg { width: 13px; height: 13px; }
 .ms-proj-log-table {

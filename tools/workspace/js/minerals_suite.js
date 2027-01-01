@@ -789,6 +789,7 @@ window.MineralsSuite = (function () {
           <td class="data-cell cell-center">
             <div class="flex-center gap-1">
               <button type="button" class="btn-row-action ms-act-btn ms-act-log" data-pid="${safePid}" onclick="MineralsSuite.openProjectLogModal(this.getAttribute('data-pid'))" data-tooltip="Project Log">${SLOT_ACTION_ICONS.log}</button>
+              <button type="button" class="btn-row-action ms-act-btn ms-act-report" data-pid="${safePid}" onclick="MineralsSuite.openProjectSummaryReport(this.getAttribute('data-pid'))" data-tooltip="Summary Report (PDF / Word)">${SLOT_ACTION_ICONS.report}</button>
               <button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-pid="${safePid}" onclick="MineralsSuite.deleteProject(this.getAttribute('data-pid'))" data-tooltip="Delete Project">${SLOT_ACTION_ICONS.trash}</button>
             </div>
           </td>
@@ -1513,16 +1514,73 @@ window.MineralsSuite = (function () {
     getActiveSheetRows
   });
 
-  const openProjectSummaryReport = () => window.MineralsReport.openProjectSummaryReport({
-    state,
-    showToast,
-    ensureProjectBackupsLoaded,
-    compareSlotsForDisplay,
-    getSlotDeclarationMeta,
-    getSlotQualityEval,
-    formatSlotVersionNumber,
-    getActiveSmelterRows
-  });
+  async function openProjectSummaryReport(targetProjectId = null) {
+    const pid = targetProjectId || state.activeProjectId;
+    if (!pid) return showToast('No project selected.', true);
+
+    const isDifferentProject = pid !== state.activeProjectId;
+    const prevProjectId = state.activeProjectId;
+    const prevProjectData = state.activeProjectData;
+
+    try {
+      if (isDifferentProject) {
+        const project = state.projects.find(p => p['Project ID'] === pid);
+        if (!project) return showToast('Project not found.', true);
+
+        let snapshot = null;
+        let backupsBySlotId = {};
+        let backupsLoaded = false;
+
+        if (state.isDemoMode) {
+          backupsBySlotId = { ...(state.demoBackupsByProject[pid] || {}) };
+          backupsLoaded = true;
+          if (project['Status'] === 'Completed' && window.MineralsParser?.buildProjectSnapshot) {
+            snapshot = MineralsParser.buildProjectSnapshot(project, state.submissions, getActiveMasterSmelterDb(), 'Demo Manager', 'Sample Snapshot');
+          }
+        } else {
+          showToast('Loading project data for report...');
+          const sb = getSb();
+          const { data: rows, error } = await sb
+            .from('ws_minerals_submissions')
+            .select(SUBMISSION_SELECT_COLS)
+            .eq('project_id', pid).neq('status', 'Deleted').order('created_at', { ascending: true });
+          if (error) throw error;
+
+          const mappedSlots = (rows || []).map(r => mapSubmissionRow(r, project['Project Name']));
+          state.submissions = [...state.submissions.filter(s => s['Project ID'] !== pid), ...mappedSlots];
+
+          if (project['Status'] === 'Completed') {
+            const { data: projSnap, error: snapErr } = await sb.from('ws_minerals_projects').select('snapshot').eq('id', pid).single();
+            if (!snapErr && projSnap?.snapshot) snapshot = projSnap.snapshot;
+          }
+        }
+
+        state.activeProjectId = pid;
+        state.activeProjectData = { snapshot, backupsBySlotId, backupsLoaded };
+        invalidateSmelterAggregationCache();
+      }
+
+      await window.MineralsReport.openProjectSummaryReport({
+        state,
+        showToast,
+        ensureProjectBackupsLoaded,
+        compareSlotsForDisplay,
+        getSlotDeclarationMeta,
+        getSlotQualityEval,
+        formatSlotVersionNumber,
+        getActiveSmelterRows
+      });
+    } catch (err) {
+      console.error('[MineralsSuite] Summary Report Error:', err);
+      showToast(`[Report Error] ${err?.message || 'Failed to generate report.'}`, true);
+    } finally {
+      if (isDifferentProject) {
+        state.activeProjectId = prevProjectId;
+        state.activeProjectData = prevProjectData;
+        invalidateSmelterAggregationCache();
+      }
+    }
+  }
 
   const copyUniqueCidsOnly = () => window.MineralsExport.copyCidsFromContainer('#mineralsUniqueSmeltersTable tbody tr', showToast);
 

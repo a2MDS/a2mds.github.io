@@ -224,6 +224,8 @@ window.MineralsReport = (function () {
           no: idx + 1,
           displayName,
           subName,
+          ver,
+          scope,
           verScope: `${ver} / ${scope}`,
           minerals,
           status: cleanVal(slot['Status']) || 'Pending',
@@ -600,7 +602,7 @@ window.MineralsReport = (function () {
         warning: 'Warning',
         sec1: '1. Mineral & RMAP Status Summary',
         sec2: '2. Supplier Status & Detected Issues',
-        sec3: '3. Risk & Non-Conformant Smelters Summary (SoC / CAHRA / Non-Conformant)',
+        sec3: '3. Non-Conformant Smelters Summary (SoC / CAHRA / Non-Conformant)',
         colMetal: 'Metal',
         colTotal: 'Total',
         colConf: 'Conformant',
@@ -619,7 +621,7 @@ window.MineralsReport = (function () {
         colFacility: 'Standard Facility Name',
         colCountry: 'Country',
         colDdStatus: 'DD Status',
-        colRiskFlag: 'Risk Flag',
+        colRiskFlag: 'CAHRA / SoCs',
         colReportedBy: 'Reported By (Vendor)',
         noSmelters: 'No smelter records collected yet.',
         noSuppliers: 'No supplier slots in this project.',
@@ -651,7 +653,7 @@ window.MineralsReport = (function () {
         warning: 'Warning',
         sec1: '1. 광물별 고유 제련소 및 RMAP 현황',
         sec2: '2. 협력사별 진행 현황 및 발견 이슈',
-        sec3: '3. 문제 제련소 요약 (SoCs / CAHRA / Non-Conformant)',
+        sec3: '3. 우려 제련소 요약 (SoCs / CAHRA / Non-Conformant)',
         colMetal: '광물',
         colTotal: '합계',
         colConf: 'Conformant',
@@ -670,7 +672,7 @@ window.MineralsReport = (function () {
         colFacility: '표준 제련소명',
         colCountry: '국가',
         colDdStatus: 'DD 상태',
-        colRiskFlag: '리스크 구분',
+        colRiskFlag: 'CAHRA / SoCs',
         colReportedBy: '보고 협력사',
         noSmelters: '수집된 제련소 데이터가 없습니다.',
         noSuppliers: '등록된 협력사 슬롯이 없습니다.',
@@ -748,7 +750,7 @@ window.MineralsReport = (function () {
                 return \`<tr>
                   <td class="tc muted">\${r.no}</td>
                   <td class="tl">\${e(r.displayName)}\${r.subName ? '<div class="sub-line">' + e(r.subName) + '</div>' : ''}</td>
-                  <td class="tc">\${e(r.verScope)}</td>
+                  <td class="tc">\${e(r.ver)}<br>\${e(r.scope)}</td>
                   <td class="tc">\${e(r.minerals)}</td>
                   <td class="tc">\${e(r.status)}</td>
                   <td class="tl">\${issuesHtml}</td>
@@ -775,9 +777,9 @@ window.MineralsReport = (function () {
             <tbody>
               \${DATA.riskSmelters.map((r, i) => {
                 const flags = [];
-                if (r.soc) flags.push('SoC: ' + r.soc);
                 if (r.cahra) flags.push('CAHRA: ' + r.cahra);
-                if (!flags.length) flags.push(r.status);
+                if (r.soc) flags.push('SoC: ' + r.soc);
+                const flagHtml = flags.length ? flags.map(f => e(f)).join('<br>') : '-';
                 return \`<tr>
                   <td class="tc muted">\${i + 1}</td>
                   <td class="tc">\${e(r.metal)}</td>
@@ -785,7 +787,7 @@ window.MineralsReport = (function () {
                   <td class="tl">\${e(r.facName)}</td>
                   <td class="tc">\${e(r.country)}</td>
                   <td class="tc">\${e(r.status)}</td>
-                  <td class="tc">\${e(flags.join(' / '))}</td>
+                  <td class="tc">\${flagHtml}</td>
                   <td class="tl">[\${r.suppliersCount}] \${e(r.suppliersText)}</td>
                 </tr>\`;
               }).join('')}
