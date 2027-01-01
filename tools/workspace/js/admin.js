@@ -357,8 +357,8 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
                 <th class="data-table-th col-wsu-status">Status</th>
                 <th class="data-table-th col-wsu-role">WS Role</th>
-                <th class="data-table-th col-wsu-briefing">Briefing</th>
-                <th class="data-table-th col-wsu-expires">Expires At</th>
+                <th class="data-table-th col-wsu-briefing">Briefing <span class="header-hint-badge" onclick="event.stopPropagation()" data-tooltip="Auto-sent every Thursday at 09:00 KST&#10;• Regulatory &amp; Industry Updates&#10;• RMI Smelter Changes &amp; 12M Milestones">?</span></th>
+                <th class="data-table-th col-wsu-expires">Expires At <span class="header-hint-badge" onclick="event.stopPropagation()" data-tooltip="Paid users only.&#10;Blank indicates a free user.">?</span></th>
                 <th class="data-table-th col-wsu-actions">Actions</th>
               </tr>
               <tr id="wsuTableFilterRow">
