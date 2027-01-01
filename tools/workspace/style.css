@@ -1101,7 +1101,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #mineralsSlotsTable .col-ms-version { width: 5%; } /* Version */
 #mineralsSlotsTable .col-ms-scope    { width: 8%; }   /* Scope */
 #mineralsSlotsTable .col-ms-minerals { width: 10%; }   /* Minerals */
-#mineralsSlotsTable .col-ms-effdate  { width: 8%; }   /* Effective Date */
 #mineralsSlotsTable .col-ms-status  { width: 7%; }   /* Status */
 #mineralsSlotsTable .col-ms-verify  { width: 7%; } /* Smelter */
 #mineralsSlotsTable .col-ms-quality { width: 7%; } /* Quality */
@@ -1365,8 +1364,9 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #adminWsUsersTable .col-wsu-compid  { width: 7%; }   /* Company ID */
 #adminWsUsersTable .col-wsu-tabs    { width: auto; } /* Allowed Tabs */
 #adminWsUsersTable .col-wsu-status  { width: 6.5%; } /* Status */
-#adminWsUsersTable .col-wsu-role    { width: 6%; }   /* WS Role */
-#adminWsUsersTable .col-wsu-expires { width: 8%; }   /* Expires At */
+#adminWsUsersTable .col-wsu-role     { width: 6%; }   /* WS Role */
+#adminWsUsersTable .col-wsu-briefing { width: 6.5%; } /* Briefing */
+#adminWsUsersTable .col-wsu-expires  { width: 8%; }   /* Expires At */
 #adminWsUsersTable .col-wsu-actions { width: 7%; }   /* Actions */
 
 /* --- [ADMIN] 2. Contacts (#adminContactsTable) --- */

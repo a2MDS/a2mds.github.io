@@ -357,7 +357,7 @@ function renderAdminBase(container) {
                 <th class="data-table-th col-wsu-tabs">Allowed Tabs</th>
                 <th class="data-table-th col-wsu-status">Status</th>
                 <th class="data-table-th col-wsu-role">WS Role</th>
-                <th class="data-table-th" style="width:82px;">Briefing</th>
+                <th class="data-table-th col-wsu-briefing">Briefing</th>
                 <th class="data-table-th col-wsu-expires">Expires At</th>
                 <th class="data-table-th col-wsu-actions">Actions</th>
               </tr>
