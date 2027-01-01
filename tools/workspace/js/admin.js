@@ -657,10 +657,9 @@ async function sendTestWeeklyDigest() {
     const res = await resp.json();
     if (!resp.ok || !res.success) throw new Error(res.error || `Edge Function error (${resp.status})`);
 
-    const sampleNote = res.using_sample_updates ? ' (latest 5 completed updates used as preview sample)' : '';
     showAdminNoticeModal({
       title: 'Test Digest Sent',
-      message: `Preview Weekly Briefing sent to ${res.sent_to || adminEmail} (${res.updates_count || 0} updates)${sampleNote}.`
+      message: `Sent to ${res.sent_to || adminEmail} (${res.updates_count || 0} updates).`
     });
   } catch (err) {
     showAdminNoticeModal({ title: 'Test Digest Failed', message: err?.message || 'Failed to send test digest.', isError: true });

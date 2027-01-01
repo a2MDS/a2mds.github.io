@@ -1413,7 +1413,6 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 table.data-table thead tr:first-child th.data-table-th:not(.ws-nosort) {
   cursor: pointer;
   user-select: none;
-  position: relative;
 }
 table.data-table thead tr:first-child th.data-table-th:not(.ws-nosort):hover {
   background-color: #e9eef5;

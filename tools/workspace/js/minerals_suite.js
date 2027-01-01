@@ -1089,7 +1089,7 @@ window.MineralsSuite = (function () {
         ? `<button type="button" class="btn-row-action ms-act-btn ms-act-contact" data-sid="${sid}" onclick="MineralsSuite.addSlotContactsToVendor(this.getAttribute('data-sid'))" data-tooltip="Add Contacts to Master Vendor">${SLOT_ACTION_ICONS.contact}</button>`
         : '';
       const copyContactBtn = !isArchived
-        ? `<button type="button" class="btn-row-action ms-act-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotContacts(this.getAttribute('data-sid'))" data-tooltip="Copy Contacts (Emails)" style="color:#6366f1;"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"></path></svg></button>`
+        ? `<button type="button" class="btn-row-action ms-act-btn mq-copy-btn" data-sid="${sid}" onclick="MineralsSuite.copySlotContacts(this.getAttribute('data-sid'))" data-tooltip="Copy Contacts (Emails)">${SLOT_ACTION_ICONS.copy}</button>`
         : '';
       const deleteBtn = `<button type="button" class="btn-row-action ms-act-btn ms-act-delete" data-sid="${sid}" onclick="MineralsSuite.deleteSlot(this.getAttribute('data-sid'))" data-tooltip="${isArchived ? 'Delete Archived Slot' : 'Delete Slot'}">${SLOT_ACTION_ICONS.trash}</button>`;
       const lockSpan = `<span class="ms-inline-icon text-muted" style="width:26px; height:26px;" data-tooltip="Completed project locked">${SLOT_ACTION_ICONS.lock}</span>`;
