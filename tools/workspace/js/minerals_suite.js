@@ -35,6 +35,7 @@ window.MineralsSuite = (function () {
   let state = {
     isDemoMode: false,
     demoBackupsByProject: {},
+    demoActivitiesByProject: {},
     projects: [],
     submissions: [],
     vendors: [],
@@ -316,10 +317,18 @@ window.MineralsSuite = (function () {
     return true;
   }
 
+  function getActiveMasterSmelterDb() {
+    if (state.isDemoMode && window.MineralsDemo?.getDemoMasterSmelters) {
+      return window.MineralsDemo.getDemoMasterSmelters();
+    }
+    return window.consolidatedDataStore || [];
+  }
+
   function loadDemoDataset() {
     if (!window.MineralsDemo?.createDemoDataset) return;
     const demo = window.MineralsDemo.createDemoDataset(getKstDateOnly());
-    state.demoBackupsByProject = demo.backupsByProject;
+    state.demoBackupsByProject = demo.backupsByProject || {};
+    state.demoActivitiesByProject = demo.activitiesByProject || {};
     state.projects = demo.projects;
     state.submissions = demo.submissions;
     state.vendors = demo.vendors;
@@ -329,9 +338,11 @@ window.MineralsSuite = (function () {
     const banner = document.getElementById('mineralsDemoBanner');
     const textEl = document.getElementById('mineralsDemoBannerText');
     const settingsBtn = document.getElementById('btnMineralsTabSettings');
+    const syncBadge = document.getElementById('mineralsSyncTimestamp');
 
     if (banner) banner.style.display = state.isDemoMode ? 'block' : 'none';
-    if (settingsBtn) settingsBtn.style.display = state.isDemoMode ? 'none' : 'inline-flex';
+    if (settingsBtn) settingsBtn.style.display = 'inline-flex';
+    if (syncBadge) syncBadge.style.display = state.isDemoMode ? 'none' : '';
 
     if (state.isDemoMode && textEl) {
       const profile = typeof getStoredUserProfile === 'function' ? getStoredUserProfile() : null;
@@ -359,8 +370,12 @@ window.MineralsSuite = (function () {
   async function initDemo() {
     state.isDemoMode = true;
     applyDemoModeUI();
+    setupDropZoneEvents();
     loadDemoDataset();
-    updateSyncBadge('Sample Demo Mode');
+    if (typeof window.loadDemoMineralsRiskConfigs === 'function') {
+      window.loadDemoMineralsRiskConfigs();
+    }
+    invalidateSmelterAggregationCache();
     renderProjectsDirectory();
     renderVendorMasterTable();
     state.initialized = true;
@@ -544,10 +559,19 @@ window.MineralsSuite = (function () {
     if (state.isDemoMode) {
       state.activeProjectData.backupsBySlotId = { ...(state.demoBackupsByProject[projectId] || {}) };
       state.activeProjectData.backupsLoaded = true;
+      if (project['Status'] === 'Completed' && window.MineralsParser?.buildProjectSnapshot) {
+        const masterDb = getActiveMasterSmelterDb();
+        const snap = MineralsParser.buildProjectSnapshot(project, state.submissions, masterDb, 'Demo Manager', 'Sample Snapshot');
+        if (Array.isArray(snap?.uniqueSmelters) && snap.uniqueSmelters.length) {
+          const first = snap.uniqueSmelters[0];
+          const altStatus = first.ddStatus === 'Conformant' ? 'Active' : 'Conformant';
+          snap.uniqueSmelters[0] = { ...first, ddStatus: altStatus };
+        }
+        state.activeProjectData.snapshot = snap;
+      }
       invalidateSmelterAggregationCache();
       renderSlotsTable();
       updateProjectSubTabBadges();
-      updateSyncBadge('Sample Demo Mode');
       return;
     }
 
@@ -593,16 +617,13 @@ window.MineralsSuite = (function () {
     const isCompleted = project['Status'] === 'Completed';
     const dropZone = document.getElementById('mineralsDropZone');
     const addBtn = document.querySelector("button[onclick*='openAddSlotModal']");
-    if (addBtn) addBtn.style.display = (isCompleted || state.isDemoMode) ? 'none' : 'inline-flex';
+    if (addBtn) addBtn.style.display = isCompleted ? 'none' : 'inline-flex';
     if (!dropZone) return;
 
-    if (state.isDemoMode) {
-      dropZone.style.display = 'none';
-      return;
-    }
     dropZone.style.display = '';
 
     if (isCompleted) {
+      dropZone.onclick = null;
       Object.assign(dropZone.style, { pointerEvents: 'none', cursor: 'default', borderStyle: 'solid', borderColor: '#cbd5e1', backgroundColor: '#f8fafc' });
       dropZone.innerHTML = `
         <div class="gadsl-upload-icon-wrap" style="background:#fff; border-color:#cbd5e1;"><span>🔒</span></div>
@@ -619,6 +640,9 @@ window.MineralsSuite = (function () {
           <p class="gadsl-upload-subtitle">Auto-identifies Company Name, Version &amp; Scope, Extracts template data, Evaluates Conformance</p>
         </div>
         <input type="file" id="mineralsFileInput" accept=".xlsx, .xls" multiple style="display:none;" onchange="MineralsSuite.handleFileInputChange(event)">`;
+      dropZone.onclick = state.isDemoMode
+        ? (e) => { e.preventDefault(); e.stopPropagation(); guardDemoWrite(); }
+        : () => { document.getElementById('mineralsFileInput')?.click(); };
     }
   }
 
@@ -1162,7 +1186,7 @@ window.MineralsSuite = (function () {
   }
 
   function getActiveSheetRows(sheetKey) {
-    const masterDb = window.consolidatedDataStore || [];
+    const masterDb = getActiveMasterSmelterDb();
     const backups = state.activeProjectData?.backupsBySlotId || {};
     const cached = smelterAggregationCache[sheetKey];
     if (cached && cached.projectId === state.activeProjectId && cached.masterDb === masterDb && cached.backups === backups) {
@@ -1180,7 +1204,7 @@ window.MineralsSuite = (function () {
 
   function getActiveSmelterRows(tableType) {
     const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
-    const masterDb = window.consolidatedDataStore || [];
+    const masterDb = getActiveMasterSmelterDb();
     const snapshot = state.activeProjectData?.snapshot || null;
     const key = tableType === 'all' ? 'all' : 'unique';
     const cached = smelterAggregationCache[key];
@@ -1574,7 +1598,8 @@ window.MineralsSuite = (function () {
   // ==========================================
   function setupDropZoneEvents() {
     const dropZone = document.getElementById('mineralsDropZone');
-    if (!dropZone) return;
+    if (!dropZone || dropZone.dataset.bound === '1') return;
+    dropZone.dataset.bound = '1';
     ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => {
       e.preventDefault(); e.stopPropagation();
       dropZone.style.borderColor = 'var(--primary-green)';
@@ -1585,11 +1610,13 @@ window.MineralsSuite = (function () {
       dropZone.style.borderColor = ''; dropZone.style.backgroundColor = '';
     }));
     dropZone.addEventListener('drop', e => {
+      if (guardDemoWrite()) return;
       if (e.dataTransfer?.files?.length) handleIncomingMrtFiles(e.dataTransfer.files, state.uploadTargetSlotId);
     });
   }
 
   function handleFileInputChange(e) {
+    if (guardDemoWrite()) { e.target.value = ''; return; }
     if (e.target.files?.length) handleIncomingMrtFiles(e.target.files, state.uploadTargetSlotId);
     e.target.value = '';
     const inp = document.getElementById('mineralsFileInput');
@@ -2692,8 +2719,37 @@ window.MineralsSuite = (function () {
     modal.style.display = 'flex';
 
     if (!actBody) return;
+    const ACTION_LABELS = {
+      PROJECT_CREATE: 'Project Created',
+      PROJECT_STATUS_CHANGE: 'Status Changed',
+      PROJECT_SCOPE_CHANGE: 'Scope Changed',
+      PROJECT_DELETE: 'Project Deleted',
+      SLOT_ADD: 'Vendor Added',
+      FILE_UPLOAD: 'File Uploaded',
+      FILE_REPLACE: 'File Replaced',
+      SLOT_DELETE: 'Slot Deleted',
+      SLOT_VENDOR_MAP: 'Vendor Mapped'
+    };
+
     if (state.isDemoMode) {
-      actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">Sample demo mode — activity timeline is recorded for live projects.</td></tr>';
+      const demoRows = Array.isArray(state.demoActivitiesByProject?.[pId]) ? state.demoActivitiesByProject[pId] : [];
+      if (!demoRows.length) {
+        actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">No recorded activities yet.</td></tr>';
+        return;
+      }
+      actBody.innerHTML = demoRows.map(r => {
+        const ts = cleanVal(r.created_at) || '-';
+        const actor = cleanVal(r.user_name) || '-';
+        const actLabel = ACTION_LABELS[r.action] || r.action || '-';
+        const detailText = [cleanVal(r.target_label), cleanVal(r.details)].filter(Boolean).join(' · ') || '-';
+        return `
+          <tr>
+            <td class="data-cell cell-center font-mono text-xs text-muted" style="white-space:nowrap;">${escapeHtml(ts)}</td>
+            <td class="data-cell cell-left cell-ellipsis text-sm" title="${escapeHtmlAttr(actor)}">${escapeHtml(actor)}</td>
+            <td class="data-cell cell-center text-sm">${escapeHtml(actLabel)}</td>
+            <td class="data-cell cell-left cell-ellipsis text-sm text-muted" title="${escapeHtmlAttr(detailText)}">${escapeHtml(detailText)}</td>
+          </tr>`;
+      }).join('');
       return;
     }
 
@@ -2713,17 +2769,6 @@ window.MineralsSuite = (function () {
         actBody.innerHTML = '<tr><td colspan="4" class="empty-state-row text-sm text-muted">No recorded activities yet.</td></tr>';
         return;
       }
-      const ACTION_LABELS = {
-        PROJECT_CREATE: 'Project Created',
-        PROJECT_STATUS_CHANGE: 'Status Changed',
-        PROJECT_SCOPE_CHANGE: 'Scope Changed',
-        PROJECT_DELETE: 'Project Deleted',
-        SLOT_ADD: 'Vendor Added',
-        FILE_UPLOAD: 'File Uploaded',
-        FILE_REPLACE: 'File Replaced',
-        SLOT_DELETE: 'Slot Deleted',
-        SLOT_VENDOR_MAP: 'Vendor Mapped'
-      };
       actBody.innerHTML = rows.map(r => {
         const ts = (typeof formatKstTimestampDetailed === 'function' ? formatKstTimestampDetailed(r.created_at) : (formatDbDateTime(r.created_at) || '-')).replace(/\s*KST$/i, '');
         const actor = cleanVal(r.user_name) || cleanVal(r.user_email) || '-';
@@ -2874,7 +2919,7 @@ window.MineralsSuite = (function () {
     const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
     const mappedRows = (isCompleted && state.activeProjectData?.snapshot?.slotSmelters?.[slotId])
       ? state.activeProjectData.snapshot.slotSmelters[slotId]
-      : MineralsParser.mapModalSmelterRows(cids, window.consolidatedDataStore || []);
+      : MineralsParser.mapModalSmelterRows(cids, getActiveMasterSmelterDb());
 
     const nonConf = sortSmelterRowsByDdStatus(mappedRows.filter(r => r.ddStatus !== 'Conformant'));
     if (!nonConf.length) return showToast('All reported smelters are Conformant.');
@@ -3018,7 +3063,7 @@ window.MineralsSuite = (function () {
     const isCompleted = state.projects.find(p => p['Project ID'] === state.activeProjectId)?.['Status'] === 'Completed';
     const mappedRows = (isCompleted && state.activeProjectData?.snapshot?.slotSmelters?.[slotId])
       ? state.activeProjectData.snapshot.slotSmelters[slotId]
-      : MineralsParser.mapModalSmelterRows(cids, window.consolidatedDataStore || []);
+      : MineralsParser.mapModalSmelterRows(cids, getActiveMasterSmelterDb());
 
     const filtered = sortSmelterRowsByDdStatus(
       mappedRows.filter(r => !(filterType === 'except-conf' && r.ddStatus === 'Conformant'))

@@ -15,7 +15,10 @@ window.MineralsParser = (function () {
   // 0. INTERNAL MASTER DB HASH INDEX HELPERS
   // ==========================================
   function getMasterColIndices() {
-    const col = (key, fb) => (typeof getColIndex === 'function' ? getColIndex(key) : fb);
+    const col = (key, fb) => {
+      const idx = typeof getColIndex === 'function' ? getColIndex(key) : -1;
+      return idx >= 0 ? idx : fb;
+    };
     return {
       cid: col('cid', 3),
       metal: col('metal', 2),
@@ -1895,6 +1898,7 @@ window.MineralsParser = (function () {
 
   return {
     parseMrtFile,
+    evaluateSmelterConformance,
     evaluateQuality,
     extractDeclarationSummary,
     aggregateAllSmelters,

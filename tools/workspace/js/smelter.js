@@ -284,10 +284,36 @@ function determineCahraClassification(countryName) {
   return res;
 }
 
+function isSmelterMineralsDemo() {
+  return typeof isMineralsDemoMode === 'function' && isMineralsDemoMode();
+}
+
+function guardDemoRiskWrite(customMsg = '') {
+  if (!isSmelterMineralsDemo()) return false;
+  if (typeof showToast === 'function') {
+    showToast(customMsg || 'Read-only demo mode. Contact us to enable full Minerals access.', true);
+  }
+  return true;
+}
+
+function loadDemoMineralsRiskConfigs() {
+  if (!window.MineralsDemo?.createDemoRiskConfigs) return;
+  const demo = window.MineralsDemo.createDemoRiskConfigs(getKstDateOnly());
+  cahraCommonRecords = Array.isArray(demo.cahraCommon) ? demo.cahraCommon.map(r => ({ ...r })) : [];
+  cahraUserRecords = Array.isArray(demo.cahraUser) ? demo.cahraUser.map(r => ({ ...r })) : [];
+  socsCommonRecords = Array.isArray(demo.socsCommon) ? demo.socsCommon.map(r => ({ ...r })) : [];
+  socsUserRecords = Array.isArray(demo.socsUser) ? demo.socsUser.map(r => ({ ...r })) : [];
+  rebuildCahraAnalysisSets();
+  updateCahraModalUI();
+  updateMergedSocsSet();
+  if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+}
+
 function updateCahraModalUI() {
   const isAdmin = isSmelterAdmin();
+  const showAllScopes = isAdmin || isSmelterMineralsDemo();
   const badge = document.getElementById('settingsCahraCountBadge');
-  if (badge) badge.textContent = isAdmin ? (cahraCommonRecords.length + cahraUserRecords.length) : cahraUserRecords.length;
+  if (badge) badge.textContent = showAllScopes ? (cahraCommonRecords.length + cahraUserRecords.length) : cahraUserRecords.length;
   const relBtn = document.getElementById('btnCahraReleaseLog');
   if (relBtn) relBtn.style.display = currentSettingsInnerTab === 'cahra' ? 'inline-flex' : 'none';
   const uploadBtn = document.getElementById('btnCahraAdminUpload');
@@ -320,7 +346,7 @@ function updateMergedSocsSet() {
   const masterIds = socsCommonRecords.map(r => r.cid).filter(Boolean);
 
   const badge = document.getElementById('settingsSocsCountBadge');
-  if (badge) badge.textContent = isSmelterAdmin() ? (socsCommonRecords.length + socsUserRecords.length) : socsUserRecords.length;
+  if (badge) badge.textContent = (isSmelterAdmin() || isSmelterMineralsDemo()) ? (socsCommonRecords.length + socsUserRecords.length) : socsUserRecords.length;
   renderSocsUnifiedTable();
 
   const mSet = new Set(masterIds);
@@ -430,15 +456,15 @@ function downloadCurrentSettingsExcel() {
 }
 
 function getUnifiedCahraRows() {
-  const source = isSmelterAdmin() ? [...cahraCommonRecords, ...cahraUserRecords] : [...cahraUserRecords];
+  const source = (isSmelterAdmin() || isSmelterMineralsDemo()) ? [...cahraCommonRecords, ...cahraUserRecords] : [...cahraUserRecords];
   return source.sort((a, b) => (a.scope !== b.scope ? (a.scope === 'common' ? -1 : 1) : (a.type.localeCompare(b.type) || a.country.localeCompare(b.country))));
 }
 
 function getUnifiedSocsRows() {
-  const source = isSmelterAdmin() ? [...socsCommonRecords, ...socsUserRecords] : [...socsUserRecords];
+  const source = (isSmelterAdmin() || isSmelterMineralsDemo()) ? [...socsCommonRecords, ...socsUserRecords] : [...socsUserRecords];
   return source.map(r => {
-    const info = findMasterFacilityByCid(r.cid);
-    return { ...r, ddStatus: info?.ddStatus || '', metal: r.metal || info?.metal || '', facilityName: r.facilityName || info?.facilityName || '', country: r.country || info?.country || '' };
+    const info = isSmelterMineralsDemo() ? null : findMasterFacilityByCid(r.cid);
+    return { ...r, ddStatus: r.ddStatus || info?.ddStatus || '', metal: r.metal || info?.metal || '', facilityName: r.facilityName || info?.facilityName || '', country: r.country || info?.country || '' };
   }).sort((a, b) => (a.scope !== b.scope ? (a.scope === 'common' ? -1 : 1) : a.cid.localeCompare(b.cid)));
 }
 
@@ -688,6 +714,7 @@ function onCahraModalScopeChange() {
 }
 
 function openCahraEditModal(recordId = null) {
+  if (guardDemoRiskWrite()) return;
   const isAdmin = isSmelterAdmin();
   const isEdit = recordId != null && recordId !== '';
   const rec = isEdit ? [...cahraCommonRecords, ...cahraUserRecords].find(r => String(r.id) === String(recordId)) : null;
@@ -731,6 +758,7 @@ function openCahraEditModal(recordId = null) {
 const closeCahraEditModal = () => document.getElementById('cahraEditModal')?.style.setProperty('display', 'none');
 
 async function saveCahraRecord() {
+  if (guardDemoRiskWrite()) return;
   const sb = getSmelterSupabase();
   if (!sb) return alert('Supabase client is not initialized.');
 
@@ -855,6 +883,7 @@ async function saveCahraRecord() {
 }
 
 async function deleteCahraRecord(recordId) {
+  if (guardDemoRiskWrite()) return;
   const sb = getSmelterSupabase();
   if (!sb || recordId == null) return;
   const rec = [...cahraCommonRecords, ...cahraUserRecords].find(r => String(r.id) === String(recordId));
@@ -1041,6 +1070,7 @@ async function submitCahraParsedUpload() {
 }
 
 function openSocsEditModal(recordId = null) {
+  if (guardDemoRiskWrite()) return;
   const isAdmin = isSmelterAdmin();
   const isEdit = recordId != null && recordId !== '';
   const rec = isEdit ? [...socsCommonRecords, ...socsUserRecords].find(r => String(r.id) === String(recordId)) : null;
@@ -1071,6 +1101,7 @@ function openSocsEditModal(recordId = null) {
 const closeSocsEditModal = () => document.getElementById('socsEditModal')?.style.setProperty('display', 'none');
 
 async function saveSocsRecord() {
+  if (guardDemoRiskWrite()) return;
   const sb = getSmelterSupabase();
   if (!sb) return alert('Supabase client is not initialized.');
 
@@ -1169,6 +1200,7 @@ async function saveSocsRecord() {
 }
 
 async function deleteSocsRecord(recordId) {
+  if (guardDemoRiskWrite()) return;
   const sb = getSmelterSupabase();
   if (!sb || recordId == null) return;
   const rec = [...socsCommonRecords, ...socsUserRecords].find(r => String(r.id) === String(recordId));
@@ -1400,9 +1432,10 @@ function memoizeAndDeduplicateSmelterRows(rawRows) {
     if (!cid || cid === '-' || !seen.has(cid)) {
       if (cid && cid !== '-') seen.add(cid);
       const row = Array.isArray(r) ? [...r] : Object.values(r);
-      row._cahra = hasMineralsAccess() ? determineCahraClassification(row[cIdx]) : '-';
+      const canRiskScreen = hasMineralsAccess() || isSmelterMineralsDemo();
+      row._cahra = canRiskScreen ? determineCahraClassification(row[cIdx]) : '-';
       row._rmap = normalizeRmapStatus(row[rmapIdx]);
-      row._socs = hasMineralsAccess()
+      row._socs = canRiskScreen
         ? (masterIdsSet.has(cid) ? 'Common' : (activeUserDefinedSocsMap.has(cid) ? 'User-defined' : '-'))
         : '-';
       row._norm = {};
@@ -1433,6 +1466,8 @@ async function initSmelterModule() {
   if (canMinerals) {
     loadSavedCahraConfig();
     loadSavedUserSocsConfig();
+  } else if (isSmelterMineralsDemo()) {
+    loadDemoMineralsRiskConfigs();
   }
   buildHeaderIndexMap();
 
@@ -1451,11 +1486,14 @@ async function initSmelterModule() {
       if (cached.socRecords?.length || cached.socRows?.length) processSoCsData(cached.socHeaders, cached.socRows, cached.socRecords);
       else updateMergedSocsSet();
       updateCahraModalUI();
+    } else if (isSmelterMineralsDemo()) {
+      loadDemoMineralsRiskConfigs();
     }
     renderSmelterViewerTable();
     filterSmelterTableRows();
     renderSmelterHistoryTable();
     if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+    if (window.MineralsSuite?.refreshDemoEvaluations) window.MineralsSuite.refreshDemoEvaluations();
     fetchSmelterData();
   } else {
     if (canMinerals) {
@@ -1533,6 +1571,8 @@ async function fetchSmelterData() {
   if (canMinerals) {
     loadSavedCahraConfig();
     loadSavedUserSocsConfig();
+  } else if (isSmelterMineralsDemo()) {
+    loadDemoMineralsRiskConfigs();
   } else {
     cahraCommonRecords = []; cahraUserRecords = [];
     socsCommonRecords = []; socsUserRecords = [];
@@ -1563,10 +1603,11 @@ async function fetchSmelterData() {
       window.consolidatedDataStore = consolidatedDataStore;
       rebuildSmelterMasterCidMap();
 
-      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, socMasterRows, canMinerals ? cahraCommonRecords : [], smelterHistoryRows);
+      await saveSmelterToDB(consolidatedHeaderStore, supaData.rows, smelterCurrentLastUpdated, socMasterHeaders, canMinerals ? socMasterRows : [], canMinerals ? cahraCommonRecords : [], smelterHistoryRows);
       renderSmelterViewerTable();
       filterSmelterTableRows();
       if (window.MineralsSuite?.invalidateSmelterCache) window.MineralsSuite.invalidateSmelterCache();
+      if (window.MineralsSuite?.refreshDemoEvaluations) window.MineralsSuite.refreshDemoEvaluations();
     }
     return { status: 'success', lastUpdated: smelterCurrentLastUpdated };
   } catch (e) {
@@ -2225,6 +2266,7 @@ Object.assign(window, {
   renderSmelterCurrentPage,
   loadSavedCahraConfig,
   loadSavedUserSocsConfig,
+  loadDemoMineralsRiskConfigs,
   updateCahraModalUI,
   updateMergedSocsSet,
   switchSettingsInnerTab,

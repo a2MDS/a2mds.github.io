@@ -1403,7 +1403,7 @@ async function executeAuth() {
     console.error('Auth error:', e);
     if (errBox) { errBox.textContent = 'Authentication connection error. Please retry.'; errBox.style.display = 'block'; }
   } finally {
-    btn.textContent = 'Unlock & Synchronize';
+    btn.textContent = 'Log in';
     btn.disabled = false;
   }
 }
@@ -1853,17 +1853,17 @@ function switchView(tabKey, skipSync = false) {
         if (typeof renderSmelterCurrentPage === 'function') renderSmelterCurrentPage();
       }
     } else if (normalizedKey === 'minerals') {
-      if (!_lazyInitializedModules.has('initSmelterModule')) {
-        ensureModuleInitializedOnce('initSmelterModule');
-      } else if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
-        fetchSmelterData();
-      }
       if (isDemoMinerals) {
         if (!window.mineralsInitialized && typeof window.initMineralsDemoModule === 'function') {
           window.mineralsInitialized = true;
           window.initMineralsDemoModule();
         }
       } else {
+        if (!_lazyInitializedModules.has('initSmelterModule')) {
+          ensureModuleInitializedOnce('initSmelterModule');
+        } else if (!skipSync && !window.consolidatedDataStore?.length && typeof fetchSmelterData === 'function') {
+          fetchSmelterData();
+        }
         if (typeof loadSavedCahraConfig === 'function') loadSavedCahraConfig();
         if (typeof loadSavedUserSocsConfig === 'function') loadSavedUserSocsConfig();
         if (typeof updateCahraModalUI === 'function') updateCahraModalUI();
@@ -1934,7 +1934,7 @@ let _supportModalMode = 'support';
 function openSupportInquiryModal(mode = 'support') {
   _supportModalMode = mode === 'access' ? 'access' : 'support';
   const isAccess = _supportModalMode === 'access';
-  const profile = isAccess ? {} : (getStoredUserProfile() || {});
+  const profile = getStoredUserProfile() || {};
 
   let modal = document.getElementById('modalWsSupportInquiry');
   if (!modal) {

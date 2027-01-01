@@ -35,16 +35,16 @@ body {
   overflow-y: auto;
 }
 .auth-unified-card {
-  display: flex; width: 100%; max-width: 1040px;
+  display: flex; width: 100%; max-width: 1080px;
   background: #fff; border: 1px solid var(--border-gray); border-radius: 14px;
   box-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.08);
   overflow: hidden;
 }
 .auth-split-left {
-  width: 56%; background: linear-gradient(160deg, #f0fdf4 0%, #f8fafc 100%);
+  width: 60%; background: linear-gradient(160deg, #f0fdf4 0%, #f8fafc 100%);
   border-right: 1px solid var(--border-gray);
   padding: 44px 48px; text-align: left;
-  display: flex; flex-direction: column; justify-content: space-between;
+  display: flex; flex-direction: column; justify-content: center;
 }
 .auth-hero-badge {
   display: inline-flex; align-items: center; gap: 9px;
@@ -81,17 +81,17 @@ body {
   font-size: 0.92rem; color: var(--text-muted); line-height: 1.5;
 }
 .auth-split-footer {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  font-size: 0.88rem; color: var(--text-muted);
-  padding-top: 20px; margin-top: 28px; border-top: 1px solid var(--border-gray);
+  display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+  font-size: 0.82rem; color: var(--text-muted);
+  padding-top: 16px; margin-top: 16px; border-top: 1px solid var(--border-gray);
 }
 .auth-split-footer a {
-  color: var(--primary-green-hover); text-decoration: none; font-weight: 600;
+  color: var(--text-muted); text-decoration: none; font-weight: 400;
 }
-.auth-split-footer a:hover { text-decoration: underline; }
+.auth-split-footer a:hover { color: var(--primary-green); text-decoration: underline; }
 .auth-split-right {
-  width: 44%; background: #fff;
-  padding: 44px 38px; text-align: center;
+  width: 40%; background: #fff;
+  padding: 44px 34px; text-align: center;
   display: flex; flex-direction: column; justify-content: center;
 }
 @media (max-width: 900px) {
