@@ -1648,6 +1648,74 @@ function renderGnbAccountDropdown(user) {
     </button>
   `;
   wrap.style.display = 'inline-block';
+  renderGnbExpiryIndicator(user);
+}
+
+async function renderGnbExpiryIndicator(user) {
+  const btn = document.getElementById('btnGnbExpiryAlert');
+  if (!btn) return;
+  btn.style.display = 'none';
+  btn.onclick = null;
+  if (!user) return;
+
+  const todayStr = getKstDateOnly();
+  const toDayNum = ymd => {
+    const m = String(ymd || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return NaN;
+    return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+  };
+  const todayNum = toDayNum(todayStr);
+
+  if (isWorkspaceAdmin(user)) {
+    if (!window.supabaseClient) return;
+    try {
+      const { data, error } = await window.supabaseClient
+        .from('ws_profiles')
+        .select('email, company_name, expires_at')
+        .eq('status', 'Active')
+        .not('expires_at', 'is', null);
+      if (error || !Array.isArray(data)) return;
+
+      const expiring = data
+        .map(u => {
+          const exp = String(u.expires_at || '').slice(0, 10);
+          const diff = toDayNum(exp) - todayNum;
+          return { email: u.email || '', company: u.company_name || '', exp, diff };
+        })
+        .filter(item => !Number.isNaN(item.diff) && item.diff <= 60)
+        .sort((a, b) => a.diff - b.diff);
+
+      if (!expiring.length) return;
+
+      const lines = expiring.slice(0, 8).map(item => {
+        const tag = item.diff < 0 ? 'Expired' : (item.diff === 0 ? 'Today' : `D-${item.diff}`);
+        const label = item.company ? `${item.company} (${item.email})` : item.email;
+        return `${label}: ${item.exp} (${tag})`;
+      });
+      if (expiring.length > 8) lines.push(`+${expiring.length - 8} more...`);
+
+      btn.textContent = `⏳ Expiring: ${expiring.length}`;
+      btn.setAttribute('data-tooltip', `Accounts expiring within 60 days:\n${lines.join('\n')}\nClick to open Admin > Users`);
+      btn.onclick = () => {
+        switchView('admin');
+        if (typeof switchAdminSubTab === 'function') switchAdminSubTab('wsUsers');
+      };
+      btn.style.display = 'inline-flex';
+    } catch (e) {
+      console.warn('Expiry indicator check warning:', e);
+    }
+    return;
+  }
+
+  const expStr = String(user.expiresAt || '').slice(0, 10);
+  if (!expStr) return;
+  const daysLeft = toDayNum(expStr) - todayNum;
+  if (Number.isNaN(daysLeft) || daysLeft < 0 || daysLeft > 60) return;
+
+  btn.textContent = daysLeft === 0 ? '⏳ Expires today' : `⏳ Expires in ${daysLeft}d`;
+  btn.setAttribute('data-tooltip', `Subscription expires on ${expStr}. Click to request renewal.`);
+  btn.onclick = () => openSupportInquiryModal('support');
+  btn.style.display = 'inline-flex';
 }
 
 function isMineralsDemoMode(userObj = null) {
