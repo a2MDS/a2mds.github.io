@@ -149,7 +149,7 @@
 <!-- 💡 현재 페이지 자동 인식 및 활성화 클래스 부여 스크립트 -->
 <script>
     (function() {
-        var currentPath = window.location.pathname.replace(/\/index\.html$/, '') || '/';
+        var currentPath = window.location.pathname.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/';
         var navLinks = document.querySelectorAll('#main-nav a.nav-item');
         
         navLinks.forEach(function(link) {

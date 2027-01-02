@@ -440,7 +440,8 @@
             // ① 컴포넌트를 비동기로 가져오는 헬퍼 함수
             async function loadComponent(elementId, filePath) {
                 try {
-                    const response = await fetch(filePath);
+                    const cacheBuster = `?v=${new Date().getTime()}`;
+                    const response = await fetch(filePath + cacheBuster, { cache: 'no-store' });
                     if (!response.ok) throw new Error(`${filePath} 로드 실패`);
                     const data = await response.text();
                     const container = document.getElementById(elementId);
