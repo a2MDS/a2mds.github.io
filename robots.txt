@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /tools/workspace/
+Disallow: /tools/apa-worklog-portal/
+Disallow: /tools/training-info-survey/
+
+Sitemap: https://a2mds.com/sitemap.xml

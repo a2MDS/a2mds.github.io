@@ -3,42 +3,60 @@
   <!-- 메인 페이지 -->
   <url>
     <loc>https://a2mds.com/</loc>
-    <lastmod>2026-07-25</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
-  
+
   <!-- 주요 서비스 및 소개 페이지 -->
   <url>
     <loc>https://a2mds.com/about</loc>
-    <lastmod>2026-07-25</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://a2mds.com/training</loc>
-    <lastmod>2026-07-25</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://a2mds.com/outsourcing</loc>
-    <lastmod>2026-07-25</lastmod>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://a2mds.com/software</loc>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://a2mds.com/solutions</loc>
-    <lastmod>2026-07-25</lastmod>
+    <loc>https://a2mds.com/library</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://a2mds.com/contact</loc>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.7</priority>
   </url>
 
-  <!-- 영문 메인 페이지 -->
+  <!-- 영문 페이지 -->
   <url>
     <loc>https://a2mds.com/en/</loc>
-    <lastmod>2026-07-25</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://a2mds.com/en/library</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
   </url>
 </urlset>
