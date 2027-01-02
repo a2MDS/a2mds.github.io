@@ -525,6 +525,249 @@
       }
     }
 
+    /* Library Tab UI */
+    .lib-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .lib-cat-group {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: var(--card);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+    .lib-cat-btn {
+      background: transparent;
+      border: none;
+      color: var(--slate-body);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .lib-cat-btn:hover:not(.active) {
+      background: #f1f5f9;
+      color: var(--slate);
+    }
+    .lib-cat-btn.active {
+      background: var(--brand);
+      color: #ffffff;
+    }
+    .lib-search-box {
+      position: relative;
+      width: 300px;
+      max-width: 100%;
+    }
+    .lib-search-input {
+      width: 100%;
+      padding: 9px 38px 9px 14px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--slate);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      outline: none;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .lib-search-input:focus {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.14);
+    }
+    .lib-search-icon {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 17px;
+      height: 17px;
+      fill: #94a3b8;
+      pointer-events: none;
+    }
+    .lib-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+    .lib-table th {
+      background: #f1f5f9;
+      color: var(--slate);
+      padding: 14px 18px;
+      font-size: 14.5px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .lib-table td {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      font-weight: 400;
+      font-style: normal;
+      color: var(--slate);
+    }
+    .lib-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .lib-table tbody tr.lib-row {
+      transition: background-color 0.15s ease;
+    }
+    .lib-table tbody tr.lib-row:hover {
+      background: #f8fafc;
+    }
+    .lib-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      font-weight: 400;
+      font-style: normal;
+      white-space: nowrap;
+    }
+    .lib-badge-public {
+      background: #ffffff;
+      color: var(--slate-body);
+      border: 1px solid #cbd5e1;
+    }
+    .lib-badge-valuable {
+      background: var(--brand-soft);
+      color: var(--brand-dark);
+      border: 1px solid var(--brand-border);
+    }
+    .lib-badge-cat {
+      background: #f1f5f9;
+      color: var(--slate-sub);
+      border: 1px solid var(--border);
+    }
+    .lib-doc-title {
+      font-size: 15.5px;
+      font-weight: 400;
+      font-style: normal;
+      color: var(--slate);
+      margin-bottom: 4px;
+      line-height: 1.45;
+      word-break: keep-all;
+    }
+    .lib-doc-desc {
+      font-size: 13.5px;
+      font-weight: 400;
+      font-style: normal;
+      color: var(--slate-body);
+      line-height: 1.55;
+      word-break: keep-all;
+    }
+    .lib-actions {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+    .lib-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 13px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 400;
+      font-style: normal;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      background: #ffffff;
+      color: var(--slate-sub);
+      border: 1px solid #cbd5e1;
+    }
+    .lib-btn:hover {
+      background: var(--brand-soft);
+      border-color: var(--brand);
+      color: var(--brand-dark);
+    }
+    .lib-btn-request {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+    .lib-btn-request:hover {
+      background: var(--brand-dark);
+      border-color: var(--brand-dark);
+      color: #ffffff;
+    }
+    .lib-pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      margin-top: 20px;
+    }
+    .lib-page-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--slate);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .lib-page-btn:hover:not(:disabled) {
+      border-color: var(--brand);
+      color: var(--brand-dark);
+      background: var(--brand-soft);
+    }
+    .lib-page-btn.active {
+      background: var(--brand);
+      color: #ffffff;
+      border-color: var(--brand);
+    }
+    .lib-page-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    @media (max-width: 768px) {
+      .lib-controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .lib-cat-group {
+        justify-content: center;
+      }
+      .lib-search-box {
+        width: 100%;
+      }
+      .lib-table th:nth-child(1),
+      .lib-table td:nth-child(1),
+      .lib-table th:nth-child(2),
+      .lib-table td:nth-child(2) {
+        display: none;
+      }
+      .lib-table td {
+        padding: 13px 12px;
+      }
+    }
+
     /* Footer */
     .footer {
       margin-top: 44px;
@@ -566,7 +809,8 @@
 
     <div class="toolbar">
       <div class="session-tabs" role="tablist" aria-label="가이드 선택">
-        <button type="button" class="tab-btn active" id="tab-imds" role="tab" aria-selected="true" onclick="switchTab('imds')">IMDS 실무가이드</button>
+        <button type="button" class="tab-btn active" id="tab-library" role="tab" aria-selected="true" onclick="switchTab('library')">Library</button>
+        <button type="button" class="tab-btn" id="tab-imds" role="tab" aria-selected="false" onclick="switchTab('imds')">IMDS 실무가이드</button>
         <button type="button" class="tab-btn" id="tab-rm" role="tab" aria-selected="false" onclick="switchTab('rm')">책임광물 실무가이드</button>
         <button type="button" class="tab-btn" id="tab-ai" role="tab" aria-selected="false" onclick="switchTab('ai')">AI 활용가이드</button>
       </div>
@@ -579,8 +823,12 @@
 
   <script>
     const SHEET_ID = '1AwmhwA6PCOcQenQOxxktD0TbrqHBY7Glw1E8zUEOxJk';
-    const TAB_KEYS = ['imds', 'rm', 'ai'];
+    const TAB_KEYS = ['library', 'imds', 'rm', 'ai'];
     const TAB_CONFIG = {
+      library: {
+        sheetName: 'Library',
+        emptyMessage: '등록된 라이브러리 자료가 없습니다.'
+      },
       imds: {
         sheetName: 'IMDS Guide',
         defaultCategory: 'IMDS 실무가이드',
@@ -598,13 +846,21 @@
     };
 
     const tabState = {
+      library: { loading: false, loaded: false, rows: null, error: '' },
       imds: { loading: false, loaded: false, rows: null, error: '' },
       rm: { loading: false, loaded: false, rows: null, error: '' },
       ai: { loading: false, loaded: false, rows: null, error: '' }
     };
 
-    let activeTab = 'imds';
+    let activeTab = 'library';
     let promptStore = [];
+    const LIBRARY_ROWS_PER_PAGE = 15;
+    const libraryUiState = {
+      category: '전체',
+      query: '',
+      page: 1,
+      items: []
+    };
 
     function escapeHTML(str) {
       return String(str)
@@ -929,6 +1185,223 @@
       main.innerHTML = `<div class="topic-guide-grid">${sectionsHTML}</div>`;
     }
 
+    function isSafeLinkUrl(str) {
+      const value = String(str || '').trim();
+      if (!value || /\s/.test(value)) return false;
+      if (value.startsWith('/') || value.startsWith('#')) return true;
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function parseLibraryRows(allRows) {
+      if (!allRows || allRows.length === 0) return [];
+      const items = [];
+
+      allRows.forEach((row, idx) => {
+        const type = (row[0] || '').trim();
+        const category = (row[1] || '').trim();
+        const title = (row[2] || '').trim();
+        const desc = (row[3] || '').trim();
+
+        if (idx === 0 && (type === '구분' || title === '자료명' || category === '카테고리')) {
+          return;
+        }
+        if (!title) return;
+
+        const buttons = [];
+        for (let c = 4; c < row.length; c += 2) {
+          const label = (row[c] || '').trim();
+          let url = (row[c + 1] || '').trim();
+          if (!label || !url) continue;
+          if (url.startsWith('Docs/')) url = '/' + url;
+          if (!isSafeLinkUrl(url)) continue;
+          buttons.push({ label, url });
+        }
+
+        items.push({
+          type: type || '일반공개',
+          category: category || '공통',
+          title,
+          desc,
+          buttons
+        });
+      });
+
+      return items;
+    }
+
+    function getLibraryCategories(items) {
+      const preferredOrder = ['IMDS', '책임광물', '규제'];
+      const seen = new Set();
+      items.forEach((item) => {
+        if (item.category && item.category !== '공통') {
+          seen.add(item.category);
+        }
+      });
+      const ordered = preferredOrder.filter((cat) => seen.has(cat));
+      seen.forEach((cat) => {
+        if (!ordered.includes(cat)) ordered.push(cat);
+      });
+      return ['전체', ...ordered];
+    }
+
+    function setLibraryCategory(cat) {
+      libraryUiState.category = cat;
+      libraryUiState.page = 1;
+      document.querySelectorAll('.lib-cat-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.category === cat);
+      });
+      updateLibraryTable();
+    }
+
+    function onLibrarySearchInput(val) {
+      libraryUiState.query = val || '';
+      libraryUiState.page = 1;
+      updateLibraryTable();
+    }
+
+    function goToLibraryPage(page) {
+      libraryUiState.page = page;
+      updateLibraryTable();
+      const panel = document.getElementById('libraryPanel');
+      if (panel) {
+        const y = panel.getBoundingClientRect().top + window.pageYOffset - 120;
+        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+      }
+    }
+
+    function updateLibraryTable() {
+      const tbody = document.getElementById('libraryTableBody');
+      const pagination = document.getElementById('libraryPagination');
+      if (!tbody || !pagination) return;
+
+      const query = libraryUiState.query.toLowerCase().trim();
+      const selectedCat = libraryUiState.category;
+
+      const filtered = libraryUiState.items.filter((item) => {
+        const matchesCat = selectedCat === '전체' || item.category === selectedCat || item.category === '공통';
+        if (!matchesCat) return false;
+        if (!query) return true;
+        const haystack = [
+          item.type,
+          item.category,
+          item.title,
+          item.desc,
+          ...item.buttons.map((b) => b.label)
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty-note">조건과 일치하는 자료가 없습니다.</td></tr>';
+        pagination.innerHTML = '';
+        return;
+      }
+
+      const totalPages = Math.ceil(filtered.length / LIBRARY_ROWS_PER_PAGE);
+      if (libraryUiState.page < 1) libraryUiState.page = 1;
+      if (libraryUiState.page > totalPages) libraryUiState.page = totalPages;
+
+      const startIdx = (libraryUiState.page - 1) * LIBRARY_ROWS_PER_PAGE;
+      const pageItems = filtered.slice(startIdx, startIdx + LIBRARY_ROWS_PER_PAGE);
+
+      tbody.innerHTML = pageItems.map((item) => {
+        const typeClass = item.type === '실무가이드' ? 'lib-badge-valuable' : 'lib-badge-public';
+        const actionsHTML = item.buttons.map((btn) => {
+          const isRequest = btn.label.includes('요청');
+          const cls = isRequest ? 'lib-btn lib-btn-request' : 'lib-btn';
+          const isHash = btn.url.startsWith('#');
+          const targetAttr = isHash ? '' : ' target="_blank" rel="noopener noreferrer"';
+          return `<a href="${escapeHTML(btn.url)}" class="${cls}"${targetAttr}>${escapeHTML(btn.label)}</a>`;
+        }).join('');
+
+        return `
+          <tr class="lib-row">
+            <td style="text-align: center;">
+              <span class="lib-badge ${typeClass}">${escapeHTML(item.type)}</span>
+            </td>
+            <td style="text-align: center;">
+              <span class="lib-badge lib-badge-cat">${escapeHTML(item.category)}</span>
+            </td>
+            <td>
+              <div class="lib-doc-title" title="${escapeHTML(item.title)}">${escapeHTML(item.title)}</div>
+              ${item.desc ? `<div class="lib-doc-desc" title="${escapeHTML(item.desc)}">${formatMultiline(item.desc)}</div>` : ''}
+            </td>
+            <td style="text-align: center;">
+              <div class="lib-actions">${actionsHTML}</div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      if (totalPages <= 1) {
+        pagination.innerHTML = '';
+        return;
+      }
+
+      let html = `<button type="button" class="lib-page-btn" ${libraryUiState.page === 1 ? 'disabled' : ''} onclick="goToLibraryPage(${libraryUiState.page - 1})">&lt;</button>`;
+      for (let i = 1; i <= totalPages; i++) {
+        html += `<button type="button" class="lib-page-btn ${i === libraryUiState.page ? 'active' : ''}" onclick="goToLibraryPage(${i})">${i}</button>`;
+      }
+      html += `<button type="button" class="lib-page-btn" ${libraryUiState.page === totalPages ? 'disabled' : ''} onclick="goToLibraryPage(${libraryUiState.page + 1})">&gt;</button>`;
+      pagination.innerHTML = html;
+    }
+
+    function renderLibraryTab(allRows, config) {
+      const main = document.getElementById('mainContent');
+      const items = parseLibraryRows(allRows);
+      libraryUiState.items = items;
+
+      if (items.length === 0) {
+        main.innerHTML = `<div class="guide-panel"><p class="empty-note">${escapeHTML(config.emptyMessage)}</p></div>`;
+        return;
+      }
+
+      const categories = getLibraryCategories(items);
+      if (!categories.includes(libraryUiState.category)) {
+        libraryUiState.category = '전체';
+      }
+
+      const catBtnsHTML = categories.map((cat) => {
+        const activeCls = cat === libraryUiState.category ? ' active' : '';
+        return `<button type="button" class="lib-cat-btn${activeCls}" data-category="${escapeHTML(cat)}" onclick="setLibraryCategory(this.dataset.category)">${escapeHTML(cat)}</button>`;
+      }).join('');
+
+      main.innerHTML = `
+        <div class="lib-controls">
+          <div class="lib-cat-group" role="group" aria-label="카테고리 필터">
+            ${catBtnsHTML}
+          </div>
+          <div class="lib-search-box">
+            <input type="text" id="librarySearchInput" class="lib-search-input" placeholder="자료명 또는 키워드 검색..." value="${escapeHTML(libraryUiState.query)}" oninput="onLibrarySearchInput(this.value)">
+            <svg class="lib-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+            </svg>
+          </div>
+        </div>
+        <div class="guide-panel" id="libraryPanel">
+          <table class="lib-table">
+            <thead>
+              <tr>
+                <th style="width: 12%;">구분</th>
+                <th style="width: 13%;">카테고리</th>
+                <th style="width: 55%;">자료명 및 내용</th>
+                <th style="width: 20%;">이용 방법</th>
+              </tr>
+            </thead>
+            <tbody id="libraryTableBody"></tbody>
+          </table>
+        </div>
+        <div class="lib-pagination" id="libraryPagination"></div>
+      `;
+
+      updateLibraryTable();
+    }
+
     function renderActiveTab() {
       const state = tabState[activeTab];
       const config = TAB_CONFIG[activeTab];
@@ -947,7 +1420,9 @@
       }
 
       setError('');
-      if (activeTab === 'ai') {
+      if (activeTab === 'library') {
+        renderLibraryTab(state.rows || [], config);
+      } else if (activeTab === 'ai') {
         parseAndRenderGuide(state.rows || []);
       } else {
         renderTopicGuide(state.rows || [], config);
@@ -1013,11 +1488,11 @@
 
     function initApp() {
       const hash = window.location.hash.replace('#', '').toLowerCase();
-      activeTab = TAB_CONFIG[hash] ? hash : 'imds';
+      activeTab = TAB_CONFIG[hash] ? hash : 'library';
       updateTabs();
       renderActiveTab();
 
-      // 세 시트를 병렬로 미리 불러와 탭 전환 시 지연 없이 표시
+      // 네 시트를 병렬로 미리 불러와 탭 전환 시 지연 없이 표시
       TAB_KEYS.forEach((key) => loadSheetTab(key));
     }
 
