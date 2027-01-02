@@ -1667,7 +1667,7 @@ window.MineralsParser = (function () {
     return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}`;
   }
 
-  function evaluateQuality(backup, uploadIsoDate = '', fallbackScopeClass = '') {
+  function evaluateQuality(backup, uploadIsoDate = '', fallbackScopeClass = '', smelterMasterDb = null) {
     const summary = extractDeclarationSummary(backup, fallbackScopeClass);
 
     // 1. Completeness (Checker!D2)
@@ -1820,12 +1820,19 @@ window.MineralsParser = (function () {
       const cidRe = /CID\d{6}/i;
 
       const reportedMineralSet = new Set();
+      const reportedCidSet = new Set();
       const manualNoCidList = [];
 
       smRows.forEach(rowObj => {
         if (!rowObj || typeof rowObj !== 'object') return;
         const vals = Object.values(rowObj).map(trimVal);
-        const hasCid = [rowObj[hCidInput], rowObj[hCidStd], ...vals].some(v => cidRe.test(trimVal(v)));
+        const cidCandidates = [rowObj[hCidInput], rowObj[hCidStd], ...vals];
+        let matchedCid = '';
+        for (const v of cidCandidates) {
+          const m = trimVal(v).match(cidRe);
+          if (m) { matchedCid = m[0].toUpperCase(); break; }
+        }
+        const hasCid = Boolean(matchedCid);
         const lookupVal = trimVal(rowObj[hLookup]);
         const nameVal = trimVal(rowObj[hName]);
         const countryVal = trimVal(rowObj[hCountry]);
@@ -1842,6 +1849,7 @@ window.MineralsParser = (function () {
 
         if (!isActiveRow) return;
         if (metalCanon) reportedMineralSet.add(metalCanon);
+        if (hasCid) reportedCidSet.add(matchedCid);
 
         if (!hasCid && !isReserved) {
           const entryLabel = metalCanon ? `${metalCanon}: ${cleanName || cleanCountry}` : (cleanName || cleanCountry);
@@ -1884,6 +1892,52 @@ window.MineralsParser = (function () {
           status: 'OK',
           detail: 'All smelter rows have valid CID or standard status'
         });
+      }
+
+      // Facility Level Check (Pinch Point scope)
+      const totalFacilityCount = reportedCidSet.size + manualNoCidList.length;
+      if (totalFacilityCount === 0) {
+        checks.push({
+          key: 'facilityLevel',
+          label: 'Facility Level',
+          status: 'N/A',
+          detail: 'No smelters reported'
+        });
+      } else {
+        const masterRows = Array.isArray(smelterMasterDb)
+          ? smelterMasterDb
+          : (Array.isArray(smelterMasterDb?.rows)
+              ? smelterMasterDb.rows
+              : (typeof window !== 'undefined' && Array.isArray(window.consolidatedDataStore)
+                  ? window.consolidatedDataStore
+                  : []));
+        const cols = getMasterColIndices();
+        const masterMap = buildMasterDbMap(masterRows);
+        let hasOutsidePinchPoint = manualNoCidList.length > 0;
+        if (!hasOutsidePinchPoint) {
+          for (const cid of reportedCidSet) {
+            const match = masterMap.get(cid);
+            const lvl = match ? cleanVal(match[cols.level]) : '';
+            if (!/^pinch[\s-]*point$/i.test(lvl)) {
+              hasOutsidePinchPoint = true;
+              break;
+            }
+          }
+        }
+        checks.push(hasOutsidePinchPoint
+          ? {
+              key: 'facilityLevel',
+              label: 'Facility Level',
+              status: 'NOK',
+              detail: 'Facilities outside Pinch-Point scope reported'
+            }
+          : {
+              key: 'facilityLevel',
+              label: 'Facility Level',
+              status: 'OK',
+              detail: 'All reported facilities are within the scope of Pinch-Point'
+            }
+        );
       }
     }
 

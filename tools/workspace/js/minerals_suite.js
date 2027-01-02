@@ -855,7 +855,8 @@ window.MineralsSuite = (function () {
     if (!state.activeProjectData?.backupsLoaded) return null;
     const sid = slot['Slot ID'];
     const backup = state.activeProjectData?.backupsBySlotId?.[sid] || null;
-    const cacheKey = `${sid}|${slot['Created At'] || ''}|${slot['Updated At'] || ''}|${slot['Scope Class'] || ''}|${backup ? 1 : 0}`;
+    const masterLen = Array.isArray(window.consolidatedDataStore) ? window.consolidatedDataStore.length : 0;
+    const cacheKey = `${sid}|${slot['Created At'] || ''}|${slot['Updated At'] || ''}|${slot['Scope Class'] || ''}|${backup ? 1 : 0}|${masterLen}`;
     if (slotQualityCache.has(cacheKey)) return slotQualityCache.get(cacheKey);
     const res = MineralsParser.evaluateQuality(backup, slot['Created At'] || slot['Updated At'], slot['Scope Class']);
     slotQualityCache.set(cacheKey, res);
@@ -2919,7 +2920,8 @@ window.MineralsSuite = (function () {
       responseRate: 'Green (OK): All minerals are 100%\nYellow (NOK): Any mineral below 100%\nGray (N/A): All rates are blank',
       policy: 'Green (OK): Question A is "Yes"\nYellow (NOK): Question A is not "Yes"\nGray (N/A): Question A is blank',
       mineralConsistency: 'Green (OK): Declared minerals match Smelter List\nYellow (NOK): Mismatch between Declaration and Smelter List\nGray (N/A): No declared or reported minerals',
-      manualNoCid: 'Green (OK): All smelter rows have valid CID or standard status\nYellow (NOK): Manual smelter row(s) entered without CID'
+      manualNoCid: 'Green (OK): All smelter rows have valid CID or standard status\nYellow (NOK): Manual smelter row(s) entered without CID',
+      facilityLevel: 'Green (OK): All reported facilities are Pinch Point\nYellow (NOK): Facilities outside Pinch-Point scope (Downstream, Upstream, Mine, blank, etc.) reported\nGray (N/A): No smelters reported'
     };
     const renderHelpIcon = tip => {
       if (!tip) return '';

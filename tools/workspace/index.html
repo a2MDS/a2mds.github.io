@@ -116,6 +116,7 @@
 
       <!-- Step 1-C: Password Reset (Verify OTP & Set New Password) -->
       <form id="authStepResetVerify" style="display:none;" onsubmit="event.preventDefault(); executePasswordResetVerify();">
+        <input type="text" name="username" autocomplete="username" style="display:none;" aria-hidden="true" tabindex="-1">
         <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
           <div class="text-sm font-semibold text-main mb-1">Set New Password</div>
           <div class="text-xs text-muted" style="line-height:1.45;">
@@ -212,6 +213,7 @@
     </div>
 
     <form class="flex-col gap-3" onsubmit="event.preventDefault(); executePasswordChange();">
+      <input type="text" name="username" autocomplete="username" style="display:none;" aria-hidden="true" tabindex="-1">
       <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Current Password</label>
         <input type="password" id="inputCurrentPassword" class="auth-input-field" placeholder="Enter current password" autocomplete="current-password">
@@ -2590,12 +2592,12 @@
 <script src="js/imds_classification.js?v=2.2"></script>
 <script src="js/imds_ew.js?v=2.2"></script>
 <script src="js/smelter.js?v=4.6"></script>
-<script src="js/minerals_parser.js?v=3.7"></script>
+<script src="js/minerals_parser.js?v=3.10"></script>
 <script src="js/minerals_demo.js?v=1.1"></script>
 <script src="js/minerals_export.js?v=1.1"></script>
-<script src="js/minerals_report.js?v=1.5"></script>
+<script src="js/minerals_report.js?v=1.6"></script>
 <script src="js/minerals_vendors.js?v=1.0"></script>
-<script src="js/minerals_suite.js?v=5.8"></script>
+<script src="js/minerals_suite.js?v=5.10"></script>
 <script src="js/admin.js?v=2.8"></script>
 
 </body>
