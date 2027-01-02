@@ -16,6 +16,7 @@ const WS_AVAILABLE_TABS = [
   { key: 'all', label: 'All tabs' },
   { key: 'chemhub', label: 'ChemHub' },
   { key: 'imds', label: 'IMDS' },
+  { key: 'mdsdesk', label: 'MDSDesk' },
   { key: 'smelter', label: 'Smelter' },
   { key: 'minerals', label: 'Minerals' }
 ];

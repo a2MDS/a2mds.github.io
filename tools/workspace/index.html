@@ -54,6 +54,16 @@
           <li class="auth-feature-item">
             <span class="auth-feature-check">✓</span>
             <div>
+              <div class="auth-feature-title" style="display:flex; align-items:center; gap:8px;">
+                <span>MDSDesk</span>
+                <span style="display:inline-flex; align-items:center; padding:2px 8px; font-size:0.7rem; font-weight:600; line-height:1.2; color:#92400e; background:#fef3c7; border:1px solid #fcd34d; border-radius:9999px; white-space:nowrap;">PRO · Coming Soon</span>
+              </div>
+              <div class="auth-feature-desc">Dedicated IMDS compliance review &amp; management workspace — coming soon.</div>
+            </div>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-check">✓</span>
+            <div>
               <div class="auth-feature-title">Smelters</div>
               <div class="auth-feature-desc">Track RMI smelter lists, monitor status changes at a glance, and run instant bulk CID validation.</div>
             </div>
@@ -897,6 +907,7 @@
       <button type="button" class="gnb-tab-btn" id="btnTabAdmin" data-tab="admin" style="display:none;" onclick="switchView('admin')">Admin</button>
       <button type="button" class="gnb-tab-btn" id="btnTabChemhub" data-tab="chemhub" onclick="switchView('chemhub')">ChemHub</button>
       <button type="button" class="gnb-tab-btn" id="btnTabImds" data-tab="imds" onclick="switchView('imds')">IMDS</button>
+      <button type="button" class="gnb-tab-btn" id="btnTabMdsdesk" data-tab="mdsdesk" onclick="switchView('mdsdesk')">MDSDesk</button>
       <button type="button" class="gnb-tab-btn" id="btnTabSmelter" data-tab="smelter" onclick="switchView('smelter')">Smelters</button>
       <button type="button" class="gnb-tab-btn" id="btnTabMinerals" data-tab="minerals" onclick="switchView('minerals')">Minerals</button>
     </div>
@@ -1400,6 +1411,24 @@
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3-1. MDSDESK VIEW (PRO — COMING SOON) ==================== -->
+  <section id="viewMdsdesk" class="tab-view-panel">
+    <div class="header-container">
+      <div class="header-top-row">
+        <div class="header-text-group">
+          <h2><span class="highlight-green">MDSDesk</span></h2>
+          <p class="header-desc">Dedicated IMDS Compliance &amp; Review Workspace.</p>
+        </div>
+        <a href="https://a2mds.com/" target="_blank" rel="noopener noreferrer" class="brand-logo-box"><span class="brand-logo-badge">a2</span>MDS<span class="brand-logo-text-green">Consulting</span></a>
+      </div>
+    </div>
+
+    <div class="summary-section" style="padding:56px 24px; text-align:center;">
+      <div class="text-main" style="font-size:1.15rem; font-weight:700; margin-bottom:6px;">Coming Soon</div>
+      <div class="text-muted text-sm">서비스 준비 중입니다.</div>
     </div>
   </section>
 
@@ -2585,7 +2614,7 @@
 
 <!-- Modular Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
-<script src="js/core.js?v=6.1"></script>
+<script src="js/core.js?v=6.2"></script>
 <script src="js/chemhub.js?v=4.2"></script>
 <script src="js/imds_application.js?v=4.4"></script>
 <script src="js/imds_app_guide.js?v=2.2"></script>
@@ -2598,7 +2627,7 @@
 <script src="js/minerals_report.js?v=1.6"></script>
 <script src="js/minerals_vendors.js?v=1.0"></script>
 <script src="js/minerals_suite.js?v=5.10"></script>
-<script src="js/admin.js?v=2.8"></script>
+<script src="js/admin.js?v=2.9"></script>
 
 </body>
 </html>

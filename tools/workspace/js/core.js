@@ -674,6 +674,7 @@ function getNormalizedAllowedTabs(user) {
 }
 
 const ADMIN_ONLY_TABS = ['admin'];
+const PAID_TABS = ['minerals', 'mdsdesk'];
 
 function isWorkspaceAdmin(userObj = null) {
   const user = userObj || getStoredUserProfile();
@@ -691,7 +692,7 @@ function canAccessTab(tabKey, userObj = null) {
   if (ADMIN_ONLY_TABS.includes(key)) return false;
 
   const expiresAt = trimVal(user.expiresAt);
-  if (key === 'minerals' && expiresAt && expiresAt < getKstDateOnly()) {
+  if (PAID_TABS.includes(key) && expiresAt && expiresAt < getKstDateOnly()) {
     return false;
   }
 
@@ -1725,6 +1726,12 @@ function isMineralsDemoMode(userObj = null) {
   return !canAccessTab('minerals', user);
 }
 
+function isMdsdeskDemoMode(userObj = null) {
+  const user = userObj || getStoredUserProfile();
+  if (!user) return false;
+  return !canAccessTab('mdsdesk', user);
+}
+
 function applyUserTabPermissions(user, skipInitialSync = false) {
   let firstVisibleTab = '';
 
@@ -1735,10 +1742,17 @@ function applyUserTabPermissions(user, skipInitialSync = false) {
       btn.style.display = 'inline-flex';
       btn.textContent = 'Minerals 🔒';
       btn.setAttribute('data-tooltip', 'Minerals (PRO) — Sample Demo Preview');
+    } else if (tabKey === 'mdsdesk' && user && !canView) {
+      btn.style.display = 'inline-flex';
+      btn.textContent = 'MDSDesk 🔒';
+      btn.setAttribute('data-tooltip', 'MDSDesk (PRO) — Coming Soon');
     } else {
       btn.style.display = canView ? 'inline-flex' : 'none';
       if (tabKey === 'minerals') {
         btn.textContent = 'Minerals';
+        btn.removeAttribute('data-tooltip');
+      } else if (tabKey === 'mdsdesk') {
+        btn.textContent = 'MDSDesk';
         btn.removeAttribute('data-tooltip');
       }
       if (canView && !firstVisibleTab) firstVisibleTab = tabKey;
@@ -1812,7 +1826,8 @@ function synchronizeAuthorizedData(userOrTabs, forceAll = false) {
 function switchView(tabKey, skipSync = false) {
   const normalizedKey = trimVal(tabKey).toLowerCase();
   const isDemoMinerals = normalizedKey === 'minerals' && isMineralsDemoMode();
-  if (!canAccessTab(normalizedKey) && !isDemoMinerals) return;
+  const isPreviewMdsdesk = normalizedKey === 'mdsdesk' && isMdsdeskDemoMode();
+  if (!canAccessTab(normalizedKey) && !isDemoMinerals && !isPreviewMdsdesk) return;
 
   document.querySelectorAll('.gnb-tab-btn').forEach(btn => btn.classList.remove('active'));
   document.querySelectorAll('.tab-view-panel').forEach(p => p.classList.remove('active'));
@@ -2428,6 +2443,7 @@ Object.assign(window, {
   isWorkspaceAdmin,
   canAccessTab,
   isMineralsDemoMode,
+  isMdsdeskDemoMode,
   executeAuth,
   executeOtpVerify,
   resendAuthOtp,
