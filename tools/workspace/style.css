@@ -1362,12 +1362,12 @@ table.cls-pt-guide-table td.cls-pt-guide-desc { text-align: left; color: var(--t
 #adminWsUsersTable .col-wsu-no      { width: 3.5%; } /* No. */
 #adminWsUsersTable .col-wsu-email   { width: 18%; }  /* Email (User ID) */
 #adminWsUsersTable .col-wsu-name    { width: 11%; }  /* Name */
-#adminWsUsersTable .col-wsu-company { width: 12%; }  /* Company */
+#adminWsUsersTable .col-wsu-company { width: 11%; }  /* Company */
 #adminWsUsersTable .col-wsu-compid  { width: 7%; }   /* Company ID */
 #adminWsUsersTable .col-wsu-tabs    { width: auto; } /* Allowed Tabs */
-#adminWsUsersTable .col-wsu-status  { width: 6.5%; } /* Status */
+#adminWsUsersTable .col-wsu-status  { width: 6%; } /* Status */
 #adminWsUsersTable .col-wsu-role     { width: 6%; }   /* WS Role */
-#adminWsUsersTable .col-wsu-briefing { width: 7.5%; } /* Briefing */
+#adminWsUsersTable .col-wsu-briefing { width: 7%; } /* Briefing */
 #adminWsUsersTable .col-wsu-expires  { width: 9%; }   /* Expires At */
 #adminWsUsersTable .col-wsu-actions { width: 7%; }   /* Actions */
 
