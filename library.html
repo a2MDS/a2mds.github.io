@@ -165,10 +165,11 @@
       font-weight: 700;
       box-shadow: 0 2px 6px rgba(22, 163, 74, 0.24);
     }
-    .btn.btn-primary:hover {
-      background: var(--brand-dark);
-      border-color: var(--brand-dark);
-      color: #ffffff;
+    .btn.btn-primary:hover:not(:disabled) {
+      background: rgba(22, 163, 74, 0.12);
+      border-color: transparent;
+      color: var(--brand);
+      box-shadow: none;
     }
 
     @media (max-width: 640px) {
