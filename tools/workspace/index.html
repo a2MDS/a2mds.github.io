@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://vdsgczytxokselfcqwmu.supabase.co wss://vdsgczytxokselfcqwmu.supabase.co https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
   <title>a2MDS Workspace</title>
   <link class="favicon" rel="icon" href="/images/favicon.png" type="image/png">
@@ -13,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-  <!-- External Libraries (deferred to avoid blocking initial paint) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- External Libraries (locally vendored SheetJS 0.20.3 to resolve CVE-2023-30533 & avoid firewall blocks) -->
+  <script defer src="js/vendor/xlsx.full.min.js?v=0.20.3"></script>
 
   <!-- Main Stylesheet -->
   <link rel="stylesheet" href="style.css?v=7.2">
@@ -114,7 +115,7 @@
       </div>
 
       <!-- Step 1-C: Password Reset (Verify OTP & Set New Password) -->
-      <div id="authStepResetVerify" style="display:none;">
+      <form id="authStepResetVerify" style="display:none;" onsubmit="event.preventDefault(); executePasswordResetVerify();">
         <div class="bg-slate text-left mb-3" style="border:1px solid var(--border-gray); border-radius:6px; padding:10px 12px;">
           <div class="text-sm font-semibold text-main mb-1">Set New Password</div>
           <div class="text-xs text-muted" style="line-height:1.45;">
@@ -143,7 +144,7 @@
           <button type="button" class="auth-support-btn" id="authBtnResendResetOtp" onclick="resendPasswordResetOtp()">Resend Code</button>
           <button type="button" class="auth-support-btn" onclick="resetAuthToCredentials()">Back to Login</button>
         </div>
-      </div>
+      </form>
 
       <!-- Step 2: 6-Digit Email OTP Verification -->
       <div id="authStepOtp" style="display:none;">
@@ -210,7 +211,7 @@
       <strong>Password Update Required:</strong> For your security, please change your temporary/initial password before continuing.
     </div>
 
-    <div class="flex-col gap-3">
+    <form class="flex-col gap-3" onsubmit="event.preventDefault(); executePasswordChange();">
       <div class="modal-field">
         <label class="text-sm font-semibold text-muted">Current Password</label>
         <input type="password" id="inputCurrentPassword" class="auth-input-field" placeholder="Enter current password" autocomplete="current-password">
@@ -224,7 +225,7 @@
         <input type="password" id="inputConfirmPassword" class="auth-input-field" placeholder="Re-enter new password" autocomplete="new-password" onkeydown="if(event.key==='Enter') executePasswordChange()">
       </div>
       <p id="passwordModalErrorMsg" class="modal-err-msg"></p>
-    </div>
+    </form>
 
     <div class="modal-footer-row">
       <button type="button" class="btn-action-soft" id="btnCancelPasswordModal" onclick="closePasswordModal()">Cancel</button>
@@ -2581,14 +2582,14 @@
 </div>
 
 <!-- Modular Scripts -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/core.js?v=6.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script src="js/core.js?v=6.1"></script>
 <script src="js/chemhub.js?v=4.2"></script>
 <script src="js/imds_application.js?v=4.4"></script>
 <script src="js/imds_app_guide.js?v=2.2"></script>
 <script src="js/imds_classification.js?v=2.2"></script>
 <script src="js/imds_ew.js?v=2.2"></script>
-<script src="js/smelter.js?v=4.5"></script>
+<script src="js/smelter.js?v=4.6"></script>
 <script src="js/minerals_parser.js?v=3.7"></script>
 <script src="js/minerals_demo.js?v=1.1"></script>
 <script src="js/minerals_export.js?v=1.1"></script>

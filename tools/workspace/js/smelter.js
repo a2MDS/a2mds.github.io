@@ -1721,7 +1721,6 @@ function toggleSmelterDashboardFilter(col, val) {
   WsDropdown.syncLabel(`smelterMsText_${key}`, smelterMultiSelectFilters[key], `smelterChkAll_${key}`);
   smelterCurrentPage = 1;
   filterSmelterTableRows();
-  switchSmelterSubTab('master');
 }
 
 function toggleSmelterHistoryDropdown(key) {

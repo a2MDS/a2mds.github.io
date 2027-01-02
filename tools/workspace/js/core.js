@@ -1886,7 +1886,7 @@ function switchView(tabKey, skipSync = false) {
 // 6B. DYNAMIC LIBRARY LOADER (UX-06) & IN-APP SUPPORT MODAL
 // =========================================================================
 let _excelJsLoadPromise = null;
-function loadExternalScriptOnce(src) {
+function loadExternalScriptOnce(src, integrity = '') {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector(`script[src="${src}"]`);
     if (existing) {
@@ -1898,6 +1898,10 @@ function loadExternalScriptOnce(src) {
     const s = document.createElement('script');
     s.src = src;
     s.async = true;
+    if (integrity) {
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+    }
     s.onload = () => { s.dataset.loaded = '1'; resolve(); };
     s.onerror = () => reject(new Error(`Failed to load ${src}`));
     document.head.appendChild(s);
@@ -1909,10 +1913,16 @@ async function ensureExcelJsLoaded() {
   if (!_excelJsLoadPromise) {
     _excelJsLoadPromise = Promise.all([
       typeof window.ExcelJS === 'undefined'
-        ? loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js')
+        ? loadExternalScriptOnce(
+            'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js',
+            'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz'
+          )
         : Promise.resolve(),
       typeof window.saveAs === 'undefined'
-        ? loadExternalScriptOnce('https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js')
+        ? loadExternalScriptOnce(
+            'https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js',
+            'sha384-PlRSzpewlarQuj5alIadXwjNUX+2eNMKwr0f07ShWYLy8B6TjEbm7ZlcN/ScSbwy'
+          )
         : Promise.resolve()
     ]).catch(err => {
       _excelJsLoadPromise = null;
